@@ -48,7 +48,7 @@ function PickCard({ id, selected, onClick, badge }: { id: CardId; selected?: boo
   const img = cardImageOf(state, id, 'normal')
   const hover = useCardHover({ name: cardName(state, id), image: cardImageOf(state, id, 'large') })
   return (
-    <button type="button" onClick={onClick} data-pick={id} aria-pressed={selected} className="group relative text-left">
+    <button type="button" onClick={onClick} data-pick={id} aria-pressed={selected} className="mf-card group relative text-left">
       <div
         {...hover}
         className={clsx(

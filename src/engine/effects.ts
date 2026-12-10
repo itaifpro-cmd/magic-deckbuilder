@@ -6,7 +6,7 @@
 import type { CardId, Decision, DecisionAnswer, ForgeAbility, GameState, ManaColor, Modifier, ParsedScript, PlayerId, StackItem, TargetRef, ZoneName } from './types'
 import type { Resolution } from './internal'
 import {
-  addCounters, attach, createTokens, dealDamage, destroy, drawCards, eliminate, gainLife, loseLife, millCards, moveCard, sacrifice, setTapped, shuffleLibrary,
+  addCounters, attach, createTokens, creatureTypesByFrequency, dealDamage, destroy, drawCards, eliminate, gainLife, loseLife, millCards, moveCard, sacrifice, setTapped, shuffleLibrary,
 } from './core'
 import { cardName, defOf, emitUi, internal, log, nextId, opponents, player, playerName, randInt, warnUnsupported } from './util'
 import { abilityByKey, describeTarget, legalTargets, stillLegal } from './targets'
@@ -18,6 +18,7 @@ import { scriptOf } from './scripts'
 import { tokenDefFromText, copyTokenDef } from './tokens'
 import { aiAnswer } from './ai'
 import { svarAbility } from './forge/parse'
+import { current, isDraft } from 'immer'
 import { fireEvent } from './triggers'
 
 type Result = 'done' | 'wait'
@@ -713,7 +714,7 @@ const H: Record<string, (e: Env) => Result> = {
       s.stack.splice(idx, 1)
       emitUi(s, { kind: 'counter', stackId: item.id })
       log(s, `${cardName(s, item.sourceId)} wird neutralisiert.`, 'cast', e.controller, [item.sourceId])
-      if (item.kind === 'spell') {
+      if (item.kind === 'spell' && !(item.ctx as { copy?: boolean } | undefined)?.copy) {
         const dest = zoneOf(e.ab.params.Destination, 'graveyard')
         const c = s.cards[item.sourceId]
         if (c && c.zone === 'stack') {
@@ -1034,8 +1035,54 @@ const H: Record<string, (e: Env) => Result> = {
     return 'done'
   },
 
+  ChooseType(e) {
+    const { s, ab } = e
+    if (ab.params.Type && ab.params.Type !== 'Creature') return 'done'
+    const pid = definedPlayers(e, ab.params.Defined, 'You')[0] ?? e.controller
+    const ranked = creatureTypesByFrequency(s, pid)
+    const options = [...new Set([...ranked.slice(0, 11), 'Human', 'Elf', 'Goblin', 'Zombie', 'Vampire', 'Dragon', 'Angel', 'Wizard', 'Soldier'])].slice(0, 16)
+    let chosen = ranked[0] ?? 'Human'
+    if (player(s, pid).isHuman) {
+      const a = ask(e, 'type', { kind: 'chooseOption', playerId: pid, prompt: 'Wähle einen Kreaturentyp.', options } as Omit<Decision, 'id'>)
+      if (a === 'wait') return 'wait'
+      if (a.kind === 'option' && options[a.index]) chosen = options[a.index]
+    }
+    const src = s.cards[e.sourceId]
+    if (src) src.chosenType = chosen
+    log(s, `${playerName(s, pid)} wählt den Kreaturentyp ${chosen}.`, 'info', pid, [e.sourceId])
+    return 'done'
+  },
+
   ManaReflected(e) {
     return H.Mana({ ...e, ab: { ...e.ab, params: { ...e.ab.params, Produced: 'Any' } } })
+  },
+
+  CopySpellAbility(e) {
+    const { s, ab } = e
+    const items: StackItem[] = []
+    for (const t of abilityTargets(e)) {
+      if (t.kind !== 'stack') continue
+      const it = s.stack.find((x) => x.id === t.id)
+      if (it) items.push(it)
+    }
+    if (!items.length && ab.params.Defined) {
+      const ev = itemCtx(e.r).event as { cardId?: CardId } | undefined
+      const it = ev?.cardId ? s.stack.find((x) => x.sourceId === ev.cardId && x.kind === 'spell') : undefined
+      if (it) items.push(it)
+    }
+    const n = Math.min(10, amt(e, ab.params.Amount, 1))
+    for (const it of items) {
+      if ((it.ctx as { permanent?: boolean } | undefined)?.permanent) {
+        warnUnsupported(s, 'copy:permanentSpell', `${cardName(s, it.sourceId)}: Kopien bleibender Zaubersprüche – bitte manuell (Spielstein erschaffen).`)
+        continue
+      }
+      const plain = JSON.parse(JSON.stringify(isDraft(it) ? current(it) : it)) as StackItem
+      for (let i = 0; i < n; i++) {
+        s.stack.push({ ...plain, id: nextId(s, 'st'), controller: e.controller, description: `Kopie: ${plain.description ?? cardName(s, it.sourceId)}`, ctx: { ...(plain.ctx ?? {}), copy: true } })
+      }
+      log(s, `${playerName(s, e.controller)} kopiert ${cardName(s, it.sourceId)}${n > 1 ? ` ${n}×` : ''}.`, 'cast', e.controller, [it.sourceId])
+    }
+    return 'done'
   },
 
   MultiplyCounter(e) {
@@ -1110,7 +1157,7 @@ const H: Record<string, (e: Env) => Result> = {
 }
 
 // APIs that are fine to skip silently (no visible game effect in our model)
-const NOOP = new Set(['Effect', 'TargetOnly', 'StoreSVar', 'PeekAndReveal', 'RearrangeTopOfLibrary', 'Reveal', 'RevealHand', 'Regenerate', 'ChooseType', 'ChooseCard', 'ChooseNumber', 'ChoosePlayer', 'NameCard', 'Pump.Nothing', 'Protection', 'ProtectionAll', 'AlterAttribute', 'Clone', 'ClearChosen', 'ImmediateTrigger', 'Unattach', 'ReorderZone', 'LookAt', 'Phases', 'Goad', 'Branch'])
+const NOOP = new Set(['Effect', 'TargetOnly', 'StoreSVar', 'PeekAndReveal', 'RearrangeTopOfLibrary', 'Reveal', 'RevealHand', 'Regenerate', 'ChooseCard', 'ChooseNumber', 'ChoosePlayer', 'NameCard', 'Pump.Nothing', 'Protection', 'ProtectionAll', 'AlterAttribute', 'Clone', 'ClearChosen', 'ImmediateTrigger', 'Unattach', 'ReorderZone', 'LookAt', 'Phases', 'Goad', 'Branch'])
 
 function scryLike(e: Env, n: number, surveil: boolean): Result {
   const { s } = e
@@ -1241,7 +1288,7 @@ export function runResolution(s: GameState): void {
 function finishResolution(s: GameState, r: Resolution): void {
   s.resolving = undefined
   const item = r.item
-  if (item.kind === 'spell') {
+  if (item.kind === 'spell' && !itemCtx(r).copy) {
     const c = s.cards[item.sourceId]
     if (c && c.zone === 'stack') {
       const def = defOf(s, item.sourceId)

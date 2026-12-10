@@ -4,7 +4,8 @@
  */
 import type { CardId, GameState, PlayerId, TargetRef } from './types'
 import type { PendingTrigger, TriggerEvent } from './internal'
-import { internal, warnUnsupported } from './util'
+import { defOf, internal, warnUnsupported } from './util'
+import { scriptOf } from './scripts'
 import { faceData, compare } from './views'
 import { matchCard, matchPlayer, matchTarget, type FilterCtx } from './filters'
 import { amountBase } from './amounts'
@@ -201,6 +202,9 @@ export function fireEvent(s: GameState, e: TriggerEvent): void {
     p.graveyard.forEach(add)
   }
   for (const sid of candidates) {
+    // quick reject: neither face has triggers (most tokens and lands)
+    const def = defOf(s, sid)
+    if (!scriptOf(def, 0)?.triggers.length && !(def.back && scriptOf(def, 1)?.triggers.length)) continue
     const c = s.cards[sid]
     const fd = faceData(s, sid)
     const script = fd.script

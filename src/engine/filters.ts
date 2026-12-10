@@ -107,6 +107,22 @@ function cardProp(s: GameState, cid: CardId, prop: string, ctx: FilterCtx): bool
     case 'nonToken': return !c.isToken
     case 'Permanent': return hasType(s, cid, 'Permanent', base)
     case 'Card': return true
+    case 'TopLibrary': return s.players.find((p) => p.id === c.owner)?.library[0] === cid
+    case 'ChosenType': {
+      const t = ctx.sourceId ? s.cards[ctx.sourceId]?.chosenType : undefined
+      return !!t && hasType(s, cid, t, base)
+    }
+  }
+  if (prop.startsWith('!')) return !cardProp(s, cid, prop.slice(1), ctx)
+  if (prop.startsWith('inZone')) return c.zone === prop.slice(6).toLowerCase()
+  if (prop.startsWith('sharesCreatureTypeWith')) {
+    const arg = prop.slice('sharesCreatureTypeWith'.length).trim()
+    const other = !arg || arg === 'Self' ? ctx.sourceId : /Triggered/.test(arg) ? ctx.triggeredCardId : arg === 'Remembered' ? ctx.remembered?.[0] : ctx.sourceId
+    if (!other || !s.cards[other] || other === cid) return false
+    const mine = characteristics(s, cid, base)
+    const theirs = characteristics(s, other, base)
+    if (!mine.types.includes('Creature') && !mine.types.includes('Kindred')) return false
+    return mine.subtypes.some((t) => theirs.subtypes.includes(t))
   }
   if (COLOR_PROP[prop]) return characteristics(s, cid, base).colors.includes(COLOR_PROP[prop])
   if (prop.startsWith('non')) {

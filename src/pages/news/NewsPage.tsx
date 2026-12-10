@@ -98,7 +98,7 @@ export default function NewsPage() {
         onChange={(v) => set('tab', v === 'news' ? null : v)}
         layoutId="news-tab"
         options={[
-          { value: 'news', label: 'Neuigkeiten', icon: <Newspaper size={15} className="shrink-0" /> },
+          { value: 'news', label: <><span className="sm:hidden">News</span><span className="max-sm:hidden">Neuigkeiten</span></>, icon: <Newspaper size={15} className="shrink-0" /> },
           { value: 'bans', label: 'Bannliste', icon: <Ban size={15} className="shrink-0" /> },
           { value: 'gc', label: 'Game Changers', icon: <Gem size={15} className="shrink-0" /> },
         ]}

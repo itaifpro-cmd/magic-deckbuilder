@@ -215,6 +215,16 @@ function DragGhost() {
 }
 
 /** Merge several handler objects (e.g. hover preview + drag) into one props object. */
+// last pointer type (contextmenu events don't reliably carry one on Android)
+let lastPointer: string = 'mouse'
+if (typeof window !== 'undefined') {
+  window.addEventListener('pointerdown', (e) => (lastPointer = e.pointerType || 'mouse'), { capture: true, passive: true })
+}
+/** 'mouse' | 'touch' | 'pen' of the most recent pointerdown. */
+export function lastPointerType() {
+  return lastPointer
+}
+
 export function mergeHandlers(...objs: (object | undefined | null)[]) {
   const out: Record<string, unknown> = {}
   for (const o of objs) {

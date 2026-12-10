@@ -163,6 +163,20 @@ add(defFromScript(S([
   'Name:Counter Doubler', 'ManaCost:G', 'Types:Instant',
   'A:SP$ MultiplyCounter | ValidTgts$ Creature | CounterType$ P1P1 | SpellDescription$ Double the number of +1/+1 counters on target creature.',
 ])))
+add(defFromScript(S([
+  'Name:Twincast Test', 'ManaCost:U U', 'Types:Instant',
+  'A:SP$ CopySpellAbility | TargetType$ Spell | ValidTgts$ Instant,Sorcery | SpellDescription$ Copy target instant or sorcery spell.',
+])))
+add(defFromScript(S([
+  'Name:Warchief Test', 'ManaCost:1 R R', 'Types:Creature Goblin', 'PT:2/2',
+  'S:Mode$ ReduceCost | ValidCard$ Goblin | Type$ Spell | Activator$ You | Amount$ 1 | Description$ Goblin spells you cast cost {1} less to cast.',
+])))
+add(defFromScript(S([
+  'Name:Horn Test', 'ManaCost:1', 'Types:Artifact',
+  'K:ETBReplacement:Other:ChooseCT',
+  'SVar:ChooseCT:DB$ ChooseType | Defined$ You | Type$ Creature | AILogic$ MostProminentInComputerDeck | SpellDescription$ As CARDNAME enters, choose a creature type.',
+  'S:Mode$ ReduceCost | ValidCard$ Creature.ChosenType | Type$ Spell | Activator$ You | Amount$ 1 | Description$ Creature spells you cast of the chosen type cost {1} less to cast.',
+])))
 
 export const ALL_DEFS: Record<string, CardDef> = FIXTURES
 

@@ -80,7 +80,7 @@ function cardWorth(s: GameState, pid: PlayerId, cid: CardId): number {
   const def = defOf(s, cid)
   const tl = parseTypeLine(def.typeLine)
   if (tl.types.includes('Land')) {
-    const lands = s.battlefield.filter((id) => s.cards[id].controller === pid && characteristics(s, id).types.includes('Land')).length
+    const lands = landsOfMemo(s, pid)
     return lands < 6 ? 6 - lands * 0.5 : 1
   }
   let v = 2 + Math.min(def.cmc, 8)
@@ -101,6 +101,15 @@ function boardValue(s: GameState, pid: PlayerId, creaturesOnly = true): number {
 
 function landsOf(s: GameState, pid: PlayerId): number {
   return s.battlefield.filter((id) => s.cards[id].controller === pid && characteristics(s, id).types.includes('Land')).length
+}
+
+let landMemo: { s: GameState; pid: PlayerId; bf: number; n: number } | null = null
+/** landsOf, memoised while the same state is evaluated repeatedly (e.g. valuing every card of a library). */
+function landsOfMemo(s: GameState, pid: PlayerId): number {
+  if (landMemo && landMemo.s === s && landMemo.pid === pid && landMemo.bf === s.battlefield.length) return landMemo.n
+  const n = landsOf(s, pid)
+  landMemo = { s, pid, bf: s.battlefield.length, n }
+  return n
 }
 
 // ------------------------------------------------------------------ harmful / beneficial
@@ -658,6 +667,17 @@ export function aiAttackers(s: GameState, pid: PlayerId): { cardId: CardId; targ
     for (const id of cands) if (evasive(s, id, o.id)) dmg += powerOf(s, id)
     if (dmg >= o.life) return cands.map((id) => ({ cardId: id, target: { kind: 'player' as const, id: o.id } }))
   }
+  // go-wide alpha strike: even if every untapped potential blocker blocks one of our biggest attackers,
+  // the rest is lethal
+  const potentialBlockers = (oid: PlayerId) => s.battlefield.filter((id) => s.cards[id].controller === oid && blockerOk(s, id)).length
+  const byPower = cands.map((id) => Math.max(0, powerOf(s, id))).sort((a, b) => a - b)
+  const blockersOf = new Map<PlayerId, number>()
+  for (const o of ordered) {
+    const b = potentialBlockers(o.id)
+    blockersOf.set(o.id, b)
+    const unblocked = byPower.slice(0, Math.max(0, byPower.length - b)).reduce((x, y) => x + y, 0)
+    if (unblocked >= o.life && unblocked > 0) return cands.map((id) => ({ cardId: id, target: { kind: 'player' as const, id: o.id } }))
+  }
   // keep back defenders when in danger
   const maxOppPower = Math.max(0, ...opps.map((o) => s.battlefield.filter((id) => s.cards[id].controller === o.id && isCreature(s, id)).reduce((t, id) => t + Math.max(0, powerOf(s, id)), 0)))
   const danger = prof.difficulty !== 'easy' && prof.personality !== 'aggro' && me.life - maxOppPower <= 6
@@ -685,7 +705,9 @@ export function aiAttackers(s: GameState, pid: PlayerId): { cardId: CardId; targ
     }
     if (!chosen) {
       for (const o of ordered) {
-        const risky = attackRisky(s, id, o.id)
+        // swarm: far more attackers than blockers – losing a few small creatures is fine
+        const swarm = cands.length >= 2 * (blockersOf.get(o.id) ?? 0) + 3 && permValue(s, id) < 6
+        const risky = !swarm && attackRisky(s, id, o.id)
         let go: boolean
         switch (prof.personality) {
           case 'aggro':

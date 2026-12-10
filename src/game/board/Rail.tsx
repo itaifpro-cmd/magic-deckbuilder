@@ -122,7 +122,7 @@ export function StackView({ className }: { className?: string }) {
   const items = [...state.stack].reverse()
   if (!items.length) return null
   return (
-    <div className={clsx('space-y-1.5', className)}>
+    <div className={clsx('space-y-1.5', className)} data-spot-anchor="stack">
       <div className="flex items-center gap-1.5 text-xs font-medium text-muted">
         <Layers size={13} /> Stapel ({items.length})
       </div>

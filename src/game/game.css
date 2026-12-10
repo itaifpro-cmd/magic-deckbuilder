@@ -6,6 +6,29 @@
     radial-gradient(700px 300px at 50% -10%, rgb(90 167 255 / 0.05), transparent 70%),
     #08090d;
   touch-action: manipulation;
+}
+
+/*
+ * No text selection / iOS callout / Android tap highlight anywhere on the game screen
+ * (long-press zooms a card instead). `body.mf-game` covers portaled dialogs and sheets too.
+ */
+body.mf-game,
+.game-root,
+.game-felt,
+.mf-card {
   -webkit-user-select: none;
   user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+body.mf-game img {
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
+}
+body.mf-game input,
+body.mf-game textarea,
+body.mf-game [contenteditable='true'] {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
 }

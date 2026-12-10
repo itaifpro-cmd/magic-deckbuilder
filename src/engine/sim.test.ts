@@ -5,7 +5,8 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { CardDef, GameSetup, GameState, Personality } from './types'
-import { createGame, loadDefinitions, step } from './index'
+import { applyAction, createGame, getPlayable, humanToAct, loadDefinitions, step } from './index'
+import { aiAnswer, aiPriorityAction } from './ai'
 import { ALL_DEFS, deck } from './testkit'
 import { internal } from './util'
 import { hasForgeScript } from './scripts'
@@ -32,6 +33,48 @@ export function simulate(s0: GameState, opts: { maxRounds?: number; maxSteps?: n
     s = r.state
   }
   return { state: s, steps, avgMs: totalMs / Math.max(1, steps), slowest }
+}
+
+/**
+ * Like simulate(), but some players are humans driven through the public API (applyAction with
+ * getPlayable/answers) the way the UI does it – exercises decisions, auto-pass and priority hand-off.
+ */
+export function simulateWithHumans(s0: GameState, opts: { maxRounds?: number; maxSteps?: number } = {}) {
+  let s = s0
+  const maxTurns = (opts.maxRounds ?? 40) * s.players.length
+  let steps = 0
+  let actions = 0
+  const errors: string[] = []
+  while (!s.finished && steps < (opts.maxSteps ?? 20000) && s.turn <= maxTurns) {
+    const h = humanToAct(s)
+    if (h) {
+      if (++actions > 50000) throw new Error('human loop')
+      let res
+      if (s.pending) {
+        res = applyAction(s, { type: 'answer', playerId: h, decisionId: s.pending.id, answer: aiAnswer(s, s.pending) })
+      } else {
+        const act = aiPriorityAction(s, h)
+        if (act && getPlayable(s, h)[act.cardId]?.length) {
+          res = applyAction(s, act.type === 'playLand' ? { type: 'playLand', playerId: h, cardId: act.cardId, face: act.face }
+            : act.type === 'cast' ? { type: 'cast', playerId: h, cardId: act.cardId, targets: act.targets, xValue: act.xValue, modes: act.modes, alternative: act.alternative, face: act.face }
+            : { type: 'activate', playerId: h, cardId: act.cardId, abilityIndex: act.abilityIndex, targets: act.targets, xValue: act.xValue })
+        } else res = applyAction(s, { type: 'pass', playerId: h })
+      }
+      if (res.error) {
+        errors.push(`${s.step} ${s.pending?.kind ?? 'priority'}: ${res.error}`)
+        if (s.pending) res = applyAction(s, { type: 'answer', playerId: h, decisionId: s.pending.id, answer: { kind: 'yesNo', yes: false } })
+        if (res.error) res = applyAction(s, { type: 'pass', playerId: h })
+        if (res.error) throw new Error(`human cannot continue: ${res.error}`)
+      }
+      s = res.state
+      continue
+    }
+    const r = step(s)
+    steps++
+    if (!r.changed) throw new Error(`stalled at turn ${s.turn} step ${s.step} pending=${s.pending?.kind} prio=${s.priorityPlayerId}`)
+    s = r.state
+  }
+  return { state: s, steps, actions, errors }
 }
 
 const PERS: Personality[] = ['aggro', 'control', 'midrange', 'chaos']
@@ -87,6 +130,23 @@ describe('offline AI simulation', () => {
       expect(r.state.turn).toBeGreaterThan(4)
     })
   }
+  it('2 scripted humans + 2 AI players through the public API', () => {
+    const setup: GameSetup = {
+      seed: 7,
+      players: ['Forest', 'Mountain', 'Plains', 'Island'].map((land, i) => ({
+        id: `p${i}`,
+        name: `Spieler ${i + 1}`,
+        isHuman: i % 2 === 0,
+        ai: i % 2 === 0 ? undefined : { personality: PERS[i], difficulty: 'normal' as const },
+        color: '#888',
+        deck: { name: land, commanders: [i % 2 ? 'Ember Commander' : 'Kraul Commander'], cards: fixtureDeck(land) },
+      })),
+    }
+    const r = simulateWithHumans(createGame(setup, ALL_DEFS))
+    console.log(`[offline humans] turns=${r.state.turn} steps=${r.steps} humanActions=${r.actions} finished=${r.state.finished} errors=${r.errors.length}`)
+    expect(r.state.turn).toBeGreaterThan(8)
+    expect(r.errors).toEqual([])
+  })
 })
 
 const NET = process.env.NETWORK === '1'
@@ -150,4 +210,22 @@ describe.skipIf(!NET)('network AI simulation (EDHREC average decks)', () => {
       expect(st.turn).toBeGreaterThan(4)
     }, 300_000)
   }
+
+  it('one scripted human with a real deck', () => {
+    expect(decks.length).toBe(4)
+    const setup: GameSetup = {
+      seed: 41,
+      players: decks.map((d, i) => ({
+        id: `p${i}`,
+        name: d.commander.split(',')[0],
+        isHuman: i === 1,
+        ai: i === 1 ? undefined : { personality: PERS[i], difficulty: 'normal' as const },
+        color: '#888',
+        deck: { name: d.commander, commanders: [d.commander], cards: d.cards },
+      })),
+    }
+    const r = simulateWithHumans(createGame(setup, defs))
+    console.log(`[network human] turns=${r.state.turn} steps=${r.steps} humanActions=${r.actions} winner=${r.state.players.find((p) => p.id === r.state.winnerId)?.name ?? '—'} errors=${r.errors.length}`)
+    expect(r.errors).toEqual([])
+  }, 300_000)
 })

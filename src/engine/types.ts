@@ -192,6 +192,8 @@ export interface CardInstance {
   exileOnLeave?: boolean
   /** Activations per ability index this turn (activation limits / AI loop guard). */
   abilityUses?: Record<number, number>
+  /** Creature type chosen for this permanent ("choose a creature type"). */
+  chosenType?: string
 }
 
 /** Characteristics after applying counters, statics and modifiers. */

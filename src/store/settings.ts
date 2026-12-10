@@ -15,6 +15,8 @@ export interface Settings {
   /** Card preview on hover (desktop) */
   hoverPreview: boolean
   sound: boolean
+  /** Centre-screen announcements for casts, resolutions, attacks … in the game */
+  eventSpotlight: 'full' | 'compact' | 'off'
 }
 
 interface SettingsState extends Settings {
@@ -32,6 +34,7 @@ export const useSettings = create<SettingsState>()(
       currency: 'eur',
       hoverPreview: true,
       sound: false,
+      eventSpotlight: 'full',
       set: (patch) => set(patch),
     }),
     { name: 'mf-settings', version: 1 },

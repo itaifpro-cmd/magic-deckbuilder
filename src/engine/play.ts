@@ -10,8 +10,9 @@ import { fireEvent, triggerDescription } from './triggers'
 import { abilityTable, keywordArg, scriptOf, spellAbility } from './scripts'
 import { abilityByKey, auraRequirement, chainRequirements, charmInfo, legalTargets, mapTargets, stillLegal, describeTarget, type ChainReq } from './targets'
 import { addCosts, applyPayment, costToString, maxX, parseAbilityCost, parseManaCost, planPayment, tapSourceForMana, type AbilityCost, type ManaCost } from './mana'
-import { characteristics, faceData, hasKeyword, parseTypeLine } from './views'
+import { characteristics, faceData, hasKeyword, parseTypeLine, permanentsWithStatic } from './views'
 import { matchCard } from './filters'
+import { amountBase } from './amounts'
 import { resolvePermanentSpell, startResolution } from './effects'
 import { aiChooseCostCards, aiChooseModes, aiChooseTargets, aiChooseX } from './ai'
 
@@ -87,6 +88,40 @@ function faceCost(s: GameState, cid: CardId, face: 0 | 1): string {
   return (def.manaCost ?? '').split(' // ')[0]
 }
 
+const COST_MODES = ['ReduceCost', 'RaiseCost', 'CastWithFlash']
+
+/** Cost reducers / raisers (ReduceCost, RaiseCost) and "cast as though it had flash" statics. */
+function staticCastMods(s: GameState, pid: PlayerId, cid: CardId): { reduce: number; raise: number; flash: boolean } {
+  const out = { reduce: 0, raise: 0, flash: false }
+  const sources = [...permanentsWithStatic(s, COST_MODES), cid]
+  for (const sid of sources) {
+    const src = s.cards[sid]
+    if (!src) continue
+    const script = faceData(s, sid).script
+    if (!script?.statics.length) continue
+    for (const st of script.statics) {
+      const mode = st.Mode
+      if (mode !== 'ReduceCost' && mode !== 'RaiseCost' && mode !== 'CastWithFlash') continue
+      const onBattlefield = src.zone === 'battlefield'
+      if (!onBattlefield && !(sid === cid && /All|Hand|Stack/.test(st.EffectZone ?? ''))) continue
+      const ctrl = onBattlefield ? src.controller : pid
+      if (st.Type && !/Spell/.test(st.Type)) continue
+      const who = st.Activator ?? st.Caster
+      if (who === 'You' && pid !== ctrl) continue
+      if (who === 'Opponent' && pid === ctrl) continue
+      if (st.ValidCard && !matchCard(s, cid, st.ValidCard, { controller: ctrl, sourceId: sid })) continue
+      if (mode === 'CastWithFlash') {
+        out.flash = true
+        continue
+      }
+      const n = amountBase(s, st.Amount ?? '1', script, { controller: ctrl, sourceId: sid }, 1)
+      if (mode === 'ReduceCost') out.reduce += Math.max(0, n)
+      else out.raise += Math.max(0, n)
+    }
+  }
+  return out
+}
+
 /** Static checks for casting a card (zone, face, costs) – no timing / payment check. */
 export function castInfo(s: GameState, pid: PlayerId, cid: CardId, faceIn?: 0 | 1, alternative?: string): CastInfo | { error: string } {
   const c = s.cards[cid]
@@ -122,10 +157,12 @@ export function castInfo(s: GameState, pid: PlayerId, cid: CardId, faceIn?: 0 | 
   }
   const tax = fromZone === 'command' ? 2 * (p.commanderCasts[cid] ?? 0) : 0
   if (tax) cost = { ...cost, generic: cost.generic + tax }
+  const mods = staticCastMods(s, pid, cid)
+  if (mods.raise || mods.reduce) cost = { ...cost, generic: Math.max(0, cost.generic + mods.raise - mods.reduce) }
   const permanent = !tl.types.includes('Instant') && !tl.types.includes('Sorcery')
   const aura = tl.subtypes.includes('Aura')
   const spell = spellAbility(script)
-  const instantSpeed = tl.types.includes('Instant') || !!script?.keywords.some((k) => k === 'Flash') || def.keywords.includes('Flash')
+  const instantSpeed = tl.types.includes('Instant') || !!script?.keywords.some((k) => k === 'Flash') || def.keywords.includes('Flash') || mods.flash
   const key = spell && !aura ? `A:${spell.index}` : undefined
   const charm = key ? charmInfo(script, key) : null
   return { face, script, spell, key, types: tl.types, subtypes: tl.subtypes, permanent, aura, cost, tax, fromZone, charm, instantSpeed, alternative }
@@ -679,7 +716,7 @@ export function resolveTop(s: GameState): void {
     }
     if (!any) {
       log(s, `${cardName(s, item.sourceId)} wird wirkungslos (keine gültigen Ziele mehr).`, 'cast', item.controller, [item.sourceId])
-      if (item.kind === 'spell') {
+      if (item.kind === 'spell' && !(ctx as { copy?: boolean }).copy) {
         const c = s.cards[item.sourceId]
         if (c && c.zone === 'stack') moveCard(s, c.id, c.exileOnLeave ? 'exile' : 'graveyard', { cause: 'resolve' })
       }

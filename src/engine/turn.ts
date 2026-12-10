@@ -497,13 +497,13 @@ export function unit(s: GameState, base?: GameState): UnitResult {
     advanceStep(s)
     return SILENT
   }
-  let assigned = false
   if (s.priorityPlayerId === null) {
+    // decide in the next unit, on the frozen state (characteristics are cached there only)
     s.priorityPlayerId = s.activePlayerId
     s.passed = []
-    assigned = true
+    return SILENT
   }
-  const view = assigned ? s : ro
+  const view = ro
   const pid = s.priorityPlayerId
   const pl = player(s, pid)
   if (pl.eliminated) {
@@ -516,7 +516,7 @@ export function unit(s: GameState, base?: GameState): UnitResult {
       passPriority(s, pid)
       return hadStack && s.stack.length < hadStack ? visible(350) : SILENT
     }
-    return assigned ? SILENT : NO
+    return NO
   }
   // AI with priority
   const act = aiPriorityAction(view, pid)

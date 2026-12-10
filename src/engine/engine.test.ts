@@ -540,4 +540,47 @@ describe('more effects and trigger modes', () => {
     s = run(s)
     expect(s.cards[bear].counters['+1/+1']).toBe(6)
   })
+
+  it('copies an instant on the stack (copy leaves no card behind)', () => {
+    let s = newGame({ p1: { ...lands(28, 'Mountain'), 'Lightning Bolt': 1 }, p2: { ...lands(28, 'Island'), 'Twincast Test': 1 } })
+    s = place(s, 'p1', 'Mountain', 'battlefield')
+    s = place(s, 'p2', 'Island', 'battlefield')
+    s = place(s, 'p2', 'Island', 'battlefield')
+    s = place(s, 'p1', 'Lightning Bolt', 'hand')
+    s = place(s, 'p2', 'Twincast Test', 'hand')
+    s = act(s, { type: 'cast', playerId: 'p1', cardId: find(s, 'p1', 'Lightning Bolt', 'hand'), targets: [{ kind: 'player', id: 'p2' }] })
+    s = run(s)
+    expect(s.priorityPlayerId).toBe('p2')
+    const boltItem = s.stack[s.stack.length - 1]
+    s = act(s, { type: 'cast', playerId: 'p2', cardId: find(s, 'p2', 'Twincast Test', 'hand'), targets: [{ kind: 'stack', id: boltItem.id }] })
+    s = run(s)
+    expect(s.stack.length).toBe(0)
+    expect(s.players[1].life).toBe(34)
+    expect(names(s, s.players[0].graveyard)).toContain('Lightning Bolt')
+    expect(names(s, s.players[1].graveyard)).toContain('Twincast Test')
+  })
+
+  it('ReduceCost statics lower the generic cost', () => {
+    let s = newGame({ p1: { ...lands(28, 'Mountain'), 'Warchief Test': 1, 'Goblin Instigator': 1 }, p2: lands(28) })
+    s = place(s, 'p1', 'Mountain', 'battlefield')
+    s = place(s, 'p1', 'Goblin Instigator', 'hand')
+    const gi = find(s, 'p1', 'Goblin Instigator', 'hand')
+    expect(getPlayable(s, 'p1')[gi]?.some((o) => o.kind === 'cast')).toBeFalsy()
+    s = place(s, 'p1', 'Warchief Test', 'battlefield')
+    const cast = getPlayable(s, 'p1')[gi]?.find((o) => o.kind === 'cast')
+    expect(cast?.cost).toBe('{R}')
+    s = act(s, { type: 'cast', playerId: 'p1', cardId: gi })
+    s = run(s)
+    expect(names(s, s.battlefield)).toContain('Goblin Instigator')
+  })
+
+  it('"choose a creature type" on entry + ChosenType cost reduction', () => {
+    let s = newGame({ p1: { ...lands(20), 'Horn Test': 1, 'Grizzly Bears': 8, 'Llanowar Elves': 1 }, p2: lands(28) })
+    s = place(s, 'p1', 'Forest', 'battlefield')
+    s = place(s, 'p1', 'Horn Test', 'battlefield')
+    expect(s.cards[find(s, 'p1', 'Horn Test')].chosenType).toBe('Bear')
+    s = place(s, 'p1', 'Grizzly Bears', 'hand')
+    const bear = s.players[0].hand.find((id) => s.cards[id].defKey === 'Grizzly Bears')!
+    expect(getPlayable(s, 'p1')[bear]?.find((o) => o.kind === 'cast')?.cost).toBe('{G}')
+  })
 })
