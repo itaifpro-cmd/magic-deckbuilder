@@ -7,6 +7,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { ScryfallCard } from '@/lib/scryfall'
 import { toDeckCard, type DeckCard } from './deckCard'
+import { useSettings } from './settings'
 
 export interface FavPrint extends DeckCard {
   addedAt: number
@@ -79,6 +80,34 @@ export function favPrintIds(): Set<string> {
  */
 export function isChosenPrint(c: { id: string; chosen?: boolean }, deckSource: string | undefined, favIds: Set<string>): boolean {
   return !!c.chosen || deckSource === 'import' || favIds.has(c.id)
+}
+
+const SCRYFALL_SIZE = /^(https:\/\/cards\.scryfall\.io\/)(small|normal|large|png|art_crop|border_crop)(\/(?:front|back)\/)/
+
+/**
+ * The image of the favourite print in the same size / face as `url` (a Scryfall image URL), so a
+ * small thumbnail stays small and an art crop stays an art crop. Falls back to the stored normal image.
+ */
+export function favImageLike(fav: Pick<FavPrint, 'id' | 'image' | 'art' | 'backImage'>, url: string | undefined, back = false): string | undefined {
+  const m = url ? SCRYFALL_SIZE.exec(url) : null
+  const size = m?.[2] ?? 'normal'
+  if (size === 'art_crop' && !back) return fav.art ?? fav.image
+  const base = back ? fav.backImage : fav.image
+  if (!base) return undefined
+  if (size === 'normal') return base
+  const ext = size === 'png' ? 'png' : 'jpg'
+  return base.replace(SCRYFALL_SIZE, `$1${size}$3`).replace(/\.jpg(\?|$)/, `.${ext}$1`)
+}
+
+/**
+ * The favourite print to show instead of the card's own image ("Lieblings-Artworks überall"),
+ * or undefined when the setting is off, the card has no favourite or it already is that print.
+ */
+export function useFavArt(name: string | undefined, printId: string | undefined, enabled = true): FavPrint | undefined {
+  const on = useSettings((s) => s.favArtEverywhere) && enabled && !!name
+  const fav = usePrints((s) => (on && name ? (s.favs[key(name)]?.[0] ?? s.favs[key(name.split(' // ')[0])]?.[0]) : undefined))
+  if (!fav || (printId && fav.id === printId)) return undefined
+  return fav
 }
 
 /** Reactive set of favourite print ids (for highlighting). */

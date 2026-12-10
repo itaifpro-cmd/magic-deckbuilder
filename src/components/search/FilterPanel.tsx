@@ -201,7 +201,24 @@ export function FilterPanel({ filters, onChange, embedded = false, deckIdentity 
   )
 }
 
-export function FranchisePicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+/**
+ * `fill`: Liste ohne eigene Höhenbegrenzung – sie wächst mit dem umgebenden Panel (Sheet, Seite).
+ * `stickyTabs`: die Tabs bleiben beim Scrollen oben (für Sheets). Ohne `fill` bekommt die Liste
+ * eine bildschirmabhängige Maximalhöhe.
+ */
+export function FranchisePicker({
+  value,
+  onChange,
+  fill = false,
+  stickyTabs = false,
+  columns = 1,
+}: {
+  value: string
+  onChange: (v: string) => void
+  fill?: boolean
+  stickyTabs?: boolean
+  columns?: 1 | 3
+}) {
   type Kind = 'universes-beyond' | 'secret-lair' | 'plane'
   const kindOf = (f: Franchise): Kind => (isSecretLairOnly(f) ? 'secret-lair' : f.kind)
   const [kind, setKind] = useState<Kind>(() => {
@@ -211,19 +228,21 @@ export function FranchisePicker({ value, onChange }: { value: string; onChange: 
   const list = FRANCHISES.filter((f) => kindOf(f) === kind)
   return (
     <div>
-      <Segmented
-        size="sm"
-        className="mb-2 w-full"
-        value={kind}
-        onChange={setKind}
-        layoutId={`franchise-kind-${value || 'x'}`}
-        options={[
-          { value: 'universes-beyond', label: 'Universes Beyond' },
-          { value: 'secret-lair', label: 'Secret Lair' },
-          { value: 'plane', label: 'Magic-Welten' },
-        ]}
-      />
-      <div className="grid max-h-60 grid-cols-1 gap-1 overflow-y-auto pr-1">
+      <div className={clsx(stickyTabs && 'sticky top-0 z-10 -mx-1 bg-surface/95 px-1 pt-1 backdrop-blur')}>
+        <Segmented
+          size="sm"
+          className="mb-2 w-full"
+          value={kind}
+          onChange={setKind}
+          layoutId={`franchise-kind-${value || 'x'}`}
+          options={[
+            { value: 'universes-beyond', label: 'Universes Beyond' },
+            { value: 'secret-lair', label: 'Secret Lair' },
+            { value: 'plane', label: 'Magic-Welten' },
+          ]}
+        />
+      </div>
+      <div className={clsx('grid gap-1', columns === 3 ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3' : 'grid-cols-1', !fill && 'max-h-[min(70dvh,40rem)] overflow-y-auto pr-1')}>
         {list.map((f) => {
           const on = f.id === value
           return (
@@ -276,7 +295,7 @@ export function SetMultiSelect({ value, onChange }: { value: string[]; onChange:
           className="h-10 w-full rounded-xl bg-surface-2 pl-8 pr-3 text-[16px] ring-1 ring-line outline-none focus:ring-gold/50 md:text-sm"
         />
       </label>
-      <div className="mt-1.5 max-h-56 overflow-y-auto pr-1">
+      <div className="mt-1.5 max-h-[min(70dvh,40rem)] overflow-y-auto pr-1">
         {loading && <div className="py-3 text-center text-xs text-muted">Sets werden geladen…</div>}
         {list.slice(0, 200).map((s) => {
           const on = value.includes(s.code)

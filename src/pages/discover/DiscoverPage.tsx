@@ -431,6 +431,8 @@ function CommanderBrowser() {
       <Sheet open={frSheet} onClose={() => setFrSheet(false)} title="Franchise wählen">
         <p className="mb-3 text-sm text-muted">Zeigt Commander aus den Sets des Franchise – mit Deckzahlen von EDHREC.</p>
         <FranchisePicker
+          fill
+          stickyTabs
           value={franchise}
           onChange={(v) => {
             set({ fr: v || null, theme: null })

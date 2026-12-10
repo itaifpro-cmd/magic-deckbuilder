@@ -213,7 +213,7 @@ function LookStep({ a, patch }: StepProps) {
         {f && <Tile active title={f.name} desc={f.kind === 'universes-beyond' ? 'Universes Beyond' : 'Magic-Welt'} onClick={() => patch({ franchise: '' })} />}
       </div>
       <div className="rounded-2xl border border-line bg-surface p-3">
-        <FranchisePicker value={a.franchise} onChange={(v) => patch({ franchise: v })} />
+        <FranchisePicker fill columns={3} value={a.franchise} onChange={(v) => patch({ franchise: v })} />
       </div>
     </div>
   )

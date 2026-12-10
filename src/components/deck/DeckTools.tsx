@@ -146,6 +146,8 @@ export function DeckTools({ open, onClose, deck }: { open: boolean; onClose: () 
       deck.id,
       changes.map((r) => ({ fromId: r.from.id, board: r.board, card: r.options[r.pick] })),
     )
+    // every card the tool checked counts as looked at, changed or not
+    useDecks.getState().markPrintSeen(deck.id, visible.map((r) => r.from.name))
     toast.success(tool?.id === 'franchise' ? `${changes.length} Karten auf ${franchise?.name} umgestellt` : `${changes.length} Karten ${tool?.done ?? 'umgestellt'}`, {
       label: 'Rückgängig',
       onClick: () => useDecks.getState().updateDeck(deck.id, snapshot),

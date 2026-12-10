@@ -48,6 +48,8 @@ export function PrintPickerHost() {
   const close = usePrintPicker((s) => s.close)
   useEffect(() => {
     if (!target) return
+    // opening the versions counts as "looked at" – even when nothing is changed
+    if (!target.browse) useDecks.getState().markPrintSeen(target.deckId, [target.name])
     const prev = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     return () => {

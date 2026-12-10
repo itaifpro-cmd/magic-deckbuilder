@@ -40,6 +40,8 @@ export interface DeckCard {
   custom?: string
   /** the user picked this printing (print picker, favourite print, franchise conversion) – not an automatic default */
   chosen?: boolean
+  /** the user looked at the versions of this card (opened the picker, a bulk print tool checked it) */
+  printSeen?: boolean
 }
 
 export type Board = 'commander' | 'main' | 'side' | 'maybe'

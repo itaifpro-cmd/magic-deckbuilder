@@ -64,7 +64,7 @@ export function FavoritesManager() {
                 {list.map((f, i) => (
                   <div key={f.id} className="w-[132px] shrink-0">
                     <div className={clsx('relative rounded-[5%] transition', i === 0 && 'ring-2 ring-gold ring-offset-2 ring-offset-surface')}>
-                      <CardImage card={{ name: f.name, image: f.image, backImage: f.backImage, id: f.id, typeLine: f.typeLine }} />
+                      <CardImage favArt={false} card={{ name: f.name, image: f.image, backImage: f.backImage, id: f.id, typeLine: f.typeLine }} />
                       {i === 0 && (
                         <span className="absolute left-1.5 top-1.5 flex items-center gap-1 rounded-full bg-gold px-1.5 py-0.5 text-[10px] font-semibold text-bg">
                           <Crown size={10} /> Standard

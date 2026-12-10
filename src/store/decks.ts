@@ -121,6 +121,8 @@ interface DecksState {
   applyPrintSwaps: (deckId: string, swaps: { fromId: string; board: Board; card: ScryfallCard | DeckCard }[]) => void
   /** Show an own artwork for this entry (undefined = official image again). */
   setCustomArt: (deckId: string, board: Board, printId: string, artId: string | undefined) => void
+  /** Remember that the versions of these cards were looked at (all boards, matched by name). */
+  markPrintSeen: (deckId: string, names: string[]) => void
   /** Use an artwork for every entry of a card in all decks; returns the number of entries changed. */
   setCustomArtEverywhere: (match: { oracleId?: string; name: string }, artId: string) => number
   /** Forget an artwork everywhere (after deleting it). */
@@ -243,6 +245,17 @@ export const useDecks = create<DecksState>()(
         applyPrintSwaps: (deckId, swaps) => {
           for (const s of swaps) get().swapPrint(deckId, s.fromId, s.card, s.board)
         },
+        markPrintSeen: (deckId, names) =>
+          withDeck(deckId, (d) => {
+            const want = new Set(names.map((n) => n.toLowerCase()))
+            const hit = (c: DeckCard) => !c.printSeen && want.has(c.name.toLowerCase())
+            const patch: Partial<Deck> = {}
+            for (const b of BOARDS) {
+              const list = boardList(d, b)
+              if (list.some(hit)) Object.assign(patch, boardPatch(b, list.map((c) => (hit(c) ? { ...c, printSeen: true } : c))))
+            }
+            return Object.keys(patch).length ? patch : null
+          }),
         setCustomArt: (deckId, board, printId, artId) =>
           withDeck(deckId, (d) => {
             const list = boardList(d, board)

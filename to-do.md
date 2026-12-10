@@ -97,7 +97,12 @@ Stand: 10.12.2026
 - Secret-Lair-Crossover (Hatsune Miku, Fortnite, The Office …) liegen bei Scryfall alle im Set `sld` und werden über Sammlernummer-Bereiche in `src/lib/franchises.ts` (`sld`) zugeordnet. Neue Drops brauchen einen neuen Bereich (Release-Datum + Universes-Beyond-Sicherheitsmarke in den Scryfall-Daten helfen beim Abgrenzen).
 
 ## Set-Bilder
-- Set-Kacheln zeigen weiterhin Karten-Artwork (repräsentative Karte, Token-/Art-Series-/Promo-Sets nehmen das Bild ihres Haupt-Sets). Echte Produktbilder (Display, Booster, Bundle) bräuchten eine Produktliste je Set (z. B. MTGJSON `sealedProduct` mit TCGplayer-IDs) – noch nicht umgesetzt.
+- Set-Kacheln zeigen das Karten-Artwork als Hintergrund (repräsentative Karte, Token-/Art-Series-/Promo-Sets nehmen das Bild ihres Haupt-Sets) und davor das Hauptprodukt (Display, sonst Bundle/Commander-Deck/Box). Die Set-Seite zeigt im Kopf das Hauptprodukt und darunter die Reihe „Produkte“.
+- Produktbilder liegen selbst gehostet unter `public/set-products/<tcgplayerId>.webp` (freigestellt, Hauptprodukt 560 px, Rest 320 px), die Liste je Set in `src/data/setProducts.json` (lazy Chunk). Aktualisieren, z. B. nach neuen Sets:
+  1. `curl -o SetList.json https://mtgjson.com/api/v5/SetList.json`
+  2. `python3 scripts/set-products/select.py SetList.json products.json` (Auswahl: max. 12 Produkte je Set, ohne Cases, MTGO, Secret-Lair-Einzeldrops)
+  3. `python3 scripts/set-products/fetch.py products.json public/set-products` (lädt nur fehlende Bilder; fehlende Bilder bei TCGplayer werden übersprungen)
+  4. `python3 scripts/set-products/select.py SetList.json src/data/setProducts.json public/set-products` (nur Produkte mit Bild)
 
 
 ## Spieler-Decks: Views / Bewertungen

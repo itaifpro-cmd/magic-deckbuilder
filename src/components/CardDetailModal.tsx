@@ -247,7 +247,7 @@ function CardDetailBody({ card, base, onPrint, onClose }: { card: ScryfallCard; 
             {decks.length === 0 ? (
               <div className="p-3 text-sm text-muted">Noch keine Decks. {eligible ? 'Starte mit „Neues Deck“ – diese Karte wird dein Commander.' : 'Lege zuerst ein Deck an.'}</div>
             ) : (
-              <div className="max-h-60 space-y-1 overflow-y-auto">
+              <div className="max-h-[min(60dvh,36rem)] space-y-1 overflow-y-auto">
                 {decks.map((d) => (
                   <button key={d.id} onClick={() => addTo(d.id)} className="flex w-full items-center gap-3 rounded-lg p-1.5 text-left hover:bg-white/5">
                     {d.coverArt ? <img src={d.coverArt} alt="" className="h-9 w-12 rounded-md object-cover" /> : <span className="h-9 w-12 rounded-md bg-surface-3" />}

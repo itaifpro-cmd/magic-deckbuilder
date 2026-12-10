@@ -207,7 +207,7 @@ export function CardSearch({
                 ))}
               </div>
             ) : (
-              <ResultGrid cards={cards} size={size} onAdd={onAdd} onCardClick={onCardClick} dragSource={dragSource} isInDeck={isInDeck} loadingMore={loading && !stale && cards.length > 0} />
+              <ResultGrid cards={cards} size={size} favArt={effective.unique === 'cards' && effective.sets.length === 0} onAdd={onAdd} onCardClick={onCardClick} dragSource={dragSource} isInDeck={isInDeck} loadingMore={loading && !stale && cards.length > 0} />
             )}
           </div>
         )}
@@ -303,10 +303,12 @@ export function ActiveChips({ filters, onChange }: { filters: SearchFilters; onC
 }
 
 const ResultGrid = memo(function ResultGrid({
-  cards, size, onAdd, onCardClick, dragSource, isInDeck, loadingMore,
+  cards, size, favArt, onAdd, onCardClick, dragSource, isInDeck, loadingMore,
 }: {
   cards: ScryfallCard[]
   size: number
+  /** Lieblingsdrucke zeigen – nur in der Ansicht „Karten“ ohne Set-Filter, sonst zählt der echte Druck */
+  favArt: boolean
   onAdd?: (c: ScryfallCard) => void
   onCardClick?: (c: ScryfallCard) => void
   dragSource?: boolean
@@ -316,7 +318,7 @@ const ResultGrid = memo(function ResultGrid({
   return (
     <div className="grid gap-3 md:gap-4" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(min(${size}px, 44%), 1fr))` }}>
       {cards.map((c, i) => (
-        <ResultTile key={c.id} card={c} index={i} onAdd={onAdd} onCardClick={onCardClick} dragSource={dragSource} inDeck={isInDeck?.(c)} />
+        <ResultTile key={c.id} card={c} index={i} favArt={favArt} onAdd={onAdd} onCardClick={onCardClick} dragSource={dragSource} inDeck={isInDeck?.(c)} />
       ))}
       {loadingMore && Array.from({ length: 6 }, (_, i) => <div key={`sk-${i}`} className="card-frame skeleton rounded-[4.75%/3.5%]" />)}
     </div>
@@ -324,10 +326,11 @@ const ResultGrid = memo(function ResultGrid({
 })
 
 const ResultTile = memo(function ResultTile({
-  card, index, onAdd, onCardClick, dragSource, inDeck,
+  card, index, favArt, onAdd, onCardClick, dragSource, inDeck,
 }: {
   card: ScryfallCard
   index: number
+  favArt: boolean
   onAdd?: (c: ScryfallCard) => void
   onCardClick?: (c: ScryfallCard) => void
   dragSource?: boolean
@@ -353,6 +356,7 @@ const ResultTile = memo(function ResultTile({
       <CardTile
         card={card}
         index={index}
+        favArt={favArt}
         onClick={onCardClick ? () => onCardClick(card) : undefined}
         badge={count > 0 ? <span className="grid h-6 min-w-6 place-items-center rounded-full bg-black/75 px-1.5 text-xs font-bold text-gold-2 ring-1 ring-gold/40 backdrop-blur">{count}×</span> : undefined}
         action={

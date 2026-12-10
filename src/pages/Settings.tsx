@@ -457,6 +457,12 @@ function DeckbuilderSection({ flash }: { flash: string | null }) {
           label="Alternative Artworks anzeigen"
           description="Im Deck-Editor: kleines Bild-Symbol mit Anzahl, wenn es eine Karte mit anderen Artworks gibt (reine Set-Nachdrucke zählen nicht)"
         />
+        <Toggle
+          checked={s.favArtEverywhere}
+          onChange={(v) => s.set({ favArtEverywhere: v })}
+          label="Lieblings-Artworks überall zeigen"
+          description="Hat eine Karte einen Lieblingsdruck, erscheint überall dieses Artwork – in Suche, Empfehlungen, Listen und Kartenseiten. Decks, Set-Seiten und die Ansicht „Alle Drucke“ zeigen weiter den echten Druck."
+        />
       </div>
     </Section>
   )

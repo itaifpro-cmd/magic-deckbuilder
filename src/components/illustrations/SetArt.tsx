@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'rea
 import { clsx } from 'clsx'
 import { SetIcon } from '@/components/cards/SetIcon'
 import { useCardArt, useSetArt, type Artwork } from '@/lib/artwork'
+import { productImage, useSetProducts, type SetProduct } from '@/lib/setProducts'
 
 // ------------------------------------------------------------------ in-view (shared observer)
 const observed = new WeakMap<Element, () => void>()
@@ -62,6 +63,24 @@ function ArtLayer({ art, alt, position = 'center 30%', className }: { art: Artwo
   )
 }
 
+/** Product photo (display, bundle, deck …) standing in front of the set art. */
+export function ProductLayer({ product, className }: { product: SetProduct; className?: string }) {
+  const [state, setState] = useState<'loading' | 'ok' | 'error'>('loading')
+  if (state === 'error') return null
+  return (
+    <img
+      src={productImage(product)}
+      alt={product.name}
+      title={product.name}
+      loading="lazy"
+      decoding="async"
+      onLoad={() => setState('ok')}
+      onError={() => setState('error')}
+      className={clsx('pointer-events-none absolute object-contain drop-shadow-[0_10px_18px_rgba(0,0,0,.7)] transition-[opacity,transform] duration-500', state === 'ok' ? 'opacity-100' : 'opacity-0', className)}
+    />
+  )
+}
+
 /**
  * Set banner: art crop with a gradient and (optionally) the set icon in a glass badge.
  * Without art (no cards yet / loading) a tinted gradient with a large faint icon is shown – never empty.
@@ -78,6 +97,7 @@ export function SetBanner({
   gradient = 'from-black/80 via-black/15 to-transparent',
   children,
   onArt,
+  product = false,
 }: {
   code?: string
   iconSrc?: string
@@ -90,10 +110,13 @@ export function SetBanner({
   gradient?: string
   children?: ReactNode
   onArt?: (a: Artwork | null | undefined) => void
+  /** Show the set's main product (display, bundle …) in front of the art */
+  product?: boolean
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const near = useNearView(ref, eager)
   const art = useSetArt(code, near)
+  const hero = useSetProducts(code, product && near)?.[0]
   useEffect(() => onArt?.(art), [art, onArt])
   return (
     <div ref={ref} className={clsx('relative isolate overflow-hidden bg-surface-2', className)}>
@@ -106,6 +129,12 @@ export function SetBanner({
       {art === undefined && near && code && <div className="skeleton absolute inset-0 opacity-40" />}
       <ArtLayer art={art} className={imgClassName} />
       <div className={clsx('absolute inset-0 bg-gradient-to-t', gradient)} />
+      {product && hero && (
+        <>
+          <div className="absolute inset-0 bg-gradient-to-l from-black/55 via-black/10 to-transparent" />
+          <ProductLayer product={hero} className="bottom-[7%] right-[5%] top-[7%] max-w-[58%] group-hover:-translate-y-0.5 group-hover:scale-[1.03]" />
+        </>
+      )}
       {icon && code && (
         <span className="absolute bottom-2 left-2 grid place-items-center rounded-xl bg-black/55 p-1.5 ring-1 ring-white/15 backdrop-blur-md">
           <SetIcon code={code} src={iconSrc} rarity={rarity} size={iconSize} />
