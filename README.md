@@ -1,0 +1,59 @@
+# Manaforge
+
+Commander-Decks bauen, Commander entdecken und **gegen KI-Gegner spielen** – als installierbare Web-App (PWA) für Desktop und Smartphone.
+
+- **Commander & Karten entdecken** – live aus Scryfall (immer aktuelle Sets und Karten), Beliebtheit und Durchschnittsdecks von EDHREC.
+- **Deckbuilder** – Karten per Drag & Drop, Statistiken, Mana-Kurve, Bracket-Schätzung, Probehand, Import und Export (Moxfield, Archidekt, Arena).
+- **Spielen** – Commander mit 2–4 Spielern gegen KI-Gegner mit eigener Persönlichkeit. Regeln werden automatisch angewendet, alles per Drag & Drop. Spielstände werden lokal gespeichert, du kannst also jederzeit weiterspielen.
+- **News & Sets** – aktuelle Meldungen, kommende Sets, Bannliste und Game Changers.
+
+## Entwicklung
+
+```bash
+npm install
+npm run dev        # http://localhost:5173
+npm test           # Engine-Tests (vitest)
+npm run build      # Produktions-Build nach dist/
+```
+
+Netzwerk-Integrationstest der Engine (echte EDHREC-Decks, KI gegen KI):
+
+```bash
+NETWORK=1 npx vitest run src/engine
+```
+
+## Deployment
+
+`main` wird per GitHub Actions auf GitHub Pages veröffentlicht (`.github/workflows/deploy.yml`).
+Einmalig aktivieren: *Settings → Pages → Build and deployment → Source: GitHub Actions*.
+Die App nutzt Hash-Routing und relative Pfade, läuft also auf jedem statischen Hosting (Netlify, Vercel, Cloudflare Pages …).
+
+**Als App installieren:** Seite im Browser öffnen → „Zum Home-Bildschirm“ (iOS/Android) bzw. Installieren-Symbol in der Adressleiste (Chrome/Edge).
+
+## Architektur
+
+```
+src/
+  engine/        Regel-Engine (rein, serialisierbar): Zustand, Aktionen, Stack, Kampf, KI
+  game/          Spieltisch-UI: Drag & Drop, Entscheidungs-Dialoge, Animationen
+  pages/         Seiten (Start, Commander, Decks, Spielen, News & Sets, Einstellungen)
+  components/    Design-System und gemeinsame Komponenten (Kartenbild mit Zoom, Set-Symbole …)
+  lib/           Scryfall-, EDHREC- und Forge-Clients, Deck-Import/Export, Links
+  store/         Persistente Zustände (zustand + localStorage/IndexedDB)
+  data/news.json Recherchierte News (Aktualisierung: /update-news, siehe unten)
+```
+
+- **Spielzustand** ist reines JSON und wird nach jeder Aktion in IndexedDB gespeichert. Alle Änderungen laufen über `applyAction` und `step`. Das ist auch die Grundlage für späteren Online-Multiplayer (siehe `to-do.md`).
+- **Kartenregeln** kommen aus den Kartenskripten von [Forge](https://github.com/Card-Forge/forge). Die App lädt sie zur Laufzeit von GitHub und interpretiert sie. Was nicht automatisiert ist, lässt sich jederzeit von Hand erledigen (Karten ziehen, Marken, Lebenspunkte …).
+
+## Daten aktualisieren
+
+- **Karten, Sets, Bannliste, Preise, Beliebtheit:** live über Scryfall und EDHREC, nichts zu tun.
+- **News:** `src/data/news.json` ist ein recherchierter Stand. In Claude Code aktualisiert `/update-news` (siehe `.claude/commands/update-news.md`) die Datei per Websuche. Das lässt sich auch als wöchentliche geplante Aufgabe einrichten.
+
+## Quellen & Lizenzen
+
+- Kartendaten und Bilder: [Scryfall](https://scryfall.com) (bitte deren [API-Richtlinien](https://scryfall.com/docs/api) beachten).
+- Beliebtheit und Durchschnittsdecks: [EDHREC](https://edhrec.com).
+- Kartenskripte: [Forge](https://github.com/Card-Forge/forge) (GPL-3.0). Sie werden zur Laufzeit geladen, nicht mitgeliefert.
+- Manaforge ist inoffizieller Fan-Content gemäß der Fan Content Policy von Wizards of the Coast und wird von Wizards weder unterstützt noch gefördert. Teile der verwendeten Materialien sind Eigentum von Wizards of the Coast. © Wizards of the Coast LLC.
