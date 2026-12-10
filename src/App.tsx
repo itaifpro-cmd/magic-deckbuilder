@@ -6,6 +6,8 @@ import { CardPreviewProvider } from '@/components/cards/CardPreview'
 import { CardMenuProvider } from '@/components/cards/CardContextMenu'
 import { PrintPickerHost } from '@/components/deck/PrintPicker'
 import { Toaster } from '@/components/ui/toast'
+import { ConfirmHost } from '@/components/ui/confirm'
+import { CustomArtEditorHost } from '@/components/customArt/CustomArtEditorHost'
 import { CardDetailModal } from '@/components/CardDetailModal'
 import { CommandPalette } from '@/components/CommandPalette'
 import { useCardStatus } from '@/lib/cardStatus'
@@ -30,6 +32,8 @@ const PlayHub = lazy(() => import('@/pages/play/PlayHub'))
 const GamePage = lazy(() => import('@/pages/play/GamePage'))
 const SharedDeckPage = lazy(() => import('@/pages/decks/SharedDeck'))
 const GameChangersPage = lazy(() => import('@/pages/gamechangers/GameChangersPage'))
+const ArtworksPage = lazy(() => import('@/pages/artworks/ArtworksPage'))
+const FavoritesPage = lazy(() => import('@/pages/favorites/FavoritesPage'))
 
 function Fallback() {
   return (
@@ -70,6 +74,8 @@ function ShellRoutes() {
           <Route path="/play" element={<PlayHub />} />
           <Route path="/news" element={<NewsPage />} />
           <Route path="/gamechangers" element={<GameChangersPage />} />
+          <Route path="/artworks" element={<ArtworksPage />} />
+          <Route path="/favorites" element={<FavoritesPage />} />
           <Route path="/sets/:code" element={<SetDetail />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/s/:id" element={<SharedDeckPage />} />
@@ -95,6 +101,8 @@ export default function App() {
           <CardDetailModal />
           <CommandPalette />
           <PrintPickerHost />
+          <CustomArtEditorHost />
+          <ConfirmHost />
           <Toaster />
         </CardMenuProvider>
       </CardPreviewProvider>

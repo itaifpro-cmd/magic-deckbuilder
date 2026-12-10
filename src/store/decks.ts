@@ -39,6 +39,8 @@ export function boardList(d: Deck, board: Board): DeckCard[] {
   return d.maybe
 }
 
+const BOARDS: Board[] = ['commander', 'main', 'side', 'maybe']
+
 function boardPatch(board: Board, list: DeckCard[]): Partial<Deck> {
   if (board === 'commander') return { commanders: list }
   if (board === 'main') return { cards: list }
@@ -113,6 +115,12 @@ interface DecksState {
   swapPrint: (deckId: string, oldId: string, card: ScryfallCard | DeckCard, board?: Board) => void
   /** Many print swaps at once (franchise conversion). */
   applyPrintSwaps: (deckId: string, swaps: { fromId: string; board: Board; card: ScryfallCard | DeckCard }[]) => void
+  /** Show an own artwork for this entry (undefined = official image again). */
+  setCustomArt: (deckId: string, board: Board, printId: string, artId: string | undefined) => void
+  /** Use an artwork for every entry of a card in all decks; returns the number of entries changed. */
+  setCustomArtEverywhere: (match: { oracleId?: string; name: string }, artId: string) => number
+  /** Forget an artwork everywhere (after deleting it). */
+  clearCustomArt: (artId: string) => void
 }
 
 export const useDecks = create<DecksState>()(
@@ -231,6 +239,49 @@ export const useDecks = create<DecksState>()(
         applyPrintSwaps: (deckId, swaps) => {
           for (const s of swaps) get().swapPrint(deckId, s.fromId, s.card, s.board)
         },
+        setCustomArt: (deckId, board, printId, artId) =>
+          withDeck(deckId, (d) => {
+            const list = boardList(d, board)
+            if (!list.some((c) => c.id === printId && c.custom !== artId)) return null
+            return boardPatch(
+              board,
+              list.map((c) => (c.id === printId ? { ...c, custom: artId } : c)),
+            )
+          }),
+        setCustomArtEverywhere: (match, artId) => {
+          let n = 0
+          const hit = (c: DeckCard) => (match.oracleId && c.oracleId ? c.oracleId === match.oracleId : c.name === match.name) && c.custom !== artId
+          set((s) => ({
+            decks: s.decks.map((d) => {
+              const patch: Partial<Deck> = {}
+              for (const b of BOARDS) {
+                const list = boardList(d, b)
+                if (!list.some(hit)) continue
+                Object.assign(
+                  patch,
+                  boardPatch(
+                    b,
+                    list.map((c) => (hit(c) ? (n++, { ...c, custom: artId }) : c)),
+                  ),
+                )
+              }
+              return Object.keys(patch).length ? { ...d, ...patch, updatedAt: Date.now() } : d
+            }),
+          }))
+          return n
+        },
+        clearCustomArt: (artId) =>
+          set((s) => ({
+            decks: s.decks.map((d) => {
+              const patch: Partial<Deck> = {}
+              for (const b of BOARDS) {
+                const list = boardList(d, b)
+                if (!list.some((c) => c.custom === artId)) continue
+                Object.assign(patch, boardPatch(b, list.map((c) => (c.custom === artId ? { ...c, custom: undefined } : c))))
+              }
+              return Object.keys(patch).length ? { ...d, ...patch, updatedAt: Date.now() } : d
+            }),
+          })),
       }
     },
     {

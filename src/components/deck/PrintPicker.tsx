@@ -11,7 +11,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import { clsx } from 'clsx'
-import { Check, Filter, Minus, Plus, Search, Star, X } from 'lucide-react'
+import { Check, Filter, Minus, Palette, Pencil, Plus, Search, Star, X } from 'lucide-react'
+import { useCustomArts, useCustomArtUrl } from '@/store/customArts'
+import { openCustomArtEditor } from '@/components/customArt/editorStore'
 import { usePrintPicker, type PrintPickerTarget } from './printPickerStore'
 import { useDecks, variantsOf, type DeckCard } from '@/store/decks'
 import { usePrints, useFavPrintIds } from '@/store/prints'
@@ -172,6 +174,8 @@ function PickerBody({ target, onClose }: { target: PrintPickerTarget; onClose: (
         return
       }
       if (p.id === selectedVariant.id) {
+        // picking the official print again drops an own artwork
+        if (selectedVariant.custom) useDecks.getState().setCustomArt(deck.id, target.board, selectedVariant.id, undefined)
         if (variants.length <= 1) onClose()
         return
       }
@@ -277,6 +281,24 @@ function PickerBody({ target, onClose }: { target: PrintPickerTarget; onClose: (
         </div>
         {selected === 'new' && <div className="mt-1 text-xs text-gold-2">Wähle unten eine Version – sie wird als weitere Version (1×) hinzugefügt.</div>}
       </div>
+
+      <OwnArtworks
+        oracleId={ref.oracleId}
+        name={target.name}
+        current={selectedVariant?.custom}
+        onPick={
+          deck && selectedVariant && !browse
+            ? (id) => useDecks.getState().setCustomArt(deck.id, target.board, selectedVariant.id, selectedVariant.custom === id ? undefined : id)
+            : undefined
+        }
+        onNew={() =>
+          openCustomArtEditor({
+            cardId: selectedVariant?.id ?? target.printId,
+            name: target.name,
+            deck: deck && selectedVariant && !browse ? { deckId: deck.id, board: target.board, printId: selectedVariant.id } : undefined,
+          })
+        }
+      />
 
       {/* filters */}
       <div className={clsx('flex-wrap items-center gap-2 border-b border-line px-4 py-2.5 md:flex md:px-5', showFilters ? 'flex' : 'hidden')}>
@@ -460,6 +482,48 @@ function PrintTile({
           </div>
         )}
       </div>
+    </div>
+  )
+}
+
+/** Own artworks of this card: pick one for the selected deck entry, edit, or create a new one. */
+function OwnArtworks({ oracleId, name, current, onPick, onNew }: { oracleId?: string; name: string; current?: string; onPick?: (id: string) => void; onNew: () => void }) {
+  const all = useCustomArts((s) => s.arts)
+  const arts = useMemo(() => all.filter((a) => (oracleId && a.oracleId === oracleId) || a.oracleName === name || a.name === name), [all, oracleId, name])
+  return (
+    <div className="border-b border-line px-4 py-2.5 md:px-5">
+      <div className="mb-1.5 flex items-center gap-2 text-xs font-medium text-muted">
+        <Palette size={13} /> Eigene Artworks
+        {onPick && arts.length > 0 && <span className="hidden text-[11px] font-normal md:inline">– anklicken, um es für die gewählte Version zu verwenden</span>}
+      </div>
+      <div className="scroll-x gap-2 pb-1">
+        {arts.map((a) => (
+          <OwnArtTile key={a.id} id={a.id} label={a.name} active={current === a.id} onPick={onPick ? () => onPick(a.id) : undefined} />
+        ))}
+        <button
+          type="button"
+          onClick={onNew}
+          className="flex h-[52px] shrink-0 items-center gap-2 rounded-xl border border-dashed border-line-strong px-3 text-sm text-ink-2 transition hover:border-gold/60 hover:text-gold-2"
+        >
+          <Plus size={15} /> Eigenes Artwork
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function OwnArtTile({ id, label, active, onPick }: { id: string; label: string; active: boolean; onPick?: () => void }) {
+  const url = useCustomArtUrl(id)
+  return (
+    <div className={clsx('flex shrink-0 items-center gap-2 rounded-xl p-1.5 pr-1 ring-1 transition', active ? 'bg-gold/10 ring-gold/60' : 'bg-surface-2 ring-line hover:ring-line-strong')}>
+      <button type="button" onClick={onPick} disabled={!onPick} className="flex items-center gap-2 text-left disabled:cursor-default" title={onPick ? (active ? 'Wieder das offizielle Bild verwenden' : 'Für diese Version verwenden') : undefined}>
+        {url ? <img src={url} alt="" className="card-frame w-9 rounded-[4.75%/3.5%]" /> : <span className="card-frame skeleton w-9 rounded-[4.75%/3.5%]" />}
+        <span className="max-w-[120px] truncate text-xs font-medium">{label}</span>
+        {active && <Check size={14} className="text-gold" />}
+      </button>
+      <button type="button" aria-label="Artwork bearbeiten" onClick={() => openCustomArtEditor({ artId: id })} className="grid h-7 w-7 place-items-center rounded-lg text-muted hover:bg-white/8 hover:text-ink">
+        <Pencil size={13} />
+      </button>
     </div>
   )
 }

@@ -36,6 +36,8 @@ export interface DeckCard {
   foil?: boolean
   /** user defined group (overrides type grouping) */
   category?: string
+  /** own artwork ("Eigene Artworks", id) shown and printed instead of the official image – stays on this device */
+  custom?: string
 }
 
 export type Board = 'commander' | 'main' | 'side' | 'maybe'

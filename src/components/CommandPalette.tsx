@@ -5,6 +5,8 @@ import { useNavigate } from 'react-router'
 import { AnimatePresence, motion } from 'motion/react'
 import { clsx } from 'clsx'
 import {
+  Palette,
+  Heart,
   Ban,
   Compass,
   Crown,
@@ -95,6 +97,8 @@ export function CommandPalette() {
       { id: 'new-deck', label: 'Neues Deck erstellen', icon: Plus, run: go('/decks?new=1') },
       { id: 'import', label: 'Moxfield-Deck importieren', hint: 'Link oder Liste', icon: Upload, run: go('/decks?import=1') },
       { id: 'decks', label: 'Meine Decks', icon: Layers, run: go('/decks') },
+      { id: 'artworks', label: 'Eigene Artworks', hint: 'eigene Bilder auf Karten', icon: Palette, run: go('/artworks') },
+      { id: 'favorites', label: 'Favoriten', hint: 'gemerkte Karten & Lieblingsversionen', icon: Heart, run: go('/favorites') },
       { id: 'cards', label: 'Karten suchen', hint: 'Filter, Sets, Franchises', icon: Search, run: go('/cards') },
       { id: 'discover', label: 'Commander entdecken', icon: Compass, run: go('/discover') },
       { id: 'top', label: 'Top-Listen', hint: 'beliebt, Salt, Game Changers', icon: Trophy, run: go('/discover?tab=top') },

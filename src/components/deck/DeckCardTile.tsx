@@ -15,6 +15,7 @@ import { loadPrints, peekPrints, printYear } from '@/lib/prints'
 import { cardImage, type ScryfallCard } from '@/lib/scryfall'
 import { useArtCount } from '@/lib/artCounts'
 import { useSettings } from '@/store/settings'
+import { hasImageDrag, imageFromDataTransfer, openCustomArtEditor } from '@/components/customArt/editorStore'
 
 function usable(list: ScryfallCard[], currentId: string) {
   return list.filter((p) => !p.digital || p.id === currentId)
@@ -38,6 +39,7 @@ export const DeckCardTile = memo(function DeckCardTile({
   const [prints, setPrints] = useState<ScryfallCard[] | undefined>(() => peekPrints({ oracleId: card.oracleId, name: card.name }))
   const [busy, setBusy] = useState(false)
   const [menu, setMenu] = useState<DOMRect | null>(null)
+  const [dropping, setDropping] = useState(false)
   const btnRef = useRef<HTMLButtonElement>(null)
 
   const ensurePrints = async () => {
@@ -72,9 +74,28 @@ export const DeckCardTile = memo(function DeckCardTile({
   const idx = prints ? usable(prints, card.id).findIndex((p) => p.id === card.id) : -1
 
   return (
-    <div className="group/dc relative" onPointerEnter={() => void ensurePrints()}>
+    <div
+      className={clsx('group/dc relative rounded-[4.75%/3.5%] transition', dropping && 'ring-2 ring-gold ring-offset-2 ring-offset-bg')}
+      data-deck-card={`${board}:${card.id}`}
+      onPointerEnter={() => void ensurePrints()}
+      // drop a picture on a card → own artwork for this entry
+      onDragOver={(e) => {
+        if (!hasImageDrag(e.dataTransfer)) return
+        e.preventDefault()
+        e.dataTransfer.dropEffect = 'copy'
+        setDropping(true)
+      }}
+      onDragLeave={() => setDropping(false)}
+      onDrop={(e) => {
+        const file = imageFromDataTransfer(e.dataTransfer)
+        setDropping(false)
+        if (!file) return
+        e.preventDefault()
+        openCustomArtEditor({ cardId: card.id, name: card.name, file, deck: { deckId, board, printId: card.id } })
+      }}
+    >
       <CardImage
-        card={{ name: card.name, image: card.image, backImage: card.backImage, id: card.id, typeLine: card.typeLine }}
+        card={{ name: card.name, image: card.image, backImage: card.backImage, id: card.id, typeLine: card.typeLine, custom: card.custom }}
         onClick={() => openPicker({ deckId, board, name: card.name, printId: card.id })}
         showName={showName}
         menu={{ deck: { deckId, board, printId: card.id }, card: { name: card.name, id: card.id, image: card.image, deckCard: card, typeLine: card.typeLine } }}
@@ -88,7 +109,7 @@ export const DeckCardTile = memo(function DeckCardTile({
             {warn && <span className="pointer-events-none absolute inset-0 rounded-[4.75%/3.5%] ring-2 ring-inset ring-danger/70" />}
             {showArts && arts !== undefined && arts > 1 && (
               <span
-                className="pointer-events-none absolute bottom-[7%] right-1.5 flex items-center gap-1 rounded-full bg-black/80 px-1.5 py-0.5 text-[11px] font-semibold text-white shadow ring-1 ring-white/20 backdrop-blur transition [@media(pointer:fine)]:group-hover/dc:opacity-0"
+                className={clsx('pointer-events-none absolute flex items-center gap-1 rounded-full bg-black/80 px-1.5 py-0.5 text-[11px] font-semibold text-white shadow ring-1 ring-white/20 backdrop-blur transition [@media(pointer:fine)]:group-hover/dc:opacity-0', card.backImage ? 'bottom-[calc(8%+4px)] right-[calc(6%+2.25rem)]' : 'bottom-[7%] right-1.5')}
                 title={`${arts} verschiedene Artworks – klicken zum Wählen`}
               >
                 <Images size={12} aria-hidden="true" className="text-gold-2" />
