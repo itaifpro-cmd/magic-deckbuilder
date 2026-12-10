@@ -6,7 +6,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { motion } from 'motion/react'
 import { clsx } from 'clsx'
-import { ArrowRight, CalendarClock, Compass, Crown, Layers, Newspaper, Package, Plus, Printer, Search, Sparkles, Swords, Upload, Wand2, Library, Images, Play } from 'lucide-react'
+import { ArrowRight, Compass, Crown, Layers, Newspaper, Package, Plus, Printer, Search, Sparkles, Swords, Upload, Wand2, Library, Images, Play } from 'lucide-react'
 import { Page } from '@/components/layout/AppShell'
 import { Carousel } from '@/components/ui/Carousel'
 import { SectionHeader } from '@/components/ui/controls'
@@ -18,10 +18,8 @@ import { useGames } from '@/store/games'
 import { edhrecSlug, getTopCommanders, type Timeframe } from '@/lib/edhrec'
 import { ForYou } from '@/pages/discover/ForYou'
 import { ListCardTile, formatDecks } from '@/pages/discover/shared'
-import { FeaturedNews, NEWS, NewsCard, PreconTeaser, UpcomingList } from '@/pages/news/NewsPage'
-import { SetBanner } from '@/components/illustrations/SetArt'
-import { formatDate, isFuture } from '@/lib/dates'
-import news from '@/data/news.json'
+import { NEWS, NewsCard, PreconTeaser, UpcomingList } from '@/pages/news/NewsPage'
+import { CommanderOfTheDay, MatchList, useDailyCommander } from '@/components/home/CommanderOfTheDay'
 
 export default function Home() {
   const decks = useDecks((s) => s.decks)
@@ -59,58 +57,16 @@ export default function Home() {
 // ------------------------------------------------------------------ hero
 
 function Hero({ lastDeck }: { lastDeck?: Deck }) {
-  const lead = useMemo(() => [...NEWS].sort((a, b) => b.date.localeCompare(a.date))[0], [])
-  const next = useMemo(() => news.upcoming.filter((u) => isFuture(u.releaseDate))[0], [])
+  const daily = useDailyCommander()
+  const side = daily.personal && daily.others.length > 0
   return (
-    <section className="grid gap-3 md:gap-4 lg:grid-cols-[minmax(0,1fr)_340px]" aria-label="Aktuell">
-      {lead && <FeaturedNews n={lead} />}
-      <div className="grid gap-3 sm:grid-cols-2 md:gap-4 lg:grid-cols-1">
-        {next && <NextSetTile set={next} />}
+    <section className="grid gap-3 md:gap-4 lg:grid-cols-[minmax(0,1fr)_340px]" aria-label="Commander des Tages">
+      <CommanderOfTheDay daily={daily} />
+      <div className={clsx('grid gap-3 md:gap-4', side ? 'sm:grid-cols-2 lg:grid-cols-1 lg:grid-rows-[auto_1fr]' : 'lg:grid-rows-1')}>
         <DeckTileCta deck={lastDeck} />
+        {side && <MatchList daily={daily} />}
       </div>
     </section>
-  )
-}
-
-function NextSetTile({ set }: { set: (typeof news.upcoming)[number] }) {
-  const days = Math.max(0, Math.ceil((new Date(`${set.releaseDate}T00:00:00`).getTime() - Date.now()) / 86_400_000))
-  const body = (
-    <>
-      {set.code ? (
-        <div className="absolute inset-0">
-          <SetBanner code={set.code} className="h-full w-full" imgClassName="transition duration-500 group-hover:scale-[1.04]" icon={false} gradient="from-black/90 via-black/50 to-black/10" />
-        </div>
-      ) : (
-        <div className="absolute inset-0 bg-surface-2" />
-      )}
-      <div className="relative flex h-full flex-col justify-end p-4">
-        <div className="mb-1 flex items-center gap-1.5 text-xs font-medium text-white/75">
-          <CalendarClock size={13} /> Nächstes Set · {formatDate(set.releaseDate, 'long')}
-        </div>
-        <div className="flex items-end justify-between gap-3">
-          <div className="min-w-0 text-lg font-semibold leading-tight text-white">{set.name}</div>
-          <div className="shrink-0 rounded-xl bg-black/55 px-2.5 py-1 text-center ring-1 ring-white/15 backdrop-blur">
-            <div className="text-xl font-bold leading-none text-gold-2">{days}</div>
-            <div className="text-[10px] uppercase tracking-wide text-white/70">{days === 1 ? 'Tag' : 'Tage'}</div>
-          </div>
-        </div>
-        {set.hasCommanderDecks && (
-          <div className="mt-1.5 flex items-center gap-1 text-xs text-white/75">
-            <Crown size={12} /> mit Commander-Decks
-          </div>
-        )}
-      </div>
-    </>
-  )
-  const cls = 'group relative block min-h-[150px] overflow-hidden rounded-2xl border border-line'
-  return set.code ? (
-    <Link to={`/sets/${set.code}`} className={cls}>
-      {body}
-    </Link>
-  ) : (
-    <a href={set.url} target="_blank" rel="noreferrer" className={cls}>
-      {body}
-    </a>
   )
 }
 
@@ -121,6 +77,10 @@ function DeckTileCta({ deck }: { deck?: Deck }) {
         <div>
           <div className="text-sm font-semibold">Dein erstes Deck</div>
           <p className="mt-0.5 text-xs text-muted">Liste aus Moxfield & Co. einfügen oder selbst bauen.</p>
+          <p className="mt-3 flex gap-2 rounded-xl bg-gold/5 p-2.5 text-xs text-ink-2 ring-1 ring-gold/20">
+            <Sparkles size={14} className="mt-0.5 shrink-0 text-gold" />
+            Sobald du Decks gespeichert hast, wählen wir den Commander des Tages passend zu deinem Spielstil – plus weitere Vorschläge.
+          </p>
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
           <Link to="/decks?import=1" className="inline-flex h-10 grow items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-gold-2 to-gold px-3 text-sm font-semibold text-on-gold">
@@ -385,7 +345,7 @@ function TopCommanders() {
 // ------------------------------------------------------------------ news & upcoming sets
 
 function WhatsNew() {
-  const latest = useMemo(() => [...NEWS].sort((a, b) => b.date.localeCompare(a.date)).slice(1, 4), [])
+  const latest = useMemo(() => [...NEWS].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3), [])
   return (
     <section className="grid gap-6 lg:grid-cols-[1fr_340px]">
       <div className="min-w-0">

@@ -27,7 +27,27 @@ import { ListCardTile, formatDecks, useEdhrecDeckCreate } from './shared'
 
 // ------------------------------------------------------------------ data hook
 
-function useTaste(decks: Deck[], enabled: boolean) {
+type TasteListener = { onProgress: (p: TasteProgress) => void; onPartial: (r: TasteResult) => void }
+/** One computation per deck set, shared by every mounted useTaste (Home hero + "Für dich"). */
+let shared: { key: string; promise: Promise<TasteResult>; listeners: Set<TasteListener> } | null = null
+function runTaste(key: string, decks: Deck[], force: boolean, l: TasteListener) {
+  if (!shared || shared.key !== key || force) {
+    const listeners = new Set<TasteListener>()
+    const promise = computeTaste(decks, {
+      onProgress: (p) => listeners.forEach((x) => x.onProgress(p)),
+      onPartial: (r) => listeners.forEach((x) => x.onPartial(r)),
+    })
+    promise.then(writeTasteCache, () => {
+      if (shared?.promise === promise) shared = null
+    })
+    shared = { key, promise, listeners }
+  }
+  const s = shared
+  s.listeners.add(l)
+  return { promise: s.promise, off: () => s.listeners.delete(l) }
+}
+
+export function useTaste(decks: Deck[], enabled: boolean) {
   const key = useMemo(() => tasteKey(decks), [decks])
   const [result, setResult] = useState<TasteResult | undefined>(() => readTasteCache(key))
   const [progress, setProgress] = useState<TasteProgress | undefined>()
@@ -46,19 +66,17 @@ function useTaste(decks: Deck[], enabled: boolean) {
     }
     let alive = true
     setError(undefined)
-    computeTaste(decksRef.current, {
+    const run = runTaste(key, decksRef.current, tick > 0, {
       onProgress: (p) => alive && setProgress(p),
       onPartial: (r) => alive && setResult(r),
     })
-      .then((r) => {
-        if (!alive) return
-        setResult(r)
-        writeTasteCache(r)
-      })
+    run.promise
+      .then((r) => alive && setResult(r))
       .catch((e) => alive && setError(e instanceof Error ? e.message : String(e)))
       .finally(() => alive && setProgress(undefined))
     return () => {
       alive = false
+      run.off()
     }
   }, [key, enabled, tick])
 

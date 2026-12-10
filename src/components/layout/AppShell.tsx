@@ -94,7 +94,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { pathname } = useLocation()
   const setPalette = useUi((s) => s.setPalette)
   useEffect(() => {
-    window.scrollTo({ top: 0 })
+    window.scrollTo({ top: 0, behavior: 'instant' })
   }, [pathname])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

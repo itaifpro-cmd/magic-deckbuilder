@@ -82,3 +82,14 @@ describe('exportDeck round trip', () => {
     expect(l[2]).toMatchObject({ set: 'neo', foil: true })
   })
 })
+
+describe('bare foil marker after set + number', () => {
+  it('parses "1 Sol Ring (SLD) 913 F" and dated promo numbers', () => {
+    const r = parseDeckText('1 Sol Ring (SLD) 913 F\n1 Aven Interrupter (PWCS) 2024-08 F\n1 Forest (TLA) 291\n1 フェイタリズム (RFIN) J2')
+    const l = r
+    expect(l[0]).toMatchObject({ name: 'Sol Ring', set: 'sld', collector: '913', foil: true })
+    expect(l[1]).toMatchObject({ name: 'Aven Interrupter', set: 'pwcs', collector: '2024-08', foil: true })
+    expect(l[2]).toMatchObject({ name: 'Forest', collector: '291' })
+    expect(l[3]).toMatchObject({ name: 'フェイタリズム', set: 'rfin', collector: 'J2' })
+  })
+})

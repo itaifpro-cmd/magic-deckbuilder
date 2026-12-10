@@ -1,7 +1,7 @@
 /**
  * Higher-level deck operations shared by deck pages and the play hub.
  */
-import { getCardsByIdentifiers, getCardsByNames, isCommanderEligible, type CardIdentifier, type ScryfallCard } from './scryfall'
+import { cardNameVariants, getCardByName, getCardsByIdentifiers, getCardsByNames, isCommanderEligible, type CardIdentifier, type ScryfallCard } from './scryfall'
 import { edhrecSlug, getAverageDeck } from './edhrec'
 import { commanderCandidates, parseDeckText, type ParsedLine } from './deckText'
 import { toDeckCard, useDecks, type Board, type Deck, type DeckCard, type DeckSource } from '@/store/decks'
@@ -42,7 +42,7 @@ const norm = (n: string) => n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').t
 /** Does a resolved card fit the name written in the list (front face / split names count)? */
 function nameMatches(c: ScryfallCard, name: string): boolean {
   const n = norm(name)
-  return [c.name, c.name.split(' // ')[0], ...(c.card_faces ?? []).map((f) => f.name)].some((x) => norm(x) === n || norm(x) === n.split(' // ')[0])
+  return cardNameVariants(c).some((x) => norm(x) === n || norm(x) === n.split(' // ')[0])
 }
 
 function lineText(e: BuildEntry) {
@@ -71,10 +71,15 @@ export async function buildDeckFromEntries(entries: BuildEntry[], opts: BuildOpt
     const { cards } = await getCardsByIdentifiers(idents, opts.onProgress)
     // 3) a set + number that points to a different card (typo, renumbered set) is not trusted
     const retry: number[] = []
+    /** the printing behind set + number even if its name didn't match (used as last resort) */
+    const byNumber = new Map<number, ScryfallCard>()
     cards.forEach((c, k) => {
       const i = need[k]
       if (c && nameMatches(c, entries[i].name)) resolved[i] = toDeckCard(c, entries[i].qty, { foil: entries[i].foil, category: entries[i].category })
-      else if (entries[i].set) retry.push(i)
+      else {
+        if (c && entries[i].collector) byNumber.set(i, c)
+        retry.push(i)
+      }
     })
     // 4) fallback: same name in that set, then any printing by name
     if (retry.length) {
@@ -91,6 +96,18 @@ export async function buildDeckFromEntries(entries: BuildEntry[], opts: BuildOpt
           const i = last[k]
           if (c) resolved[i] = toDeckCard(c, entries[i].qty, { foil: entries[i].foil, category: entries[i].category })
         })
+      }
+      // 5) alternate names: Universes-Beyond flavor names ("Newfound Adventure" = Farseek) resolve via
+      //    /cards/named; foreign printed names (フェイタリズム) via the listed set + number
+      for (const i of retry) {
+        if (resolved[i]) continue
+        const e = entries[i]
+        const exact = byNumber.get(i)
+        let c: ScryfallCard | undefined = exact && !/^[\x00-\x7f]*$/.test(e.name) ? exact : undefined
+        if (!c) c = await getCardByName(e.name).catch(() => undefined)
+        if (c && exact && c.oracle_id === exact.oracle_id) c = exact // keep the listed printing
+        c ??= exact
+        if (c) resolved[i] = toDeckCard(c, e.qty, { foil: e.foil, category: e.category })
       }
     }
   }

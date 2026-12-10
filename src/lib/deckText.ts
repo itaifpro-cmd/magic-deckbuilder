@@ -96,7 +96,10 @@ export function parseDeckText(text: string): ParsedLine[] {
     const bracket = line.match(/\[([^\]{]+)(?:\{[^}]*\})?\]/)
     const lineCategory = bracket && !/commander|maybeboard|sideboard/i.test(bracket[1]) ? bracket[1].split(',')[0].trim() : category
 
-    const foil = /\*F\*|\*E\*|\(F\)\s*$/i.test(line)
+    // foil / etched: *F*, *E*, (F) – or a bare F / E after "(SET) number" (ManaBox, Deckbox …)
+    const bareFoil = /\([A-Za-z0-9]{2,6}\)\s*[\w★-]+\s+[FE]\s*$/.test(line)
+    const foil = bareFoil || /\*F\*|\*E\*|\(F\)\s*$/i.test(line)
+    if (bareFoil) line = line.replace(/\s+[FE]\s*$/, '')
     const rawLine = line
     line = line
       .replace(/\*CMDR\*|\*F\*|\*E\*|\*A\*/gi, '')

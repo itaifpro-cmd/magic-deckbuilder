@@ -8,21 +8,25 @@ export function useScryfallSearch(q: string, opts: SearchOptions = {}) {
   const [next, setNext] = useState<string | undefined>()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<Error>()
+  /** true while a new query runs – the previous results stay visible (no layout jump) */
+  const [stale, setStale] = useState(false)
   const seq = useRef(0)
   const key = `${q}|${opts.order}|${opts.dir}|${opts.unique}`
   const [tick, setTick] = useState(0)
 
   useEffect(() => {
     const id = ++seq.current
-    setCards([])
     setNext(undefined)
-    setTotal(0)
     setError(undefined)
     if (!q.trim()) {
+      setCards([])
+      setTotal(0)
+      setStale(false)
       setLoading(false)
       return
     }
     setLoading(true)
+    setStale(true)
     searchCards(q, opts)
       .then((res) => {
         if (id !== seq.current) return
@@ -30,8 +34,17 @@ export function useScryfallSearch(q: string, opts: SearchOptions = {}) {
         setTotal(res.total_cards ?? res.data.length)
         setNext(res.has_more ? res.next_page : undefined)
       })
-      .catch((e) => id === seq.current && setError(e))
-      .finally(() => id === seq.current && setLoading(false))
+      .catch((e) => {
+        if (id !== seq.current) return
+        setCards([])
+        setTotal(0)
+        setError(e)
+      })
+      .finally(() => {
+        if (id !== seq.current) return
+        setLoading(false)
+        setStale(false)
+      })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, tick])
 
@@ -49,7 +62,7 @@ export function useScryfallSearch(q: string, opts: SearchOptions = {}) {
       .finally(() => id === seq.current && setLoading(false))
   }, [next, loading])
 
-  return { cards, total, hasMore: !!next, loading, error, loadMore, retry: () => setTick((t) => t + 1) }
+  return { cards, total, hasMore: !!next && !stale, loading, stale, error, loadMore, retry: () => setTick((t) => t + 1) }
 }
 
 /** Calls `onHit` when the returned ref's element scrolls into view. */

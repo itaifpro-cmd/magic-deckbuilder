@@ -26,8 +26,7 @@ NETWORK=1 npx vitest run src/engine
 
 ## Deployment
 
-`main` wird per GitHub Actions auf GitHub Pages veröffentlicht (`.github/workflows/deploy.yml`).
-Einmalig aktivieren: *Settings → Pages → Build and deployment → Source: GitHub Actions*.
+`main` wird per GitHub Actions auf Firebase Hosting veröffentlicht (`.github/workflows/firebase.yml`) – live unter <https://commandzone.web.app>. Einrichtung siehe `FIREBASE.md`.
 Die App nutzt Hash-Routing und relative Pfade, läuft also auf jedem statischen Hosting (Netlify, Vercel, Cloudflare Pages …).
 
 **Als App installieren:** Seite im Browser öffnen → „Zum Home-Bildschirm“ (iOS/Android) bzw. Installieren-Symbol in der Adressleiste (Chrome/Edge).

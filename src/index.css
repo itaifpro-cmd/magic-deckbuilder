@@ -90,7 +90,7 @@
     color-scheme: dark;
     background: var(--color-bg);
     -webkit-tap-highlight-color: transparent;
-    scroll-behavior: smooth;
+    scroll-behavior: auto;
   }
   body {
     margin: 0;

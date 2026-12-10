@@ -1,19 +1,20 @@
 /**
- * "Franchise anwenden": converts every card of a deck to a printing from one franchise
- * (e.g. all cards in their Final-Fantasy or Avatar version) – with a before/after preview.
+ * Deck-Werkzeuge: bulk changes to the printings of a whole deck, always with a before/after
+ * preview (per card: switch version, (de)select) and one-click undo.
+ *   Favoriten · Franchise · Besondere Rahmen · Neueste · Original · Günstigste
  */
 import { useEffect, useMemo, useState } from 'react'
 import { clsx } from 'clsx'
 import { motion } from 'motion/react'
-import { ArrowRight, Check, ChevronLeft, ChevronRight, Search, Sparkles } from 'lucide-react'
+import { ArrowRight, Check, ChevronLeft, ChevronRight, Clock, Coins, History, Library, Search, Sparkles, Star, type LucideIcon } from 'lucide-react'
 import { Sheet } from '@/components/ui/Sheet'
 import { Button } from '@/components/ui/Button'
 import { SearchInput, Spinner, Toggle } from '@/components/ui/controls'
 import { toast } from '@/components/ui/toast'
 import { SetIcon } from '@/components/cards/SetIcon'
 import { FRANCHISES, type Franchise } from '@/lib/franchises'
-import { printsInFranchise } from '@/lib/prints'
-import { cardImage, getCardsByIdentifiers, type ScryfallCard } from '@/lib/scryfall'
+import { printsByQuery, printsInFranchise } from '@/lib/prints'
+import { cardImage, getCardsByIdentifiers, priceEur, type ScryfallCard } from '@/lib/scryfall'
 import { useDecks, type Board, type Deck, type DeckCard } from '@/store/decks'
 import { usePrints } from '@/store/prints'
 
@@ -28,6 +29,33 @@ interface Row {
 }
 
 const isLand = (c: DeckCard) => /\bLand\b/.test(c.typeLine)
+const isBasic = (c: DeckCard) => /\bBasic\b/.test(c.typeLine)
+
+type ToolId = 'favorites' | 'franchise' | 'special' | 'newest' | 'original' | 'cheapest'
+interface Tool {
+  id: ToolId
+  label: string
+  desc: string
+  icon: LucideIcon
+  /** keep the current print when it already qualifies */
+  keep: boolean
+  /** basic lands have hundreds of prints – leave them out of the search */
+  skipBasics?: boolean
+  query?: string
+  sort?: (a: ScryfallCard, b: ScryfallCard) => number
+  done: string
+}
+
+const paper = (c: ScryfallCard) => !c.digital && (c.lang ?? 'en') === 'en' && !c.oversized
+const byDate = (a: ScryfallCard, b: ScryfallCard) => (a.released_at ?? '').localeCompare(b.released_at ?? '')
+const TOOLS: Tool[] = [
+  { id: 'favorites', label: 'Favoriten anwenden', desc: 'Jede Karte, für die du eine Lieblingsversion hast, auf diese umstellen.', icon: Star, keep: true, done: 'auf Favoriten umgestellt' },
+  { id: 'franchise', label: 'Franchise umstellen', desc: 'Alles in der Version eines Universums – z. B. Final Fantasy, Avatar, Warhammer.', icon: Library, keep: true, done: 'umgestellt' },
+  { id: 'special', label: 'Besondere Rahmen', desc: 'Randlos, Showcase, Extended oder Full Art, wo es sie gibt.', icon: Sparkles, keep: true, skipBasics: true, query: '(is:borderless or is:showcase or is:extendedart or is:fullart) game:paper', done: 'auf besondere Rahmen umgestellt' },
+  { id: 'newest', label: 'Neueste Drucke', desc: 'Moderner Rahmen, aktuelle Artworks – der jeweils neueste Papier-Druck.', icon: Clock, keep: false, skipBasics: true, query: 'game:paper -is:promo', sort: (a, b) => byDate(b, a), done: 'auf neueste Drucke umgestellt' },
+  { id: 'original', label: 'Original-Drucke', desc: 'Retro: die allererste Version jeder Karte.', icon: History, keep: false, skipBasics: true, query: 'game:paper', sort: byDate, done: 'auf Original-Drucke umgestellt' },
+  { id: 'cheapest', label: 'Günstigste Drucke', desc: 'Für echte Karten: die jeweils billigste Version laut Cardmarket-Preis.', icon: Coins, keep: false, skipBasics: true, query: 'game:paper', sort: (a, b) => (priceEur(a) ?? 1e9) - (priceEur(b) ?? 1e9), done: 'auf günstigste Drucke umgestellt' },
+]
 
 function preferredIndex(list: ScryfallCard[], isFav: (id: string) => boolean): number {
   const fav = list.findIndex((c) => isFav(c.id))
@@ -36,7 +64,8 @@ function preferredIndex(list: ScryfallCard[], isFav: (id: string) => boolean): n
   return paper >= 0 ? paper : 0
 }
 
-export function FranchiseApply({ open, onClose, deck }: { open: boolean; onClose: () => void; deck: Deck }) {
+export function DeckTools({ open, onClose, deck }: { open: boolean; onClose: () => void; deck: Deck }) {
+  const [tool, setTool] = useState<Tool | null>(null)
   const [franchise, setFranchise] = useState<Franchise | null>(null)
   const [q, setQ] = useState('')
   const [rows, setRows] = useState<Row[] | null>(null)
@@ -46,6 +75,7 @@ export function FranchiseApply({ open, onClose, deck }: { open: boolean; onClose
 
   useEffect(() => {
     if (!open) {
+      setTool(null)
       setFranchise(null)
       setRows(null)
       setProgress(null)
@@ -53,16 +83,18 @@ export function FranchiseApply({ open, onClose, deck }: { open: boolean; onClose
     }
   }, [open])
 
-  const run = async (f: Franchise) => {
-    setFranchise(f)
+  const run = async (t: Tool, f?: Franchise) => {
+    setTool(t)
+    if (f) setFranchise(f)
     setRows(null)
     setError(null)
     setProgress([0, 1])
     try {
+      const prints = usePrints.getState()
       const entries: { board: Board; card: DeckCard }[] = [
         ...deck.commanders.map((card) => ({ board: 'commander' as Board, card })),
         ...deck.cards.map((card) => ({ board: 'main' as Board, card })),
-      ]
+      ].filter((e) => !(t.skipBasics && isBasic(e.card)) && (t.id !== 'favorites' || prints.favoritesFor(e.card.name).length > 0))
       // older entries may lack the oracle id → resolve via print id
       const missing = entries.filter((e) => !e.card.oracleId)
       const oracleOf = new Map<string, string>()
@@ -71,14 +103,28 @@ export function FranchiseApply({ open, onClose, deck }: { open: boolean; onClose
         res.cards.forEach((c, i) => c?.oracle_id && oracleOf.set(missing[i].card.id, c.oracle_id))
       }
       const oid = (c: DeckCard) => c.oracleId ?? oracleOf.get(c.id) ?? ''
-      const map = await printsInFranchise(entries.map((e) => oid(e.card)), f, (d, t) => setProgress([d, t]))
-      const isFav = usePrints.getState().isFav
+      const onP = (d: number, n: number) => setProgress([d, n])
+      let map: Map<string, ScryfallCard[]>
+      if (t.id === 'favorites') {
+        // favourites in their stored order (first = preferred)
+        const favIds = [...new Set(entries.flatMap((e) => prints.favoritesFor(e.card.name).map((f) => f.id)))]
+        const res = await getCardsByIdentifiers(favIds.map((id) => ({ id })), onP)
+        const byId = new Map(res.cards.filter((c): c is ScryfallCard => !!c).map((c) => [c.id, c]))
+        map = new Map()
+        for (const e of entries) map.set(oid(e.card) || e.card.name, prints.favoritesFor(e.card.name).map((f) => byId.get(f.id)).filter((c): c is ScryfallCard => !!c))
+      } else if (t.id === 'franchise' && f) {
+        map = await printsInFranchise(entries.map((e) => oid(e.card)), f, onP)
+      } else {
+        map = await printsByQuery(entries.map((e) => oid(e.card)), t.query ?? '', onP)
+      }
       const out: Row[] = []
       for (const e of entries) {
-        const opts = (map.get(oid(e.card)) ?? []).filter((c) => !c.digital)
+        let opts = (map.get(oid(e.card) || e.card.name) ?? []).filter((c) => !c.digital)
+        if (t.sort) opts = [...opts.filter(paper), ...opts.filter((c) => !paper(c))].sort(t.sort).slice(0, 24)
         if (!opts.length) continue
-        const already = opts.some((c) => c.id === e.card.id)
-        const pick = already ? opts.findIndex((c) => c.id === e.card.id) : preferredIndex(opts, isFav)
+        const cur = opts.findIndex((c) => c.id === e.card.id)
+        const pick = t.keep && cur >= 0 ? cur : t.id === 'favorites' || t.sort ? 0 : preferredIndex(opts, prints.isFav)
+        const already = opts[pick].id === e.card.id
         out.push({ key: `${e.board}:${e.card.id}`, board: e.board, from: e.card, options: opts, pick, checked: !already, already })
       }
       setRows(out)
@@ -100,7 +146,7 @@ export function FranchiseApply({ open, onClose, deck }: { open: boolean; onClose
       deck.id,
       changes.map((r) => ({ fromId: r.from.id, board: r.board, card: r.options[r.pick] })),
     )
-    toast.success(`${changes.length} Karten auf ${franchise?.name} umgestellt`, {
+    toast.success(tool?.id === 'franchise' ? `${changes.length} Karten auf ${franchise?.name} umgestellt` : `${changes.length} Karten ${tool?.done ?? 'umgestellt'}`, {
       label: 'Rückgängig',
       onClick: () => useDecks.getState().updateDeck(deck.id, snapshot),
     })
@@ -113,6 +159,15 @@ export function FranchiseApply({ open, onClose, deck }: { open: boolean; onClose
     ['Magic-Ebenen', filtered.filter((f) => f.kind === 'plane')],
   ]
 
+  const back = () => {
+    if (franchise) setFranchise(null)
+    else setTool(null)
+    setRows(null)
+    setError(null)
+  }
+  const ready = !!tool && (tool.id !== 'franchise' || !!franchise)
+  const where = franchise ? `in ${franchise.name}` : tool?.id === 'favorites' ? 'als Favorit' : 'passend'
+
   const update = (key: string, patch: Partial<Row>) => setRows((rs) => rs?.map((r) => (r.key === key ? { ...r, ...patch } : r)) ?? null)
 
   return (
@@ -121,16 +176,16 @@ export function FranchiseApply({ open, onClose, deck }: { open: boolean; onClose
       onClose={onClose}
       wide
       title={
-        franchise ? (
+        tool ? (
           <span className="flex items-center gap-2">
-            <button type="button" onClick={() => { setFranchise(null); setRows(null) }} className="rounded-md p-1 text-muted hover:bg-surface-2 hover:text-ink" aria-label="Zurück">
+            <button type="button" onClick={back} className="rounded-md p-1 text-muted hover:bg-surface-2 hover:text-ink" aria-label="Zurück">
               <ChevronLeft size={18} />
             </button>
-            <SetIcon code={franchise.icon} rarity="mythic" size={20} />
-            {franchise.name}
+            {franchise ? <SetIcon code={franchise.icon} rarity="mythic" size={20} /> : <tool.icon size={18} className="text-gold" />}
+            {franchise?.name ?? tool.label}
           </span>
         ) : (
-          'Franchise anwenden'
+          'Deck-Werkzeuge'
         )
       }
       footer={
@@ -144,7 +199,32 @@ export function FranchiseApply({ open, onClose, deck }: { open: boolean; onClose
         ) : undefined
       }
     >
-      {!franchise && (
+      {!tool && (
+        <div className="space-y-3">
+          <p className="text-sm text-ink-2">Ändere die Versionen aller Karten auf einmal. Du siehst vorher jede Änderung, kannst pro Karte eine andere Version wählen oder sie abwählen – und alles mit einem Klick rückgängig machen.</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {TOOLS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => (t.id === 'franchise' ? setTool(t) : run(t))}
+                className="group flex items-start gap-3 rounded-xl bg-surface-2 p-3 text-left ring-1 ring-line transition hover:bg-surface-3 hover:ring-gold/40"
+              >
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-gold/10 text-gold ring-1 ring-gold/25">
+                  <t.icon size={18} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold">{t.label}</span>
+                  <span className="mt-0.5 block text-xs text-muted">{t.desc}</span>
+                </span>
+                <ArrowRight size={16} className="mt-2 shrink-0 text-muted transition group-hover:translate-x-0.5 group-hover:text-gold" />
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {tool?.id === 'franchise' && !franchise && (
         <div className="space-y-4">
           <p className="text-sm text-ink-2">
             Wähle ein Franchise – Command Zone sucht für jede Karte deines Decks eine Version aus diesen Sets (Favoriten zuerst, sonst die neueste) und zeigt dir vorher/nachher, bevor etwas geändert wird.
@@ -159,7 +239,7 @@ export function FranchiseApply({ open, onClose, deck }: { open: boolean; onClose
                     <button
                       key={f.id}
                       type="button"
-                      onClick={() => run(f)}
+                      onClick={() => run(tool, f)}
                       className="group flex items-center gap-3 rounded-xl bg-surface-2 px-3 py-2.5 text-left ring-1 ring-line transition hover:bg-surface-3 hover:ring-gold/40"
                     >
                       <SetIcon code={f.icon} rarity="mythic" size={26} />
@@ -182,20 +262,20 @@ export function FranchiseApply({ open, onClose, deck }: { open: boolean; onClose
         </div>
       )}
 
-      {franchise && progress && (
+      {ready && progress && (
         <div className="flex flex-col items-center gap-3 py-16 text-sm text-muted">
           <Spinner />
-          Suche Versionen in {franchise.name} … {progress[1] > 1 && `${Math.round((progress[0] / progress[1]) * 100)} %`}
+          Suche Versionen{franchise ? ` in ${franchise.name}` : ''} … {progress[1] > 1 && `${Math.round((progress[0] / progress[1]) * 100)} %`}
         </div>
       )}
-      {franchise && error && <div className="rounded-xl bg-danger/10 p-4 text-sm text-danger ring-1 ring-danger/30">Fehler bei der Suche: {error}</div>}
+      {ready && error && <div className="rounded-xl bg-danger/10 p-4 text-sm text-danger ring-1 ring-danger/30">Fehler bei der Suche: {error}</div>}
 
-      {franchise && rows && !progress && (
+      {ready && rows && !progress && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl bg-surface-2 p-3 ring-1 ring-line">
             <div className="text-sm">
               <Sparkles size={14} className="mr-1 inline text-gold" />
-              {rows.length} von {totalEntries} Karten gibt es in {franchise.name}
+              {rows.length} von {totalEntries} Karten gibt es {where}
             </div>
             <Toggle checked={skipLands} onChange={setSkipLands} label="Länder ausnehmen" />
             <div className="ml-auto flex gap-2 text-xs">
@@ -259,7 +339,7 @@ export function FranchiseApply({ open, onClose, deck }: { open: boolean; onClose
                       <span className="truncate">{to.set_name}</span>
                     </div>
                     <div className="mt-0.5 text-muted">
-                      {r.already ? 'Bereits in diesem Franchise' : r.options.length > 1 ? `${r.pick + 1} / ${r.options.length} Versionen` : '1 Version'}
+                      {r.already ? (franchise ? 'Bereits in diesem Franchise' : 'Passt schon') : r.options.length > 1 ? `${r.pick + 1} / ${r.options.length} Versionen` : '1 Version'}
                       {r.board === 'commander' && ' · Commander'}
                     </div>
                   </div>

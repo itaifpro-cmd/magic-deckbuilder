@@ -124,28 +124,38 @@ export function dedupeArtworks(list: ScryfallCard[], isFav: (id: string) => bool
 
 // ------------------------------------------------------------------ franchise conversion
 
-/** For many oracle ids at once: printings within a franchise (batched queries). */
-export async function printsInFranchise(oracleIds: string[], f: Franchise, onProgress?: (done: number, total: number) => void): Promise<Map<string, ScryfallCard[]>> {
+/** For many oracle ids at once: their printings matching an extra Scryfall query (batched). */
+export async function printsByQuery(oracleIds: string[], extra: string, onProgress?: (done: number, total: number) => void): Promise<Map<string, ScryfallCard[]>> {
   const out = new Map<string, ScryfallCard[]>()
   const ids = [...new Set(oracleIds.filter(Boolean))]
   const BATCH = 18
   for (let i = 0; i < ids.length; i += BATCH) {
     const chunk = ids.slice(i, i + BATCH)
-    const q = `(${chunk.map((id) => `oracleid:${id}`).join(' or ')}) ${franchiseQuery(f)}`
-    let res = await searchCards(q, { unique: 'prints', order: 'released', dir: 'desc' })
-    const all = [...res.data]
-    let guard = 0
-    while (res.has_more && res.next_page && guard++ < 10) {
-      res = await searchMore(res.next_page)
-      all.push(...res.data)
-    }
-    for (const c of all) {
-      if (!c.oracle_id) continue
-      const arr = out.get(c.oracle_id) ?? []
-      arr.push(c)
-      out.set(c.oracle_id, arr)
+    const q = `(${chunk.map((id) => `oracleid:${id}`).join(' or ')}) ${extra}`
+    try {
+      let res = await searchCards(q, { unique: 'prints', order: 'released', dir: 'desc' })
+      const all = [...res.data]
+      let guard = 0
+      while (res.has_more && res.next_page && guard++ < 25) {
+        res = await searchMore(res.next_page)
+        all.push(...res.data)
+      }
+      for (const c of all) {
+        if (!c.oracle_id) continue
+        const arr = out.get(c.oracle_id) ?? []
+        arr.push(c)
+        out.set(c.oracle_id, arr)
+      }
+    } catch (e) {
+      // Scryfall answers 404 when nothing in the batch matches
+      if (!(e instanceof Error && /404|no cards/i.test(e.message))) throw e
     }
     onProgress?.(Math.min(ids.length, i + BATCH), ids.length)
   }
   return out
+}
+
+/** For many oracle ids at once: printings within a franchise (batched queries). */
+export function printsInFranchise(oracleIds: string[], f: Franchise, onProgress?: (done: number, total: number) => void): Promise<Map<string, ScryfallCard[]>> {
+  return printsByQuery(oracleIds, franchiseQuery(f), onProgress)
 }

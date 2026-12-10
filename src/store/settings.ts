@@ -22,6 +22,8 @@ export interface Settings {
   accent: AccentId
   /** Outline Game Changers and banned cards everywhere */
   markCards: boolean
+  /** Deck editor: badge with the number of different artworks */
+  showAltArts: boolean
 }
 
 interface SettingsState extends Settings {
@@ -42,6 +44,7 @@ export const useSettings = create<SettingsState>()(
       eventSpotlight: 'full',
       accent: DEFAULT_ACCENT,
       markCards: true,
+      showAltArts: true,
       set: (patch) => set(patch),
     }),
     { name: 'mf-settings', version: 1 },

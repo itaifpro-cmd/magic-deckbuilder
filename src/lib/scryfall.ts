@@ -71,6 +71,8 @@ export interface ScryfallCard {
   game_changer?: boolean
   all_parts?: { id: string; component: string; name: string; type_line: string; uri: string }[]
   printed_name?: string
+  /** Universes Beyond alternate name printed on the card (e.g. "Newfound Adventure" = Farseek) */
+  flavor_name?: string
   // print-level details (used by the print picker)
   frame?: string
   frame_effects?: string[]
@@ -352,11 +354,17 @@ export interface IdentifierResult {
   cards: (ScryfallCard | undefined)[]
 }
 
+/** Every name a printing can be listed under: oracle name, faces, flavor (UB) and printed (foreign) names. */
+export function cardNameVariants(c: ScryfallCard): string[] {
+  const faces = (c.card_faces ?? []) as { name: string; flavor_name?: string; printed_name?: string }[]
+  return [c.name, c.name.split(' // ')[0], c.flavor_name, c.printed_name, ...faces.flatMap((f) => [f.name, f.flavor_name, f.printed_name])].filter((x): x is string => !!x)
+}
+
 function identMatches(c: ScryfallCard, ident: CardIdentifier): boolean {
   if ('id' in ident) return c.id === ident.id
   if ('collector_number' in ident) return c.set === ident.set.toLowerCase() && c.collector_number.toLowerCase() === ident.collector_number.toLowerCase()
   const n = ident.name.toLowerCase()
-  const names = [c.name.toLowerCase(), ...(c.card_faces ?? []).map((f) => f.name.toLowerCase()), c.name.split(' // ')[0].toLowerCase()]
+  const names = cardNameVariants(c).map((x) => x.toLowerCase())
   return names.includes(n) && (!ident.set || c.set === ident.set.toLowerCase())
 }
 
