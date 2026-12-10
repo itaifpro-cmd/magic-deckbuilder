@@ -392,7 +392,7 @@ function Editor({ deck }: { deck: Deck }) {
       {/* mobile: floating add button */}
       <button
         onClick={() => setSearchSheet(true)}
-        className="fixed bottom-[calc(80px+env(safe-area-inset-bottom))] right-4 z-40 flex h-14 items-center gap-2 rounded-full bg-gradient-to-b from-gold-2 to-gold px-5 font-semibold text-[#1b1206] shadow-[0_10px_30px_-6px_rgba(240,181,74,.6)] lg:hidden"
+        className="fixed bottom-[calc(80px+env(safe-area-inset-bottom))] right-4 z-40 flex h-14 items-center gap-2 rounded-full bg-gradient-to-b from-gold-2 to-gold px-5 font-semibold text-on-gold shadow-[0_10px_30px_-6px_rgb(var(--acc-rgb)/.6)] lg:hidden"
       >
         <Plus size={20} /> Karten
       </button>

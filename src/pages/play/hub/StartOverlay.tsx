@@ -74,7 +74,7 @@ export function StartOverlay({ status, onClose }: { status: StartStatus | null; 
           aria-modal="true"
           aria-label="Spiel wird vorbereitet"
         >
-          <div className="pointer-events-none absolute inset-0 opacity-60 [background:radial-gradient(60%_50%_at_50%_40%,rgba(240,181,74,.14),transparent_70%)]" />
+          <div className="pointer-events-none absolute inset-0 opacity-60 [background:radial-gradient(60%_50%_at_50%_40%,rgb(var(--acc-rgb)/.14),transparent_70%)]" />
           {/* card images popping in */}
           <div className="relative mb-8 h-[min(46vh,340px)] w-full max-w-3xl">
             {status.images.slice(0, shown).map((src, i) => {
@@ -103,7 +103,7 @@ export function StartOverlay({ status, onClose }: { status: StartStatus | null; 
                 alt=""
                 initial={{ opacity: 0, y: 20, scale: 0.9 }}
                 animate={{ opacity: 1, y: '-50%', x: '-50%', scale: 1 }}
-                className="absolute left-1/2 top-1/2 z-[60] w-[clamp(120px,18vw,190px)] rounded-[4.75%/3.5%] shadow-[0_30px_80px_-20px_rgba(0,0,0,.9),0_0_0_1px_rgba(240,181,74,.4)]"
+                className="absolute left-1/2 top-1/2 z-[60] w-[clamp(120px,18vw,190px)] rounded-[4.75%/3.5%] shadow-[0_30px_80px_-20px_rgba(0,0,0,.9),0_0_0_1px_rgb(var(--acc-rgb)/.4)]"
               />
             )}
           </div>

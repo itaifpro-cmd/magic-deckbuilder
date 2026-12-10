@@ -44,7 +44,7 @@ export function PhaseTracker({ compact = false }: { compact?: boolean }) {
               className={clsx(
                 'relative flex items-center justify-center rounded-lg transition-colors',
                 compact ? 'h-7 w-7' : 'h-9 flex-1',
-                on ? 'text-[#1b1206]' : 'bg-white/[.04] text-muted',
+                on ? 'text-on-gold' : 'bg-white/[.04] text-muted',
               )}
             >
               {on && <motion.span layoutId={compact ? 'phase-c' : 'phase'} className="absolute inset-0 rounded-lg bg-gradient-to-b from-gold-2 to-gold" transition={{ type: 'spring', stiffness: 500, damping: 40 }} />}

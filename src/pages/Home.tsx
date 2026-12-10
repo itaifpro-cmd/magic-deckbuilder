@@ -65,7 +65,7 @@ function Hero({ lastDeck }: { lastDeck?: Deck }) {
   const greeting = me.name && me.name !== 'Du' ? `Willkommen zurück, ${me.name}` : lastDeck ? 'Willkommen zurück' : 'Commander-Deckbuilder & Proxy-Druck'
   return (
     <section className="relative overflow-hidden rounded-3xl border border-line bg-surface px-5 py-7 md:px-10 md:py-10">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_85%_40%,rgba(240,181,74,.14),transparent_55%),radial-gradient(ellipse_at_0%_100%,rgba(90,167,255,.08),transparent_50%)]" />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_85%_40%,rgb(var(--acc-rgb)/.14),transparent_55%),radial-gradient(ellipse_at_0%_100%,rgba(90,167,255,.08),transparent_50%)]" />
       <div className="relative grid items-center gap-6 md:grid-cols-[1fr_minmax(0,320px)] lg:grid-cols-[1fr_minmax(0,380px)]">
         <div className="min-w-0">
           <div className="mb-2 text-sm font-medium text-gold">{greeting}</div>
@@ -80,7 +80,7 @@ function Hero({ lastDeck }: { lastDeck?: Deck }) {
           <div className="mt-5 flex flex-wrap gap-2.5">
             <Link
               to="/decks?import=1"
-              className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-gold-2 max-sm:grow to-gold px-5 text-[15px] font-semibold text-[#1b1206] shadow-[0_6px_20px_-6px_rgba(240,181,74,.6),inset_0_1px_0_rgba(255,255,255,.5)] transition hover:brightness-105 active:scale-[.98]"
+              className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-gold-2 max-sm:grow to-gold px-5 text-[15px] font-semibold text-on-gold shadow-[0_6px_20px_-6px_rgb(var(--acc-rgb)/.6),inset_0_1px_0_rgba(255,255,255,.5)] transition hover:brightness-105 active:scale-[.98]"
             >
               <Upload size={18} /> Moxfield-Deck importieren
             </Link>
@@ -237,7 +237,7 @@ function RecentDeckTile({ deck, index }: { deck: Deck; index: number }) {
         {cover ? (
           <img src={cover} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-[1.04]" />
         ) : (
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgba(240,181,74,.18),transparent_60%)]" />
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgb(var(--acc-rgb)/.18),transparent_60%)]" />
         )}
         <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/40 to-transparent" />
         {ci.length > 0 && <ColorPips colors={ci} size={15} className="absolute left-3 top-3" />}

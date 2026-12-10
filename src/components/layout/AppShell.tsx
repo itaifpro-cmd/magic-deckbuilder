@@ -10,7 +10,7 @@ import { useUi } from '@/store/ui'
 export function Logo({ compact = false }: { compact?: boolean }) {
   return (
     <Link to="/" className="flex shrink-0 items-center gap-2.5" aria-label="Command Zone Startseite">
-      <img src="./icons/logo.svg" alt="" className="h-8 w-8 drop-shadow-[0_4px_12px_rgba(240,181,74,.35)]" />
+      <img src="./icons/logo.svg" alt="" className="h-8 w-8 drop-shadow-[0_4px_12px_rgb(var(--acc-rgb)/.35)]" />
       {!compact && <span className="whitespace-nowrap md:max-lg:hidden font-logo text-[17px] font-semibold tracking-[0.01em] text-gold-gradient">Command Zone</span>}
     </Link>
   )
@@ -77,7 +77,7 @@ function BottomNav() {
           const active = n.match(pathname)
           return (
             <NavLink key={n.to} to={n.to} className="relative flex flex-col items-center justify-center gap-1">
-              {active && <motion.span layoutId="bottomnav-active" className="absolute top-0 h-0.5 w-10 rounded-full bg-gold shadow-[0_0_12px_2px_rgba(240,181,74,.6)]" transition={{ type: 'spring', stiffness: 500, damping: 40 }} />}
+              {active && <motion.span layoutId="bottomnav-active" className="absolute top-0 h-0.5 w-10 rounded-full bg-gold shadow-[0_0_12px_2px_rgb(var(--acc-rgb)/.6)]" transition={{ type: 'spring', stiffness: 500, damping: 40 }} />}
               <n.icon size={21} className={clsx('transition', active ? 'text-gold' : 'text-muted')} strokeWidth={active ? 2.3 : 1.9} />
               <span className={clsx('text-[10.5px] font-medium', active ? 'text-ink' : 'text-muted')}>{n.label}</span>
             </NavLink>

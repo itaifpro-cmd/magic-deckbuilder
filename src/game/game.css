@@ -2,7 +2,7 @@
 .game-felt {
   background:
     radial-gradient(1100px 620px at 50% 58%, rgb(46 64 86 / 0.22), transparent 70%),
-    radial-gradient(900px 380px at 50% 105%, rgb(240 181 74 / 0.07), transparent 70%),
+    radial-gradient(900px 380px at 50% 105%, rgb(var(--acc-rgb) / 0.07), transparent 70%),
     radial-gradient(700px 300px at 50% -10%, rgb(90 167 255 / 0.05), transparent 70%),
     #08090d;
   touch-action: manipulation;

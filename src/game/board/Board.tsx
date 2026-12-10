@@ -342,7 +342,7 @@ function TargetingBar() {
   const src = t.source.type === 'decision' ? t.source.sourceCardId : t.source.cardId
   return (
     <div className="pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top)+56px)] z-[65] flex justify-center px-3">
-      <div className="glass pointer-events-auto flex max-w-xl items-center gap-3 rounded-2xl border border-gold/40 px-4 py-2.5 shadow-[0_10px_40px_-10px_rgba(240,181,74,.5)]">
+      <div className="glass pointer-events-auto flex max-w-xl items-center gap-3 rounded-2xl border border-gold/40 px-4 py-2.5 shadow-[0_10px_40px_-10px_rgb(var(--acc-rgb)/.5)]">
         <span className="h-2 w-2 animate-pulse rounded-full bg-gold" />
         <div className="min-w-0 text-sm">
           <div className="font-medium">{req?.prompt || 'Ziel wählen'}</div>

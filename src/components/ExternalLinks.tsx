@@ -16,7 +16,7 @@ const BRAND: Record<string, { mono: string; bg: string; fg?: string }> = {
   cardmarket: { mono: 'CM', bg: '#0c3f7a' },
   tcgplayer: { mono: 'T', bg: '#1f4b99' },
   cardkingdom: { mono: 'CK', bg: '#1c1c1c' },
-  source: { mono: '↗', bg: '#f0b54a', fg: '#1b1206' },
+  source: { mono: '↗', bg: 'var(--color-gold)', fg: 'var(--color-on-gold)' },
   wotc: { mono: 'W', bg: '#e1251b' },
 }
 

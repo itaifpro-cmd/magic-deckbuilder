@@ -176,9 +176,9 @@ export function useIsDragging(cardId: string) {
 export function dropClass(s: DropState): string {
   switch (s) {
     case 'valid':
-      return 'ring-2 ring-gold/70 shadow-[0_0_22px_-2px_rgba(240,181,74,.55)]'
+      return 'ring-2 ring-gold/70 shadow-[0_0_22px_-2px_rgb(var(--acc-rgb)/.55)]'
     case 'over':
-      return 'ring-[3px] ring-gold-2 shadow-[0_0_34px_2px_rgba(240,181,74,.8)] scale-[1.03]'
+      return 'ring-[3px] ring-gold-2 shadow-[0_0_34px_2px_rgb(var(--acc-rgb)/.8)] scale-[1.03]'
     case 'manual':
       return 'ring-1 ring-dashed ring-white/30'
     case 'over-manual':

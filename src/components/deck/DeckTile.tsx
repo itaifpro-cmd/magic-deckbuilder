@@ -56,7 +56,7 @@ export const DeckTile = memo(function DeckTile({ deck, index = 0 }: { deck: Deck
         {cover ? (
           <img src={cover} alt="" className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-[1.04]" loading="lazy" />
         ) : (
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgba(240,181,74,.18),transparent_60%)]" />
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgb(var(--acc-rgb)/.18),transparent_60%)]" />
         )}
         <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/45 to-black/5" />
         {cmd?.image && (

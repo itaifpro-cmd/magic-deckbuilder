@@ -89,7 +89,7 @@ export function ResultScreen({ state }: { state: GameState }) {
         className="glass w-full max-w-2xl rounded-3xl border border-white/10 p-5 shadow-2xl md:p-7"
       >
         <div className="text-center">
-          <motion.div initial={{ scale: 0.4, rotate: -20 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: 'spring', stiffness: 260, damping: 14, delay: 0.2 }} className="mx-auto mb-3 grid h-16 w-16 place-items-center rounded-full bg-gradient-to-b from-gold-2 to-gold text-[#1b1206] shadow-[0_0_40px_-4px_rgba(240,181,74,.8)]">
+          <motion.div initial={{ scale: 0.4, rotate: -20 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: 'spring', stiffness: 260, damping: 14, delay: 0.2 }} className="mx-auto mb-3 grid h-16 w-16 place-items-center rounded-full bg-gradient-to-b from-gold-2 to-gold text-on-gold shadow-[0_0_40px_-4px_rgb(var(--acc-rgb)/.8)]">
             <Crown size={30} />
           </motion.div>
           <h2 className="font-display text-3xl font-semibold text-gold-gradient">{state.winnerId ? (won ? 'Sieg!' : `${winner.name} gewinnt`) : 'Unentschieden'}</h2>

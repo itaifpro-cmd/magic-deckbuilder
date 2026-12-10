@@ -1,7 +1,7 @@
 @import 'tailwindcss';
 @import '@fontsource-variable/inter';
 @import '@fontsource-variable/cinzel';
-@import '@fontsource-variable/unbounded';
+@import '@fontsource-variable/bricolage-grotesque';
 
 /*
   Command Zone design tokens – dark only.
@@ -10,7 +10,7 @@
 @theme {
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
   --font-display: 'Cinzel Variable', 'Inter Variable', serif;
-  --font-logo: 'Unbounded Variable', 'Inter Variable', sans-serif;
+  --font-logo: 'Bricolage Grotesque Variable', 'Inter Variable', sans-serif;
 
   --color-bg: #0b0d12;
   --color-bg-2: #0f1218;
@@ -23,9 +23,11 @@
   --color-ink-2: #b7bdcc;
   --color-muted: #7f879a;
 
-  --color-gold: #f0b54a;
-  --color-gold-2: #ffd58a;
-  --color-gold-deep: #b8611d;
+  /* Accent ("gold" is the historic token name) – values come from the palette below */
+  --color-gold: rgb(var(--acc-rgb));
+  --color-gold-2: rgb(var(--acc2-rgb));
+  --color-gold-deep: rgb(var(--acc-deep-rgb));
+  --color-on-gold: var(--on-acc);
   --color-danger: #ef5350;
   --color-success: #3ecf8e;
   --color-info: #5aa7ff;
@@ -39,7 +41,7 @@
 
   --radius-card: 4.75%/3.5%;
   --shadow-card: 0 10px 30px -12px rgb(0 0 0 / 0.7), 0 2px 6px rgb(0 0 0 / 0.4);
-  --shadow-glow: 0 0 0 1px rgb(240 181 74 / 0.5), 0 0 24px -4px rgb(240 181 74 / 0.55);
+  --shadow-glow: 0 0 0 1px rgb(var(--acc-rgb) / 0.5), 0 0 24px -4px rgb(var(--acc-rgb) / 0.55);
 
   --animate-fade-up: fade-up 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both;
   --animate-shimmer: shimmer 1.6s linear infinite;
@@ -60,9 +62,21 @@
     50% { transform: translateY(-8px); }
   }
   @keyframes pulse-ring {
-    0% { box-shadow: 0 0 0 0 rgb(240 181 74 / 0.55); }
-    100% { box-shadow: 0 0 0 14px rgb(240 181 74 / 0); }
+    0% { box-shadow: 0 0 0 0 rgb(var(--acc-rgb) / 0.55); }
+    100% { box-shadow: 0 0 0 14px rgb(var(--acc-rgb) / 0); }
   }
+}
+
+/* Accent palette – change here only */
+:root {
+  --acc-rgb: 240 181 74;
+  --acc2-rgb: 255 213 138;
+  --acc-deep-rgb: 184 97 29;
+  --acc-hi: #ffe7b5;
+  --acc-d0: #c9762a;
+  --acc-d1: #a9561a;
+  --acc-d2: #7a3a10;
+  --on-acc: #1b1206;
 }
 
 @layer base {
@@ -76,7 +90,7 @@
     margin: 0;
     min-height: 100dvh;
     background:
-      radial-gradient(1200px 600px at 85% -10%, rgb(240 181 74 / 0.07), transparent 60%),
+      radial-gradient(1200px 600px at 85% -10%, rgb(var(--acc-rgb) / 0.07), transparent 60%),
       radial-gradient(900px 500px at -10% 10%, rgb(74 155 232 / 0.06), transparent 60%),
       var(--color-bg);
     background-attachment: fixed;
@@ -87,7 +101,7 @@
     overflow-x: clip;
   }
   * { min-width: 0; }
-  ::selection { background: rgb(240 181 74 / 0.35); }
+  ::selection { background: rgb(var(--acc-rgb) / 0.35); }
   :focus-visible { outline: 2px solid var(--color-gold); outline-offset: 2px; border-radius: 6px; }
   img { -webkit-user-select: none; user-select: none; -webkit-user-drag: none; -webkit-touch-callout: none; }
   /* Long-press zoom on cards must not start Android/iOS text selection or the callout menu */
@@ -124,7 +138,7 @@
     aspect-ratio: 488 / 680;
   }
   .text-gold-gradient {
-    background: linear-gradient(180deg, #ffe7b5 0%, #f0b54a 55%, #c77a26 100%);
+    background: linear-gradient(180deg, var(--acc-hi) 0%, rgb(var(--acc-rgb)) 55%, var(--acc-d0) 100%);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;

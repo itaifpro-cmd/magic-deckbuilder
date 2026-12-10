@@ -42,7 +42,7 @@ export const ListCardTile = memo(function ListCardTile({
         onClick={onClick ?? (() => openCard({ name: card.name, id: card.id }))}
         badge={
           rank ? (
-            <span className={clsx('grid h-7 min-w-7 place-items-center rounded-full px-1.5 text-xs font-bold shadow-lg ring-1 backdrop-blur', rank <= 3 ? 'bg-gold text-[#1b1206] ring-gold-2' : 'bg-black/75 text-ink ring-white/15')}>
+            <span className={clsx('grid h-7 min-w-7 place-items-center rounded-full px-1.5 text-xs font-bold shadow-lg ring-1 backdrop-blur', rank <= 3 ? 'bg-gold text-on-gold ring-gold-2' : 'bg-black/75 text-ink ring-white/15')}>
               {rank}
             </span>
           ) : undefined
