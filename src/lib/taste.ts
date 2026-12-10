@@ -9,18 +9,20 @@
  *              that several of your decks point to beats one that only one deck points to.
  *  - themes    cosine similarity of the candidate's theme mix (EDHREC tag counts) with your
  *              profile (theme mix of all your commanders, weighted by deck).
- *  - cards     high-synergy cards of the candidate (EDHREC synergy ≥ 8 %) that are already in your
- *              decks – generic staples (Sol Ring, Command Tower …) don't count.
+ *  - franchise the franchise of the candidate (Final Fantasy, Marvel, Innistrad …) compared with
+ *              the franchises of your decks (commander + printings you chose for the cards). Popular
+ *              commanders of your strongest franchises are added as candidates.
  *  - mutual    the candidate's own "similar" list names one of your commanders.
  *  - colours   overlap with the colours you play (small weight; separate "discovery" row instead).
  */
 import { EDHREC_THEMES, getCommanderList, getCommanderPage, type EdhrecCommanderPage } from '@/lib/edhrec'
+import { franchiseForSet, franchiseQuery, getFranchise } from '@/lib/franchises'
+import { getCardsByIds, searchCards } from '@/lib/scryfall'
 import type { Deck } from '@/store/decks'
+import { favPrintIds, isChosenPrint } from '@/store/prints'
 
-export const TASTE_VERSION = 3
+export const TASTE_VERSION = 4
 const BASIC = /^(snow-covered )?(plains|island|swamp|mountain|forest|wastes)$/i
-/** below this EDHREC synergy a card is a generic staple for that commander, not a taste signal */
-const MIN_SYNERGY = 0.08
 const MAX_DECKS = 12
 const MAX_CANDIDATES = 22
 /** EDHREC uses front-face names; decks may store "Front // Back" */
@@ -45,12 +47,21 @@ export interface TasteDeckInfo {
   found: boolean
 }
 
+export interface TasteFranchise {
+  id: string
+  name: string
+  /** share of the whole profile, 0..1 */
+  share: number
+  decks: string[]
+}
+
 export interface TasteProfile {
   decks: TasteDeckInfo[]
   themes: TasteTheme[]
+  /** franchises of your decks (commander + chosen printings) */
+  franchises: TasteFranchise[]
   /** share of decks per colour (0..1) */
   colors: Record<string, number>
-  cardsTotal: number
 }
 
 export interface CommanderMatch {
@@ -60,19 +71,15 @@ export interface CommanderMatch {
   /** 1..99 */
   percent: number
   score: number
-  parts: { similar: number; themes: number; cards: number; mutual: number; colors: number }
+  parts: { similar: number; themes: number; franchise: number; mutual: number; colors: number }
   /** your decks whose commander lists this one as similar */
   via: { deckId: string; deck: string; commander: string; rank: number }[]
   /** your commanders that this one lists as similar */
   mutual: string[]
   themes: string[]
-  /** high-synergy cards of this commander that are already in your decks */
-  owned: { name: string; id?: string; synergy: number; decks: string[] }[]
-  /** how many high-synergy cards were checked */
-  synergyPool: number
+  /** franchise of the commander, when it is one of yours */
+  franchise?: string
   newColors: string[]
-  /** your decks that share at least 4 synergy cards with this commander */
-  touched: string[]
   numDecks?: number
   reasons: string[]
   /** true when only the quick first pass was available (no candidate page) */
@@ -212,17 +219,39 @@ export async function computeTaste(allDecks: Deck[], opts: { onProgress?: (p: Ta
   const wSum = infos.reduce((s, d) => s + d.weight, 0) || 1
   for (const d of infos) for (const c of d.colors) colorW[c] += d.weight / wSum
 
-  // your card pool (all decks, not just the 12 used for EDHREC requests)
-  const cardDecks = new Map<string, Set<string>>()
-  for (const d of allDecks)
-    for (const c of [...d.commanders, ...d.cards]) {
-      if (BASIC.test(c.name)) continue
-      const s = cardDecks.get(norm(c.name)) ?? new Set<string>()
-      s.add(d.name)
-      cardDecks.set(norm(c.name), s)
+  // franchises: commander printing counts strongly, printings you picked yourself (incl. basics) too –
+  // automatic default prints (newest printing on import) say nothing about taste
+  const frW = new Map<string, { w: number; decks: Set<string> }>()
+  const favIds = favPrintIds()
+  decks.forEach((d, i) => {
+    const counts = new Map<string, number>()
+    let total = 0
+    for (const c of d.cards) {
+      total += c.qty
+      if (!isChosenPrint(c, d.source, favIds)) continue
+      const f = franchiseForSet(c.set, undefined, c.collector)
+      if (f) counts.set(f.id, (counts.get(f.id) ?? 0) + c.qty)
     }
+    for (const c of d.commanders) {
+      const f = franchiseForSet(c.set, undefined, c.collector)
+      if (f) counts.set(f.id, (counts.get(f.id) ?? 0) + Math.max(10, total * 0.25))
+    }
+    for (const [id, n] of counts) {
+      const share = Math.min(1, (n / Math.max(1, total)) * 2)
+      if (share < 0.1) continue
+      const e = frW.get(id) ?? { w: 0, decks: new Set<string>() }
+      e.w += share * infos[i].weight
+      e.decks.add(d.name)
+      frW.set(id, e)
+    }
+  })
+  const franchises: TasteFranchise[] = [...frW.entries()]
+    .map(([id, f]) => ({ id, name: getFranchise(id)?.name ?? id, share: Math.min(1, f.w / wSum), decks: [...f.decks] }))
+    .sort((a, b) => b.share - a.share)
+  const userFr = new Map(franchises.map((f) => [f.id, f.share]))
+  const maxFr = Math.max(0, ...franchises.map((f) => f.share))
 
-  const profile: TasteProfile = { decks: infos, themes: themes.slice(0, 10), colors: colorW, cardsTotal: cardDecks.size }
+  const profile: TasteProfile = { decks: infos, themes: themes.slice(0, 10), franchises: franchises.slice(0, 6), colors: colorW }
 
   // missing high-synergy cards for the three most recently edited decks (same pages, no extra requests)
   const perDeck: TasteResult['perDeck'] = []
@@ -253,13 +282,16 @@ export async function computeTaste(allDecks: Deck[], opts: { onProgress?: (p: Ta
     via: CommanderMatch['via']
     seed: number
     seedThemes: Set<string>
+    /** franchise id, when known */
+    franchise?: string
+    frSeed: number
     numDecks?: number
   }
   const cands = new Map<string, Cand>()
   const cand = (name: string) => {
     let c = cands.get(name)
     if (!c) {
-      c = { name, sim: 0, via: [], seed: 0, seedThemes: new Set() }
+      c = { name, sim: 0, via: [], seed: 0, seedThemes: new Set(), frSeed: 0 }
       cands.set(name, c)
     }
     return c
@@ -289,33 +321,48 @@ export async function computeTaste(allDecks: Deck[], opts: { onProgress?: (p: Ta
     })
   })
 
+  // popular commanders of your strongest franchises
+  const seedFr = franchises.filter((f) => f.share >= 0.08).slice(0, 2)
+  const frLists = await Promise.allSettled(
+    seedFr.map((f) => searchCards(`is:commander legal:commander game:paper ${franchiseQuery(getFranchise(f.id)!)}`, { order: 'edhrec', unique: 'cards' })),
+  )
+  frLists.forEach((r, i) => {
+    if (r.status !== 'fulfilled') return
+    r.value.data.slice(0, 10).forEach((card, j) => {
+      if (ownCommanders.has(norm(card.name))) return
+      const x = cand(card.name)
+      x.id ??= card.id
+      x.franchise = seedFr[i].id
+      x.frSeed += seedFr[i].share * (1 - j / 14)
+    })
+  })
+
   const multi = (c: Cand) => c.sim * (1 + 0.45 * (new Set(c.via.map((v) => v.deckId)).size - 1))
   const maxSim = Math.max(0.0001, ...[...cands.values()].map(multi))
-  const prelim = (c: Cand) => multi(c) / maxSim + c.seed * 1.5
+  const prelim = (c: Cand) => multi(c) / maxSim + c.seed * 1.5 + c.frSeed
   const ranked = [...cands.values()].sort((a, b) => prelim(b) - prelim(a))
-  const bySim = ranked.filter((c) => c.via.length).slice(0, MAX_CANDIDATES - 6)
-  const bySeed = ranked.filter((c) => !c.via.length).slice(0, 6)
-  const chosen = [...bySim, ...bySeed]
+  const byFr = ranked.filter((c) => !c.via.length && c.frSeed > 0).slice(0, seedFr.length ? 6 : 0)
+  const bySim = ranked.filter((c) => c.via.length).slice(0, MAX_CANDIDATES - 6 - Math.min(3, byFr.length))
+  const bySeed = ranked.filter((c) => !c.via.length && !byFr.includes(c)).slice(0, 6)
+  const chosen = [...bySim, ...bySeed, ...byFr]
 
   const roughMatch = (c: Cand): CommanderMatch => {
     const similar = multi(c) / maxSim
-    const score = 0.6 * similar + 0.4 * Math.min(1, c.seed * 3)
+    const score = 0.6 * similar + 0.4 * Math.min(1, c.seed * 3 + c.frSeed * 2)
     return {
       name: c.name,
       id: c.id,
       colors: [],
       percent: toPercent(score * 0.7),
       score,
-      parts: { similar, themes: 0, cards: 0, mutual: 0, colors: 0 },
+      parts: { similar, themes: 0, franchise: c.franchise ? 1 : 0, mutual: 0, colors: 0 },
       via: dedupeVia(c.via),
       mutual: [],
       themes: [...c.seedThemes],
-      owned: [],
-      synergyPool: 0,
+      franchise: c.franchise ? getFranchise(c.franchise)?.name : undefined,
       newColors: [],
       numDecks: c.numDecks,
-      reasons: reasonsFor(dedupeVia(c.via), [...c.seedThemes], [], 0, [], [], []),
-      touched: [],
+      reasons: reasonsFor(dedupeVia(c.via), [...c.seedThemes], c.franchise ? getFranchise(c.franchise)?.name : undefined, [], []),
       rough: true,
     }
   }
@@ -330,6 +377,18 @@ export async function computeTaste(allDecks: Deck[], opts: { onProgress?: (p: Ta
     onProgress?.({ step: 'Vergleiche Commander mit deinem Profil …', done: ++doneC, total: chosen.length })
     return p
   })
+
+  // franchise of every candidate (printing EDHREC uses) – one Scryfall request
+  const frOf = new Map<string, string>()
+  const unknown = chosen.map((c, i) => (c.franchise ? undefined : (candPages[i].status === 'fulfilled' ? (candPages[i] as PromiseFulfilledResult<EdhrecCommanderPage>).value.cardId : undefined) ?? c.id))
+  if (franchises.length) {
+    const ids = unknown.filter((x): x is string => !!x)
+    const cards = ids.length ? await getCardsByIds(ids).catch(() => []) : []
+    for (const card of cards) {
+      const f = franchiseForSet(card.set, undefined, card.collector_number)
+      if (f) frOf.set(card.id, f.id)
+    }
+  }
 
   const maxNum = Math.max(1, ...candPages.map((r) => (r.status === 'fulfilled' ? (r.value.numDecks ?? 0) : 0)))
   const scored: CommanderMatch[] = chosen.map((c, i) => {
@@ -347,34 +406,8 @@ export async function computeTaste(allDecks: Deck[], opts: { onProgress?: (p: Ta
       .map(([, v]) => v.label)
       .slice(0, 3)
 
-    // high-synergy cards you already own
-    const seen = new Set<string>()
-    let pool = 0
-    let ownedRaw = 0
-    let poolRaw = 0
-    const owned: CommanderMatch['owned'] = []
-    for (const l of page.cardlists)
-      for (const cv of l.cardviews) {
-        if (seen.has(cv.name) || BASIC.test(cv.name)) continue
-        seen.add(cv.name)
-        const syn = cv.synergy ?? 0
-        if (syn < MIN_SYNERGY) continue
-        pool++
-        poolRaw += Math.min(syn, 0.6)
-        const inDecks = cardDecks.get(norm(cv.name))
-        if (!inDecks) continue
-        ownedRaw += Math.min(syn, 0.6) * Math.min(1.5, 1 + 0.25 * (inDecks.size - 1))
-        owned.push({ name: cv.name, id: cv.id, synergy: syn, decks: [...inDecks] })
-      }
-    owned.sort((a, b) => b.synergy * b.decks.length - a.synergy * a.decks.length)
-    // share of the candidate's synergy pool already in your decks (≈ 40 % counts as full)
-    const ownedShare = poolRaw ? Math.min(1, ownedRaw / poolRaw / 0.4) : 0
-    // how many of your decks contribute at least 4 of those cards
-    const perDeckOwned = new Map<string, number>()
-    for (const o of owned) for (const dn of o.decks) perDeckOwned.set(dn, (perDeckOwned.get(dn) ?? 0) + 1)
-    const touched = [...perDeckOwned.entries()].filter(([, n]) => n >= 4).map(([dn]) => dn)
-    const coverage = infos.length ? Math.min(1, touched.length / Math.min(infos.length, 4)) : 0
-    const cards = 0.65 * ownedShare + 0.35 * coverage
+    const frId = c.franchise ?? (unknown[i] ? frOf.get(unknown[i]!) : undefined)
+    const franchise = frId && maxFr ? (userFr.get(frId) ?? 0) / maxFr : 0
 
     const mutual = page.similar.filter((n) => ownCommanders.has(norm(n)))
     const colors = page.colorIdentity ?? []
@@ -382,7 +415,10 @@ export async function computeTaste(allDecks: Deck[], opts: { onProgress?: (p: Ta
     const newColors = colors.filter((x) => (colorW[x] ?? 0) === 0)
     const pop = Math.log10(1 + (page.numDecks ?? 0)) / Math.log10(1 + maxNum)
 
-    const score = 0.32 * similar + 0.3 * themesScore + 0.22 * cards + 0.08 * (mutual.length ? 1 : 0) + 0.05 * colorFit + 0.03 * pop
+    // without franchise decks the franchise weight goes to similarity and themes
+    const score = franchises.length
+      ? 0.34 * similar + 0.32 * themesScore + 0.16 * franchise + 0.09 * (mutual.length ? 1 : 0) + 0.06 * colorFit + 0.03 * pop
+      : 0.42 * similar + 0.4 * themesScore + 0.09 * (mutual.length ? 1 : 0) + 0.06 * colorFit + 0.03 * pop
     const via = dedupeVia(c.via)
     return {
       name: c.name,
@@ -390,16 +426,14 @@ export async function computeTaste(allDecks: Deck[], opts: { onProgress?: (p: Ta
       colors,
       percent: toPercent(score),
       score,
-      parts: { similar, themes: themesScore, cards, mutual: mutual.length ? 1 : 0, colors: colorFit },
+      parts: { similar, themes: themesScore, franchise, mutual: mutual.length ? 1 : 0, colors: colorFit },
       via,
       mutual,
       themes: shared,
-      owned: owned.slice(0, 24),
-      synergyPool: pool,
+      franchise: franchise > 0 && frId ? getFranchise(frId)?.name : undefined,
       newColors,
       numDecks: page.numDecks,
-      reasons: reasonsFor(via, shared, owned, pool, mutual, newColors, touched),
-      touched,
+      reasons: reasonsFor(via, shared, franchise > 0 && frId ? getFranchise(frId)?.name : undefined, mutual, newColors),
     }
   })
 
@@ -408,7 +442,7 @@ export async function computeTaste(allDecks: Deck[], opts: { onProgress?: (p: Ta
   const inTop = new Set(top.map((m) => m.name))
   const discovery = scored
     .filter((m) => !m.rough && m.newColors.length && !inTop.has(m.name) && m.parts.themes >= 0.35)
-    .sort((a, b) => 0.6 * b.parts.themes + 0.4 * b.parts.cards - (0.6 * a.parts.themes + 0.4 * a.parts.cards))
+    .sort((a, b) => 0.6 * b.parts.themes + 0.4 * b.parts.similar - (0.6 * a.parts.themes + 0.4 * a.parts.similar))
     .slice(0, 8)
   return { ...base, at: Date.now(), matches: top, discovery, refined: true }
 }
@@ -426,19 +460,19 @@ function toPercent(score: number) {
 
 const short = (name: string) => name.split(/,| & /)[0]
 
-function reasonsFor(via: CommanderMatch['via'], themes: string[], owned: CommanderMatch['owned'], pool: number, mutual: string[], newColors: string[], touched: string[]): string[] {
+function reasonsFor(via: CommanderMatch['via'], themes: string[], franchise: string | undefined, mutual: string[], newColors: string[]): string[] {
   const out: string[] = []
   if (via.length >= 2) out.push(`Ähnlich zu ${via.length} deiner Commander: ${via.slice(0, 3).map((v) => short(v.commander)).join(', ')}${via.length > 3 ? ' …' : ''}`)
   else if (via.length === 1) out.push(`Ähnlich zu ${short(via[0].commander)} (Platz ${via[0].rank} bei EDHREC)`)
   if (themes.length) out.push(`Gleiche Themen: ${themes.join(', ')}`)
-  if (owned.length) out.push(`${owned.length} von ${pool} Synergie-Karten hast du schon${touched.length >= 2 ? ` – aus ${touched.length} Decks` : ''}`)
+  if (franchise) out.push(`Aus deinem Franchise: ${franchise}`)
   if (mutual.length && !via.some((v) => mutual.some((m) => v.commander.includes(m)))) out.push(`EDHREC nennt ${short(mutual[0])} als ähnlich`)
   if (newColors.length) out.push(`Neu für dich: ${newColors.map((c) => COLOR_NAME[c] ?? c).join(', ')}`)
   return out
 }
 
 // ------------------------------------------------------------------ cache (localStorage, 12 h)
-const CACHE = 'mf-foryou-v2'
+const CACHE = 'mf-foryou-v4'
 const TTL = 12 * 3600_000
 
 export function readTasteCache(key: string): TasteResult | undefined {

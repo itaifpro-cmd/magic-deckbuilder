@@ -17,7 +17,7 @@ import { SetIcon } from '@/components/cards/SetIcon'
 import { PreconTile, type PreconView } from '@/components/precons/PreconTile'
 import { useAsync } from '@/hooks/useAsync'
 import { getPreconIndex, getPreconMeta, PRECON_KIND_LABEL, type PreconKind, type PreconMeta, type PreconSummary } from '@/lib/precons'
-import { FRANCHISES } from '@/lib/franchises'
+import { FRANCHISES, isSecretLairOnly } from '@/lib/franchises'
 import { colorComboName, COLORS, type Color } from '@/lib/scryfall'
 
 type GroupBy = 'product' | 'year' | 'color'
@@ -296,12 +296,21 @@ function FilterControls({ f, patch, years, franchises, metaLoading }: { f: Filte
         <select value={f.franchise} onChange={(e) => patch({ franchise: e.target.value })} className={clsx(sel, 'max-w-[220px]')} aria-label="Franchise">
           <option value="">Alle</option>
           <optgroup label="Universes Beyond">
-            {franchises.filter((x) => x.kind === 'universes-beyond').map((x) => (
+            {franchises.filter((x) => x.kind === 'universes-beyond' && !isSecretLairOnly(x)).map((x) => (
               <option key={x.id} value={x.id}>
                 {x.name}
               </option>
             ))}
           </optgroup>
+          {franchises.some(isSecretLairOnly) && (
+            <optgroup label="Secret Lair">
+              {franchises.filter(isSecretLairOnly).map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name}
+                </option>
+              ))}
+            </optgroup>
+          )}
           <optgroup label="Magic-Ebenen">
             {franchises.filter((x) => x.kind === 'plane').map((x) => (
               <option key={x.id} value={x.id}>

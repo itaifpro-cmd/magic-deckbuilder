@@ -5,8 +5,9 @@
  * and the user's saved decks, and every pick carries human-readable reasons.
  */
 import { getCardsByIds, type Color, type ScryfallCard } from '@/lib/scryfall'
-import { getCommanderList, getSetCommanders, type EdhrecBracket, type EdhrecListCard } from '@/lib/edhrec'
+import { getCommanderList, type EdhrecBracket, type EdhrecListCard } from '@/lib/edhrec'
 import { getFranchise } from '@/lib/franchises'
+import { getFranchiseCommanders } from '@/lib/franchiseCommanders'
 
 export interface PlayStyle {
   id: string
@@ -136,8 +137,8 @@ export async function recommendCommanders(a: AdvisorAnswers, ownCommanders: stri
   const franchise = a.franchise ? getFranchise(a.franchise) : undefined
   if (franchise) {
     onStep?.(`Lade Commander aus ${franchise.name} …`)
-    const lists = await Promise.allSettled(franchise.sets.map((s) => getSetCommanders(s)))
-    for (const r of lists) if (r.status === 'fulfilled') r.value.forEach((c) => add(c))
+    const list = await getFranchiseCommanders(franchise).catch(() => [] as EdhrecListCard[])
+    list.forEach((c) => add(c))
   } else {
     const tags = [...styles.filter((s) => s.tag).map((s) => ({ id: s.id, tag: s.tag! })), ...(tribe ? [{ id: 'tribal', tag: tribe.tag }] : [])]
     if (tags.length) {

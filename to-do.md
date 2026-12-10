@@ -92,3 +92,13 @@ Stand: 10.12.2026
 - **Claude-Anbindung ohne eigenen API-Key:** geht im Browser nicht. Aktuell gibt es (a) den eigenen Anthropic-API-Key (lokal gespeichert, direkt an die API), (b) „In Claude öffnen“ mit vorausgefülltem Prompt, (c) einen lokalen Empfehlungs-Algorithmus ohne KI.
   Mit einem kleinen Backend (Worker) ginge es auch ohne Key, dann aber auf Kosten des Betreibers.
 - **Standard-Branch:** Im Repo unter Settings → General → Default branch auf `main` stellen (über die API von hier aus nicht erlaubt).
+
+## Secret-Lair-Franchises (Stand Dez. 2026)
+- Secret-Lair-Crossover (Hatsune Miku, Fortnite, The Office …) liegen bei Scryfall alle im Set `sld` und werden über Sammlernummer-Bereiche in `src/lib/franchises.ts` (`sld`) zugeordnet. Neue Drops brauchen einen neuen Bereich (Release-Datum + Universes-Beyond-Sicherheitsmarke in den Scryfall-Daten helfen beim Abgrenzen).
+
+## Set-Bilder
+- Set-Kacheln zeigen weiterhin Karten-Artwork (repräsentative Karte, Token-/Art-Series-/Promo-Sets nehmen das Bild ihres Haupt-Sets). Echte Produktbilder (Display, Booster, Bundle) bräuchten eine Produktliste je Set (z. B. MTGJSON `sealedProduct` mit TCGplayer-IDs) – noch nicht umgesetzt.
+
+
+## Spieler-Decks: Views / Bewertungen
+- EDHRECs Deck-Tabelle hat keine Views oder Likes. Archidekts Deck-Suche liefert `viewCount`, Kommentare, Primer und „theorycrafted“, erlaubt aber keine Browser-Anfragen von fremden Seiten (CORS). Für echte View-Sortierung in der App bräuchte es einen kleinen Proxy (z. B. Firebase Function). Bis dahin: Link „Meistgesehen auf Archidekt“ + Filter „Nur spielfertige“.
