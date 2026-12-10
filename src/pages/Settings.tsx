@@ -441,6 +441,12 @@ function DeckbuilderSection({ flash }: { flash: string | null }) {
           />
         </div>
         <Toggle checked={s.hoverPreview} onChange={(v) => s.set({ hoverPreview: v })} label="Große Vorschau beim Überfahren" description="Desktop: Karte vergrößert anzeigen, wenn die Maus darüber ist" />
+        <Toggle
+          checked={s.markCards}
+          onChange={(v) => s.set({ markCards: v })}
+          label="Game Changer & gebannte Karten markieren"
+          description="Rahmen mit Symbol und Text auf allen Kartenbildern – auch ohne Farbsehen unterscheidbar"
+        />
       </div>
     </Section>
   )

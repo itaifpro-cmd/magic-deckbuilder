@@ -20,6 +20,8 @@ export interface Settings {
   eventSpotlight: 'full' | 'compact' | 'off'
   /** UI accent colour */
   accent: AccentId
+  /** Outline Game Changers and banned cards everywhere */
+  markCards: boolean
 }
 
 interface SettingsState extends Settings {
@@ -39,6 +41,7 @@ export const useSettings = create<SettingsState>()(
       sound: false,
       eventSpotlight: 'full',
       accent: DEFAULT_ACCENT,
+      markCards: true,
       set: (patch) => set(patch),
     }),
     { name: 'mf-settings', version: 1 },

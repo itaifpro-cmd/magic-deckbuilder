@@ -9,6 +9,8 @@ import { colorHex } from '@/components/cards/ColorPips'
 import { useSettings } from '@/store/settings'
 import { deckPrice, type Deck } from '@/store/decks'
 import { price, primaryType, TYPE_ORDER } from './grouping'
+import { Link } from 'react-router'
+import { cardStatusOf } from '@/lib/cardStatus'
 import { formatMoney } from '@/pages/decks/DeckEditor'
 
 const GC = new Set<string>((news as { banlist?: { gameChangers?: string[] } }).banlist?.gameChangers ?? [])
@@ -20,7 +22,7 @@ export function bracketEstimate(gcCount: number) {
 }
 
 export function gameChangers(deck: Deck) {
-  return [...deck.commanders, ...deck.cards].filter((c, i, arr) => (c.gameChanger || GC.has(c.name)) && arr.findIndex((x) => x.name === c.name) === i)
+  return [...deck.commanders, ...deck.cards].filter((c, i, arr) => (c.gameChanger || GC.has(c.name) || cardStatusOf(c.name, undefined, c) === 'gc') && arr.findIndex((x) => x.name === c.name) === i)
 }
 
 export function DeckStats({ deck }: { deck: Deck }) {
@@ -125,7 +127,7 @@ export function DeckStats({ deck }: { deck: Deck }) {
           <span className="grid h-12 w-12 place-items-center rounded-xl bg-gold/15 text-lg font-bold text-gold-2 ring-1 ring-gold/30">{br.bracket}</span>
           <div className="min-w-0 flex-1">
             <div className="text-sm font-semibold">Geschätztes Commander-Bracket: {br.label}</div>
-            <div className="text-xs text-muted">{br.text} Schätzung nur anhand der Game-Changers-Liste – Combos, Extra-Züge und Massen-Landzerstörung prüfst du selbst.</div>
+            <div className="text-xs text-muted">{br.text} Schätzung nur anhand der Game-Changers-Liste – Combos, Extra-Züge und Massen-Landzerstörung prüfst du selbst.{' '}<Link to="/gamechangers" className="text-gold hover:underline">Alle Game Changer</Link></div>
           </div>
         </div>
         {gc.length > 0 && (

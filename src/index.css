@@ -78,6 +78,11 @@
   --acc-d1: #128a80;
   --acc-d2: #0b5c55;
   --on-acc: #04201d;
+
+  /* Card status marks – chosen to stay distinct with red-green colour weakness (see StatusMark) */
+  --mark-gc: #b69cff;
+  --mark-ban-rgb: 255 128 64;
+  --mark-ban: rgb(var(--mark-ban-rgb));
 }
 
 @layer base {

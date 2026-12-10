@@ -5,7 +5,7 @@
  */
 import { useMemo, type ReactNode } from 'react'
 import { clsx } from 'clsx'
-import { Link, useSearchParams } from 'react-router'
+import { Link, Navigate, useSearchParams } from 'react-router'
 import { motion } from 'motion/react'
 import { Ban, CalendarClock, Crown, ExternalLink, Gem, Newspaper, Package, ShieldAlert } from 'lucide-react'
 import { Page, PageTitle } from '@/components/layout/AppShell'
@@ -105,7 +105,7 @@ export default function NewsPage() {
       />
       {tab === 'news' && <NewsTab cat={(params.get('cat') as Category) || 'all'} setCat={(c) => set('cat', c === 'all' ? null : c)} />}
       {tab === 'bans' && <BansTab />}
-      {tab === 'gc' && <GameChangersTab />}
+      {tab === 'gc' && <Navigate to="/gamechangers" replace />}
     </Page>
   )
 }
@@ -386,36 +386,15 @@ function BansTab() {
           subtitle={q.data ? `${q.data.length} Karten – live von Scryfall` : 'Live von Scryfall'}
           icon={<Ban size={18} className="text-danger" />}
           action={
-            <a href="https://magic.wizards.com/en/banned-restricted-list" target="_blank" rel="noreferrer" className="flex items-center gap-1 text-sm text-gold hover:underline">
-              Offizielle Liste <ExternalLink size={12} />
-            </a>
+            <Link to="/gamechangers?tab=banned" className="flex items-center gap-1 text-sm text-gold hover:underline">
+              Mit Filtern ansehen
+            </Link>
           }
           className="mb-4"
         />
         <CardList q={q} />
       </section>
     </div>
-  )
-}
-
-function GameChangersTab() {
-  const q = useAsync(() => allCards('is:gamechanger', 'edhrec'), [])
-  const jsonCount = news.banlist.gameChangers.length
-  return (
-    <section>
-      <SectionHeader
-        title="Game Changers"
-        subtitle={`Karten, die das Spiel stark beschleunigen. In Bracket 1–2 nicht erlaubt, in Bracket 3 höchstens drei. ${q.data ? `${q.data.length} Karten live von Scryfall` : ''}${q.data && q.data.length !== jsonCount ? ` (Recherche-Stand: ${jsonCount})` : ''}`}
-        icon={<Gem size={18} className="text-gold" />}
-        action={
-          <a href={news.banlist.gameChangersSource} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-sm text-gold hover:underline">
-            Quelle <ExternalLink size={12} />
-          </a>
-        }
-        className="mb-4"
-      />
-      <CardList q={q} />
-    </section>
   )
 }
 
