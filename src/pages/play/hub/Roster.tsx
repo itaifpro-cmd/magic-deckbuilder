@@ -352,7 +352,7 @@ function AvatarPicker({ current, onPick, onClear }: { current?: string; onPick: 
           <Spinner />
         </div>
       ) : cards && cards.length ? (
-        <div className={clsx('grid max-h-72 grid-cols-4 gap-2 overflow-y-auto pr-1 transition sm:grid-cols-5', loading && 'opacity-60')}>
+        <div className={clsx('grid max-h-[min(60dvh,40rem)] grid-cols-4 gap-2 overflow-y-auto pr-1 transition sm:grid-cols-5', loading && 'opacity-60')}>
           {cards.map((c) => {
             const art = cardImage(c, 'art_crop')!
             return (
