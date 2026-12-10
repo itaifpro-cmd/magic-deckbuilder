@@ -81,6 +81,9 @@ function PickerBody({ target, onClose }: { target: PrintPickerTarget; onClose: (
   const { swapPrint, setQty, addCard } = useDecks.getState()
   const currency = useSettings((s) => s.currency)
   const favIds = useFavPrintIds()
+  // sort order uses the favourites as they were when the picker opened – starring a print
+  // must not make it jump to the top (it moves up the next time the picker opens)
+  const [sortFavIds] = useState(() => new Set(favIds))
   const toggleFav = usePrints((s) => s.toggle)
   const browse = !!target.browse || !deck
   const variants = useMemo(() => (deck && !target.browse ? variantsOf(deck, target.name, target.board) : []), [deck, target.name, target.board, target.browse])
@@ -135,9 +138,9 @@ function PickerBody({ target, onClose }: { target: PrintPickerTarget; onClose: (
     }
     if (onlyFav) l = l.filter((p) => favIds.has(p.id))
     if (dedupe) l = dedupeArtworks(l, (id) => favIds.has(id))
-    // favourites first, otherwise newest first (API order)
-    return [...l].sort((a, b) => Number(favIds.has(b.id)) - Number(favIds.has(a.id)))
-  }, [prints, hideDigital, franchise, setQuery, onlyFav, dedupe, favIds])
+    // favourites first (as of opening), otherwise newest first (API order)
+    return [...l].sort((a, b) => Number(sortFavIds.has(b.id)) - Number(sortFavIds.has(a.id)))
+  }, [prints, hideDigital, franchise, setQuery, onlyFav, dedupe, favIds, sortFavIds])
 
   // ---- highlight + keyboard
   const [hi, setHi] = useState(0)

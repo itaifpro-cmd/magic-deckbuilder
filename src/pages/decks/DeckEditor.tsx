@@ -17,7 +17,7 @@ import { SetIcon } from '@/components/cards/SetIcon'
 import { DeckCardTile } from '@/components/deck/DeckCardTile'
 import { GROUP_LABELS, SORT_LABELS, groupCards, sortCards, type GroupMode, type SortMode } from '@/components/deck/grouping'
 import { deckWarnings } from '@/components/deck/validation'
-import { FranchiseApply } from '@/components/deck/FranchiseApply'
+import { DeckTools } from '@/components/deck/DeckTools'
 import { DeckExportSheet } from '@/components/deck/DeckExportSheet'
 import { DeckStats } from '@/components/deck/DeckStats'
 import { SampleHand } from '@/components/deck/SampleHand'
@@ -209,8 +209,8 @@ function Editor({ deck }: { deck: Deck }) {
             <Button icon={<Share2 size={16} />} onClick={() => setExportOpen(true)} className="hidden sm:inline-flex">
               Teilen
             </Button>
-            <Button icon={<Wand2 size={16} />} onClick={() => setFranchise(true)}>
-              Franchise
+            <Button icon={<Wand2 size={16} />} onClick={() => setFranchise(true)} title="Favoriten, Franchise, Rahmen & mehr für das ganze Deck">
+              Werkzeuge
             </Button>
             <Button icon={<BarChart3 size={16} />} onClick={() => setStatsOpen(true)} className="hidden sm:inline-flex">
               Statistik
@@ -452,7 +452,7 @@ function Editor({ deck }: { deck: Deck }) {
         />
       </Sheet>
 
-      <FranchiseApply open={franchise} onClose={() => setFranchise(false)} deck={deck} />
+      <DeckTools open={franchise} onClose={() => setFranchise(false)} deck={deck} />
       <DeckExportSheet open={exportOpen} onClose={() => setExportOpen(false)} deck={deck} />
       <Sheet open={statsOpen} onClose={() => setStatsOpen(false)} title="Statistik" wide>
         <DeckStats deck={deck} />

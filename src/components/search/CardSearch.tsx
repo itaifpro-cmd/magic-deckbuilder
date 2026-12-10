@@ -98,7 +98,7 @@ export function CardSearch({
   const isDefault = !built
   const query = built || `legal:commander game:paper${effective.identity ? ` id<=${effective.identity.join('').toLowerCase() || 'c'}` : ''}`
   const order = isDefault ? 'edhrec' : effective.order
-  const { cards, total, hasMore, loading, error, loadMore, retry } = useScryfallSearch(query, { order, dir: effective.dir, unique: effective.unique })
+  const { cards, total, hasMore, loading, stale, error, loadMore, retry } = useScryfallSearch(query, { order, dir: effective.dir, unique: effective.unique })
   const sentinel = useInfiniteScroll(loadMore, hasMore && !loading)
 
   // URL sync
@@ -171,7 +171,7 @@ export function CardSearch({
             <span className="flex items-center gap-1.5">
               <Sparkles size={14} className="text-gold" /> Beliebteste Commander-Karten{effective.identity ? ' in deinen Farben' : ''}
             </span>
-          ) : loading && !cards.length ? (
+          ) : stale ? (
             <span>Suche läuft…</span>
           ) : (
             <span>
@@ -199,7 +199,17 @@ export function CardSearch({
             <p className="mt-1 text-sm text-muted">Probier weniger Filter oder andere Begriffe. Tipp: Englische Kartentexte durchsuchen, z. B. „flying“ oder „draw a card“.</p>
           </div>
         ) : (
-          <ResultGrid cards={cards} size={size} onAdd={onAdd} onCardClick={onCardClick} dragSource={dragSource} isInDeck={isInDeck} loadingMore={loading && cards.length > 0} />
+          <div className={clsx('transition-opacity duration-150', stale && cards.length > 0 && 'pointer-events-none opacity-50')} aria-busy={loading}>
+            {stale && !cards.length ? (
+              <div className="grid gap-3 md:gap-4" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(min(${size}px, 44%), 1fr))` }}>
+                {Array.from({ length: 12 }, (_, i) => (
+                  <div key={i} className="card-frame skeleton rounded-[4.75%/3.5%]" />
+                ))}
+              </div>
+            ) : (
+              <ResultGrid cards={cards} size={size} onAdd={onAdd} onCardClick={onCardClick} dragSource={dragSource} isInDeck={isInDeck} loadingMore={loading && !stale && cards.length > 0} />
+            )}
+          </div>
         )}
         <div ref={sentinel} className="h-8" />
       </div>
