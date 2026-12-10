@@ -34,6 +34,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,json}'],
+        // Firebase Auth's popup/redirect handler lives under /__/ – never answer it with the app shell.
+        navigateFallbackDenylist: [/^\/__\//],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         runtimeCaching: [
           {

@@ -12,7 +12,7 @@ Kosten: Der Gratis-Tarif (Spark) reicht; keine Kreditkarte nötig.
 ---
 
 ## 1. Projekt anlegen
-1. <https://console.firebase.google.com> öffnen → **Projekt hinzufügen** → Name z. B. `manaforge`.
+1. <https://console.firebase.google.com> öffnen → **Projekt hinzufügen** → Name z. B. `Command Zone`.
 2. Google Analytics kann aus bleiben.
 
 ## 2. Web-App registrieren → Konfiguration
@@ -24,6 +24,12 @@ Kosten: Der Gratis-Tarif (Spark) reicht; keine Kreditkarte nötig.
 1. Menü **Build → Authentication → Jetzt starten**.
 2. Reiter **Sign-in method**: **Google** aktivieren (Support-E-Mail wählen) und **E-Mail/Passwort** aktivieren.
 3. Reiter **Einstellungen → Autorisierte Domains**: `commandzone.web.app` und `itaifpro-cmd.github.io` hinzufügen (damit der Login auf beiden Adressen funktioniert). `<projekt>.web.app` und `localhost` sind schon drin.
+
+## 3b. Google-Login unter commandzone.web.app
+Damit im Google-Anmeldefenster `commandzone.web.app` statt der Projekt-ID steht (`authDomain` in `src/firebase.config.ts`):
+1. <https://console.cloud.google.com/apis/credentials?project=magic-deckbuilder-b4dfe> → unter **OAuth 2.0-Client-IDs** den Eintrag **„Web client (auto created by Google Service)“** öffnen.
+2. **Autorisierte Weiterleitungs-URIs → URI hinzufügen**: `https://commandzone.web.app/__/auth/handler` → **Speichern**.
+3. Optional: Firebase → Projekteinstellungen → **Öffentlicher Name** auf `Command Zone` setzen (erscheint im Anmeldefenster und in E-Mails zum Passwort-Zurücksetzen).
 
 ## 4. Datenbank anlegen
 1. **Build → Firestore Database → Datenbank erstellen**.

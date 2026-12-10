@@ -161,7 +161,7 @@ describe.skipIf(!NET)('network AI simulation (EDHREC average decks)', () => {
     const orig = globalThis.fetch
     globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
       const headers = new Headers(init?.headers)
-      if (!headers.has('User-Agent')) headers.set('User-Agent', 'ManaforgeEngineTest/0.1')
+      if (!headers.has('User-Agent')) headers.set('User-Agent', 'CommandZoneEngineTest/0.1')
       if (!headers.has('Accept')) headers.set('Accept', 'application/json;q=0.9,*/*;q=0.8')
       return orig(input, { ...init, headers })
     }) as typeof fetch

@@ -735,7 +735,7 @@ function AboutSection({ flash }: { flash: string | null }) {
     { name: 'EDHREC', url: 'https://edhrec.com', text: 'Commander-Statistiken, Top-Listen, Durchschnittsdecks und Kartenempfehlungen.' },
     { name: 'Forge', url: 'https://github.com/Card-Forge/forge', text: 'Kartenskripte und Regelvorbild für die Spiel-Engine – Forge steht unter der GPL-3.0-Lizenz.' },
     { name: 'Claude', url: 'https://www.anthropic.com', text: 'Optionaler KI-Berater über deinen eigenen Anthropic-API-Key.' },
-    { name: 'Schriften', url: 'https://fontsource.org', text: 'Inter und Cinzel (SIL Open Font License).' },
+    { name: 'Schriften', url: 'https://fontsource.org', text: 'Inter, Cinzel und Unbounded (SIL Open Font License).' },
   ]
   return (
     <Section id="ueber" title="Über & Credits" icon={<Info size={18} />} flash={flash}>

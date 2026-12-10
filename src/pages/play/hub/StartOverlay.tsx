@@ -131,7 +131,7 @@ export function StartOverlay({ status, onClose }: { status: StartStatus | null; 
             </div>
           ) : (
             <div className="relative w-full max-w-sm text-center">
-              <div className="mb-1 font-display text-xl tracking-wide text-gold-2">Command Zone</div>
+              <div className="mb-1 font-logo text-xl font-semibold text-gold-2">Command Zone</div>
               <div className="mb-4 min-h-5 text-sm text-ink-2" aria-live="polite">
                 {status.label}
               </div>
