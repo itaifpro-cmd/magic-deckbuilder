@@ -56,6 +56,15 @@ Stand: 10.12.2026
 - **Regelabdeckung:** Die Engine interpretiert die Forge-Kartenskripte (GPL-3.0, zur Laufzeit von GitHub geladen) im Browser. Häufige Effekte sind abgedeckt (Schaden, Ziehen, Zerstören, Exil, Token, Counter, Pump, Mana, Suchen usw.). **Nicht vollständig:** Ersatzeffekte, Layer-System (Abhängigkeiten), Kopiereffekte, komplexe Trigger-Bedingungen und einige Keyword-Mechaniken. Unbekannte Effekte fallen auf manuelle Steuerung zurück (Karte verschieben, Leben und Counter anpassen).
 - **Volle Regeln:** Forge selbst (Java) headless auf einem Server laufen lassen und über WebSocket ansteuern. Ergibt 100 % Regelabdeckung, braucht aber einen Server (siehe Multiplayer).
 - **KI:** heuristisch (Persönlichkeiten Aggro/Midrange/Control/Chaos, drei Schwierigkeitsgrade). Ausbaubar: Lookahead/MCTS, Bluffen, Politik im Multiplayer („greif den Führenden an“).
+- **Stand der Tests:** 4-Spieler-KI-Partien mit echten EDHREC-Decks laufen stabil durch (18–39 Züge, 100 % der Karten haben Forge-Skripte). Rund 60 Effekt- und 30 Trigger-Typen sind automatisiert.
+- **Noch nicht automatisiert** (wird im Log als „nicht automatisiert – bitte manuell“ markiert):
+  - Effekte `ChangeText`, `DigMultiple`, `Earthbend`, „kommt ins Spiel → abwerfen“; Kopien von Kreatur-/Permanent-Zaubern (Token per Hand anlegen)
+  - Ersatz- und Verhinderungseffekte außer „kommt getappt / mit Marken ins Spiel“ und Token-Verdopplung; Regenerieren, Ward und „wenn sie sterben würde“ werden nicht erzwungen
+  - Nicht-Mana-Kosten bei Flashback/Kicker, Exert, „tappe X Kreaturen“; „gewählte/benannte Karte“ und Imprint
+  - Kreaturtyp-Wahl beim Ins-Spiel-Kommen wählt automatisch den häufigsten Typ im Deck (fragt nicht nach)
+  - Statische Effekte vereinfacht (kein vollständiges Layer-/Zeitstempel-System), Schutz nur vor Farben
+- **KI-Schwächen:** erkennt keine Kombos (Kinnan-Combo-Deck gewinnt kaum), antwortet nur mit Counterspells und Instants am Zugende.
+- **Performance:** Boards mit Hunderten Token brauchen 0,1–0,5 s pro Schritt (immer-Updates).
 
 ---
 
@@ -66,12 +75,16 @@ Stand: 10.12.2026
 - Die Bracket-Schätzung zählt bisher nur Game Changers. Fehlen noch: Massen-Landzerstörung, Extra-Turns und 2-Karten-Kombos (Commander-Spellbook-API).
 - Franchise-Umwandlung: Promo-Set-Codes (`p…`) mancher Franchises fehlen noch in `src/lib/franchises.ts`.
 - Precon-Boxbilder kommen von `cloudflare.edhrec.com`. Fallback ist die Commander-Art.
+- Precon „Federation Fleet“: 2 Karten sind (noch) nicht auf Scryfall → Import mit 98/100.
+- Set-Artwork wird automatisch gewählt – für einzelne Sets evtl. unpassend. Lösung: Override-Liste.
+- „Für dich“: nutzt EDHREC-Daten. Neue oder sehr seltene Commander ohne EDHREC-Seite fließen nur über die Kartenliste ein. Ausbau: Claude-KI erklärt/verfeinert die Vorschläge (mit eigenem API-Key).
 
 ---
 
 ## 5. App / Plattform
 
 - **Native Apps:** Die PWA ist installierbar (Android: „App installieren“, iOS: „Zum Home-Bildschirm“). Für Play Store bzw. App Store: Capacitor-Wrapper.
+- **Claude-API im Browser:** mit echtem Key noch nicht getestet (hier kein Key vorhanden). Header (`anthropic-version: 2026-10-21`, Browser-Zugriff, Refusal-Fallback) sind nach Doku gesetzt.
 - **Claude-Anbindung ohne eigenen API-Key:** geht im Browser nicht. Aktuell gibt es (a) den eigenen Anthropic-API-Key (lokal gespeichert, direkt an die API), (b) „In Claude öffnen“ mit vorausgefülltem Prompt, (c) einen lokalen Empfehlungs-Algorithmus ohne KI.
   Mit einem kleinen Backend (Worker) ginge es auch ohne Key, dann aber auf Kosten des Betreibers.
 - **Standard-Branch:** Im Repo unter Settings → General → Default branch auf `main` stellen (über die API von hier aus nicht erlaubt).
