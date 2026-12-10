@@ -447,6 +447,12 @@ function DeckbuilderSection({ flash }: { flash: string | null }) {
           label="Game Changer & gebannte Karten markieren"
           description="Rahmen mit Symbol und Text auf allen Kartenbildern – auch ohne Farbsehen unterscheidbar"
         />
+        <Toggle
+          checked={s.showAltArts}
+          onChange={(v) => s.set({ showAltArts: v })}
+          label="Alternative Artworks anzeigen"
+          description="Im Deck-Editor: kleines Bild-Symbol mit Anzahl, wenn es eine Karte mit anderen Artworks gibt (reine Set-Nachdrucke zählen nicht)"
+        />
       </div>
     </Section>
   )

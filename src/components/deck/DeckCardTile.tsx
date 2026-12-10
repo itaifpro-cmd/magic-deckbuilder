@@ -6,13 +6,15 @@
 import { memo, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { clsx } from 'clsx'
-import { ChevronDown, ChevronLeft, ChevronRight, Minus, Plus } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, Images, Minus, Plus } from 'lucide-react'
 import { CardImage } from '@/components/cards/CardImage'
 import { SetIcon } from '@/components/cards/SetIcon'
 import { useDecks, type Board, type DeckCard } from '@/store/decks'
 import { usePrintPicker } from './printPickerStore'
 import { loadPrints, peekPrints, printYear } from '@/lib/prints'
 import { cardImage, type ScryfallCard } from '@/lib/scryfall'
+import { useArtCount } from '@/lib/artCounts'
+import { useSettings } from '@/store/settings'
 
 function usable(list: ScryfallCard[], currentId: string) {
   return list.filter((p) => !p.digital || p.id === currentId)
@@ -62,6 +64,9 @@ export const DeckCardTile = memo(function DeckCardTile({
     useDecks.getState().swapPrint(deckId, card.id, next, board)
   }
 
+  const showArts = useSettings((s) => s.showAltArts)
+  // basic lands always have dozens of artworks – no hint needed
+  const arts = useArtCount(card.oracleId, showArts && !/\bBasic\b/.test(card.typeLine))
   const setQty = (q: number) => useDecks.getState().setQty(deckId, card.id, q, board)
   const count = prints ? usable(prints, card.id).length : undefined
   const idx = prints ? usable(prints, card.id).findIndex((p) => p.id === card.id) : -1
@@ -81,6 +86,16 @@ export const DeckCardTile = memo(function DeckCardTile({
         overlay={
           <>
             {warn && <span className="pointer-events-none absolute inset-0 rounded-[4.75%/3.5%] ring-2 ring-inset ring-danger/70" />}
+            {showArts && arts !== undefined && arts > 1 && (
+              <span
+                className="pointer-events-none absolute bottom-[7%] right-1.5 flex items-center gap-1 rounded-full bg-black/80 px-1.5 py-0.5 text-[11px] font-semibold text-white shadow ring-1 ring-white/20 backdrop-blur transition [@media(pointer:fine)]:group-hover/dc:opacity-0"
+                title={`${arts} verschiedene Artworks – klicken zum Wählen`}
+              >
+                <Images size={12} aria-hidden="true" className="text-gold-2" />
+                {arts}
+                <span className="sr-only"> verschiedene Artworks verfügbar</span>
+              </span>
+            )}
             {/* quick print switch (desktop hover) */}
             <div
               className="@container absolute inset-x-1.5 bottom-1.5 hidden items-center gap-0.5 rounded-full bg-black/75 p-0.5 opacity-0 shadow-lg ring-1 ring-white/10 backdrop-blur transition group-hover/dc:opacity-100 [@media(pointer:fine)]:flex"
