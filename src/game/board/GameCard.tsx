@@ -139,6 +139,7 @@ export const GameCard = memo(function GameCard({
       })
     : (hover as Record<string, unknown>)
 
+  const upright: React.CSSProperties | undefined = tapped ? { rotate: '-90deg' } : undefined
   return (
     <motion.div
       layoutId={layout ? `gc-${id}` : undefined}
@@ -148,6 +149,7 @@ export const GameCard = memo(function GameCard({
       transition={{ type: 'spring', stiffness: 520, damping: 40, mass: 0.7 }}
       data-drop-id={card.zone === 'battlefield' ? dropId : undefined}
       data-card-id={id}
+      data-playable={playableGlow ? opts.map((o) => o.kind).join(' ') : undefined}
       className={clsx('relative shrink-0 select-none', className)}
       style={{
         width: fluid ? '100%' : tapped ? `calc(${w} * ${CARD_RATIO})` : w,
@@ -206,7 +208,7 @@ export const GameCard = memo(function GameCard({
         {counters.length > 0 && (
           <div className="absolute left-1 top-[22%] flex flex-col gap-0.5">
             {counters.map(([k, v]) => (
-              <span key={k} className="rounded-md bg-black/80 px-1 text-[10px] font-bold leading-4 text-gold-2 ring-1 ring-gold/40">
+              <span key={k} className="rounded-md bg-black/80 px-1 text-[10px] font-bold leading-4 text-gold-2 ring-1 ring-gold/40" style={upright}>
                 {k === '+1/+1' ? `+${v}/+${v}` : k === '-1/-1' ? `-${v}/-${v}` : `${v} ${k}`}
               </span>
             ))}
@@ -218,12 +220,13 @@ export const GameCard = memo(function GameCard({
               'absolute bottom-[3%] right-[3%] rounded-md px-1.5 text-[11px] font-bold leading-5 ring-1 backdrop-blur',
               pt.hurt ? 'bg-danger/85 text-white ring-danger' : pt.buffed ? 'bg-success/85 text-[#03140b] ring-success' : 'bg-black/80 text-white ring-white/25',
             )}
+            style={upright}
           >
             {pt.p}/{pt.t}
           </span>
         )}
         {loyalty != null && (
-          <span className="absolute bottom-[3%] left-1/2 flex -translate-x-1/2 items-center gap-0.5 rounded-md bg-black/85 px-1.5 text-[11px] font-bold leading-5 text-white ring-1 ring-white/30">
+          <span className="absolute bottom-[3%] left-1/2 flex -translate-x-1/2 items-center gap-0.5 rounded-md bg-black/85 px-1.5 text-[11px] font-bold leading-5 text-white ring-1 ring-white/30" style={upright}>
             <Shield size={10} /> {loyalty}
           </span>
         )}

@@ -24,6 +24,7 @@ import { FranchiseApply } from '@/components/deck/FranchiseApply'
 import { DeckExportSheet } from '@/components/deck/DeckExportSheet'
 import { DeckStats } from '@/components/deck/DeckStats'
 import { SampleHand } from '@/components/deck/SampleHand'
+import { DeckDetails } from '@/components/deck/DeckDetails'
 import { CardSearch, CARD_DRAG_MIME } from '@/components/search/CardSearch'
 import { useDecks, deckColorIdentity, deckCount, deckPrice, boardList, type Board, type Deck, type DeckCard } from '@/store/decks'
 import { useSettings } from '@/store/settings'
@@ -152,10 +153,10 @@ function Editor({ deck }: { deck: Deck }) {
     <Page>
       {/* ---------------- header */}
       <header className="relative -mx-4 -mt-4 mb-5 overflow-hidden px-4 pb-5 pt-6 md:-mx-6 md:-mt-8 md:px-6 md:pt-10">
-        {deck.coverArt && (
+        {(deck.coverArt ?? deck.commanders[0]?.art) && (
           <>
-            <img src={deck.coverArt} alt="" className="absolute inset-0 h-full w-full scale-110 object-cover opacity-30 blur-2xl" />
-            <div className="absolute inset-0 bg-gradient-to-b from-bg/40 via-bg/70 to-bg" />
+            <img src={deck.coverArt ?? deck.commanders[0]?.art} alt="" className="absolute inset-0 h-full w-full scale-110 object-cover object-[center_30%] opacity-50 blur-xl" />
+            <div className="absolute inset-0 bg-gradient-to-b from-bg/10 via-bg/55 to-bg" />
           </>
         )}
         <div className="relative mx-auto flex max-w-[1400px] flex-col gap-5 md:flex-row md:items-end">
@@ -374,6 +375,7 @@ function Editor({ deck }: { deck: Deck }) {
               ))}
             </div>
           )}
+          <DeckDetails deck={deck} />
         </div>
 
         {search && (

@@ -60,7 +60,7 @@ export function RosterSection() {
               <div className="relative -mt-8 flex items-end gap-3 px-3">
                 <ProfileAvatar profile={p} size={52} ring />
                 <div className="min-w-0 pb-0.5">
-                  <div className="truncate font-semibold">{p.kind === 'human' ? `${p.name} (du)` : p.name}</div>
+                  <div className="truncate font-semibold">{p.kind === 'human' ? (p.name && p.name !== 'Du' ? `${p.name} (du)` : 'Du') : p.name}</div>
                   <div className="truncate text-xs text-muted">{p.kind === 'human' ? 'Mensch' : `${PERSONALITIES[p.personality].label} · ${DIFFICULTIES[p.difficulty].label}`}</div>
                 </div>
               </div>

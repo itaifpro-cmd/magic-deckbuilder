@@ -21,6 +21,8 @@ interface SetupState {
   byGame: Record<string, LobbySetup>
   last: LobbySetup | null
   remember: (gameId: string, s: LobbySetup) => void
+  /** Keep the lobby draft (pre-filled next time) */
+  setLast: (s: LobbySetup) => void
 }
 
 export const useSetups = create<SetupState>()(
@@ -33,6 +35,7 @@ export const useSetups = create<SetupState>()(
           const entries = Object.entries({ ...st.byGame, [gameId]: s }).slice(-40)
           return { byGame: Object.fromEntries(entries), last: s }
         }),
+      setLast: (s) => set({ last: s }),
     }),
     { name: 'mf-lobby', version: 1 },
   ),

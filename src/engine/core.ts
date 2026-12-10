@@ -352,7 +352,7 @@ export function createTokens(s: GameState, controller: PlayerId, def: CardDef, c
       counters: {},
       modifiers: [],
       isToken: true,
-      tokenDef: def,
+      tokenDef: s.defs[def.key] ? undefined : def,
     }
     s.cards[id] = inst
     enterBattlefield(s, inst, controller, !!opts.tapped)

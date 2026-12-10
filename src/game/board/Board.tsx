@@ -137,11 +137,11 @@ function OpponentPanel({ player, compact }: { player: PlayerState; compact?: boo
       style={{ boxShadow: `inset 0 2px 0 ${player.color}66` }}
     >
       <header className="flex items-center gap-2 px-2 pt-1.5">
-        <PlayerBadge player={player} size={compact ? 'sm' : 'md'} onClick={() => b.setFocusOpponent(player.id)} />
-        <div className="flex min-w-0 flex-col gap-1">
+        <PlayerBadge player={player} size={compact ? 'sm' : 'md'} className="shrink-0" onClick={() => b.setFocusOpponent(player.id)} />
+        <div className="flex min-w-0 flex-col gap-1" title={`Bibliothek: ${player.library.length}`}>
           <div className="flex items-center gap-2">
             <HandCount player={player} />
-            <LibraryCount player={player} />
+            {!compact && <LibraryCount player={player} />}
           </div>
           <CommanderDamageChips player={player} from={myCommanders} />
         </div>

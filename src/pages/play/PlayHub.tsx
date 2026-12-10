@@ -9,7 +9,7 @@ import { Page, PageTitle } from '@/components/layout/AppShell'
 import { Button } from '@/components/ui/Button'
 import { Segmented } from '@/components/ui/controls'
 import { useGames } from '@/store/games'
-import type { LobbySetup } from '@/game/setups'
+import { useSetups, type LobbySetup } from '@/game/setups'
 import { ContinueGames } from './hub/ContinueGames'
 import { Lobby } from './hub/Lobby'
 import { RosterSection } from './hub/Roster'
@@ -23,13 +23,17 @@ export default function PlayHub() {
   const [params, setParams] = useSearchParams()
   const tab = (['spielen', 'spieler', 'verlauf'].includes(params.get('tab') ?? '') ? params.get('tab') : 'spielen') as Tab
   const [setup, setSetup] = useState<LobbySetup>(() => initialLobby(params))
-  const starter = useGameStarter()
+  const starter = useGameStarter({ onSetup: setSetup })
   const historyCount = useGames((s) => s.history.length)
 
   // make sure every opponent seat has a (possibly auto-created) AI player
   useEffect(() => {
     setSetup((s) => ({ ...s, seats: fillProfiles(s.seats) }))
   }, [])
+  // remember the draft so the lobby is pre-filled next time
+  useEffect(() => {
+    useSetups.getState().setLast(setup)
+  }, [setup])
 
   const setTab = (t: Tab) => {
     const next = new URLSearchParams(params)

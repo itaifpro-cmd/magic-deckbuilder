@@ -38,7 +38,7 @@ export function useGameController(id: string): GameController {
   const recorded = useRef(false)
   const speed = useSettings((s) => s.gameSpeed)
   const factor = SPEED_FACTOR[speed]
-  const isDemo = id === 'demo'
+  const isDemo = id === 'demo' || id === 'demo-end'
 
   const persist = useCallback(
     (s: GameState) => {
@@ -69,7 +69,13 @@ export function useGameController(id: string): GameController {
     recorded.current = false
     undoStack.current = []
     setUndoCount(0)
-    const load = isDemo ? import('./mock').then((m) => m.createMockGame()) : loadGameState(id)
+    const load = isDemo
+      ? import('./mock').then((m) => {
+          const g = m.createMockGame()
+          // 'demo-end' previews the result screen
+          return id === 'demo-end' ? { ...g, finished: true, winnerId: g.players[0].id, players: g.players.map((p, i) => (i === 3 ? { ...p, eliminated: true, eliminatedTurn: 6, life: 0 } : p)) } : g
+        })
+      : loadGameState(id)
     load
       .then((s) => {
         if (!alive) return
@@ -174,6 +180,12 @@ export function useGameController(id: string): GameController {
     commit(prev, [])
     toast.info('Rückgängig gemacht')
   }, [commit])
+
+  // dev-only handle for end-to-end tests / debugging in the console
+  useEffect(() => {
+    if (!import.meta.env.DEV) return
+    ;(window as unknown as { __mf?: unknown }).__mf = { state, dispatch }
+  }, [state, dispatch])
 
   return {
     state,

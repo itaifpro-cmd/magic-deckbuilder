@@ -64,8 +64,13 @@ export function initialLobby(params: URLSearchParams): LobbySetup {
   if (last && last.seats.length >= 2 && last.seats.slice(1).every((s) => roster.some((r) => r.id === s.profileId))) {
     seats = last.seats.map((s) => ({ ...s, deckId: validDeck(s.deckId, decks) ? s.deckId : '' }))
   } else {
+    // default: classic 4-player pod; missing roster players are auto-created by fillProfiles()
     const opp = roster.slice(0, 3)
-    seats = [{ profileId: 'me', deckId: byRecent[0]?.id ?? '' }, ...opp.map((p) => ({ profileId: p.id, deckId: validDeck(p.deckId, decks) ? p.deckId! : '' }))]
+    seats = [
+      { profileId: 'me', deckId: byRecent[0]?.id ?? '' },
+      ...opp.map((p) => ({ profileId: p.id, deckId: validDeck(p.deckId, decks) ? p.deckId! : '' })),
+      ...Array.from({ length: 3 - opp.length }, () => ({ profileId: '', deckId: '' })),
+    ]
   }
   if (seats[0]?.profileId !== 'me') seats = [{ profileId: 'me', deckId: byRecent[0]?.id ?? '' }, ...seats.filter((s) => s.profileId !== 'me')]
 

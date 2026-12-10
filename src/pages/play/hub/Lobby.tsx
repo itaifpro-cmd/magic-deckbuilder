@@ -11,6 +11,7 @@ import { Segmented, Spinner, Toggle } from '@/components/ui/controls'
 import { Sheet } from '@/components/ui/Sheet'
 import { toast } from '@/components/ui/toast'
 import { ColorPips } from '@/components/cards/ColorPips'
+import { CardImage } from '@/components/cards/CardImage'
 import { deckColorIdentity, deckCount, useDecks, type Deck } from '@/store/decks'
 import { DIFFICULTIES, PERSONALITIES, usePlayers, type PlayerProfile } from '@/store/players'
 import { useSettings } from '@/store/settings'
@@ -181,7 +182,7 @@ export function Lobby({
               label="Automatisch weiter"
               description="Du bekommst Priorität nur, wenn du etwas tun kannst."
             />
-            <div className="flex items-center justify-between gap-3 py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-2.5">
               <span>
                 <span className="block text-sm font-medium">Tempo der KI</span>
                 <span className="block text-xs text-muted">Wie schnell Gegner ihre Züge spielen.</span>
@@ -284,7 +285,7 @@ function SeatCard({
   const isMe = index === 0
   return (
     <div
-      className="relative flex h-full min-h-[214px] flex-col overflow-hidden rounded-2xl bg-surface ring-1 ring-line"
+      className="relative flex h-full min-h-[176px] flex-col overflow-hidden rounded-2xl bg-surface ring-1 ring-line sm:min-h-[214px]"
       style={profile ? { boxShadow: `inset 0 2px 0 ${profile.color}aa` } : undefined}
     >
       {art && <img src={art} alt="" className="absolute inset-0 h-full w-full object-cover opacity-35" />}
@@ -316,18 +317,21 @@ function SeatCard({
 
       <div className="relative mt-auto flex flex-col gap-2 p-3 pt-0">
         {deck ? (
-          <button onClick={onPickDeck} className="group flex min-w-0 items-end gap-2.5 rounded-xl text-left">
+          <div className="group flex min-w-0 items-end gap-2.5 rounded-xl text-left">
             {deck.commanders[0]?.image && (
-              <img src={deck.commanders[0].image} alt="" className="w-14 shrink-0 rounded-[4.75%/3.5%] shadow-[var(--shadow-card)] ring-1 ring-black/40 transition group-hover:-translate-y-0.5" />
+              <CardImage
+                card={{ name: deck.commanders[0].name, image: deck.commanders[0].image, backImage: deck.commanders[0].backImage, id: deck.commanders[0].id, typeLine: deck.commanders[0].typeLine }}
+                className="w-14 shrink-0"
+              />
             )}
-            <span className="min-w-0 pb-0.5">
+            <button onClick={onPickDeck} className="min-w-0 pb-0.5 text-left">
               <span className="block truncate text-sm font-semibold group-hover:text-gold-2">{deck.name}</span>
               <span className="flex items-center gap-1.5 text-xs text-muted">
                 <ColorPips colors={deckColorIdentity(deck)} size={12} />
                 <span className="tabular-nums">{deckCount(deck)} Karten</span>
               </span>
-            </span>
-          </button>
+            </button>
+          </div>
         ) : (
           <button
             onClick={onPickDeck}

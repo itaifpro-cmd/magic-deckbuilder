@@ -21,7 +21,8 @@ export interface StartStatus {
   retry?: () => void
 }
 
-export function useGameStarter() {
+export function useGameStarter(opts: { onSetup?: (s: LobbySetup) => void } = {}) {
+  const { onSetup } = opts
   const nav = useNavigate()
   const [status, setStatus] = useState<StartStatus | null>(null)
 
@@ -30,6 +31,7 @@ export function useGameStarter() {
       setStatus({ label: 'Bereite das Spiel vor…', done: 0, total: 1, images: [] })
       try {
         const setup = await getSetup()
+        onSetup?.(setup)
         const images = sampleImages(setup.seats.map((s) => s.deckId))
         setStatus({ label: 'Lade Kartendaten…', done: 0, total: 1, images })
         const id = await startGame(setup, (p) => setStatus((s) => ({ ...(s ?? { images }), label: p.label || 'Lade Kartendaten…', done: p.done, total: Math.max(1, p.total), images })))
@@ -44,7 +46,7 @@ export function useGameStarter() {
         }))
       }
     },
-    [nav],
+    [nav, onSetup],
   )
 
   const start = useCallback((setup: LobbySetup) => run(async () => setup), [run])
@@ -76,9 +78,9 @@ export function StartOverlay({ status, onClose }: { status: StartStatus | null; 
           {/* card images popping in */}
           <div className="relative mb-8 h-[min(46vh,340px)] w-full max-w-3xl">
             {status.images.slice(0, shown).map((src, i) => {
-              const n = status.images.length
-              const angle = (i / Math.max(1, n)) * Math.PI * 2
-              const r = 0.34 + (i % 3) * 0.06
+              // golden-angle spiral: the first cards are already spread around the centre
+              const angle = i * 2.39996 - Math.PI / 2
+              const r = 0.3 + (i % 4) * 0.05
               const x = 50 + Math.cos(angle) * r * 100
               const y = 50 + Math.sin(angle) * r * 80
               return (
