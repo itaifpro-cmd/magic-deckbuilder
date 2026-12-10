@@ -32,8 +32,8 @@ export function deckWarnings(deck: Deck): DeckWarning[] {
     if (off.length) out.push({ id: 'identity', level: 'warn', title: `${off.length} Karte${off.length > 1 ? 'n' : ''} außerhalb der Farbidentität`, cards: off })
   }
   const banned = [...deck.commanders, ...deck.cards].filter((c) => c.legal === 'banned')
-  if (banned.length) out.push({ id: 'banned', level: 'warn', title: `${banned.length} gebannte Karte${banned.length > 1 ? 'n' : ''}`, detail: 'Laut offizieller Commander-Bannliste.', cards: banned })
+  if (banned.length) out.push({ id: 'banned', level: 'warn', title: `${banned.length} gebannte Karte${banned.length > 1 ? 'n' : ''}`, detail: 'Stehen auf der offiziellen Commander-Bannliste.', cards: banned })
   const notLegal = [...deck.commanders, ...deck.cards].filter((c) => c.legal === 'not_legal')
-  if (notLegal.length) out.push({ id: 'not-legal', level: 'info', title: `${notLegal.length} nicht turnierlegale Karte${notLegal.length > 1 ? 'n' : ''}`, detail: 'z. B. Un-Sets oder Playtest-Karten.', cards: notLegal })
+  if (notLegal.length) out.push({ id: 'not-legal', level: 'info', title: `${notLegal.length} nicht turnierlegale Karte${notLegal.length > 1 ? 'n' : ''}`, detail: 'Diese Karten sind im Commander-Format grundsätzlich nicht erlaubt (laut Scryfall/Wizards) – z. B. Un-Set-, Playtest-, Oversized- oder rein digitale Karten. Das ist nicht die Bannliste. In Casual-Runden ist das meist egal.', cards: notLegal })
   return out
 }

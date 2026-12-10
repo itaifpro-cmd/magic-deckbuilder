@@ -12,7 +12,8 @@ import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router'
 import { AnimatePresence, motion } from 'motion/react'
 import { clsx } from 'clsx'
-import { ChevronLeft, ChevronRight, Crown, ExternalLink, FileText, Images, Plus, Star, ZoomIn } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Crown, ExternalLink, FileText, ImageOff, Images, Palette, Plus, Star, ZoomIn } from 'lucide-react'
+import { openCustomArtEditor } from '@/components/customArt/editorStore'
 import { useUi } from '@/store/ui'
 import { useDecks, type Board, type DeckCard } from '@/store/decks'
 import { usePrints } from '@/store/prints'
@@ -131,6 +132,19 @@ export function CardMenuProvider({ children }: { children: ReactNode }) {
         ...(spec.deck
           ? [{ id: 'prints', label: 'Versionen wählen', icon: <Images size={16} />, onSelect: run(() => openPicker({ deckId: spec.deck!.deckId, board: spec.deck!.board, name: card.name, printId: spec.deck!.printId })) }]
           : [{ id: 'prints', label: 'Alle Versionen ansehen', icon: <Images size={16} />, onSelect: run(() => openPicker({ deckId: '', board: 'main', name: card.name, printId: card.id, browse: true, oracleId: card.card?.oracle_id ?? card.deckCard?.oracleId })) }]),
+        ...(card.deckCard?.custom && spec.deck
+          ? [
+              { id: 'art-edit', label: 'Eigenes Artwork bearbeiten', icon: <Palette size={16} />, onSelect: run(() => openCustomArtEditor({ artId: card.deckCard!.custom, deck: spec.deck })) },
+              { id: 'art-off', label: 'Offizielles Bild verwenden', icon: <ImageOff size={16} />, onSelect: run(() => useDecks.getState().setCustomArt(spec.deck!.deckId, spec.deck!.board, spec.deck!.printId, undefined)) },
+            ]
+          : [
+              {
+                id: 'art-new',
+                label: 'Eigenes Artwork erstellen',
+                icon: <Palette size={16} />,
+                onSelect: run(() => openCustomArtEditor({ card: card.card, cardId: printId, name: card.name, deck: spec.deck })),
+              },
+            ]),
         { id: 'zoom', label: 'Vergrößern', icon: <ZoomIn size={16} />, onSelect: run(() => preview.open({ name: card.name, image: card.image ?? card.deckCard?.image, backImage: card.backImage ?? card.deckCard?.backImage })) },
         { id: 'page', label: 'Kartenseite', icon: <FileText size={16} />, onSelect: run(() => openCard(card.card ?? { name: card.name, id: card.id })) },
         ...(canCommand

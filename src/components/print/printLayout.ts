@@ -6,6 +6,7 @@
  */
 import { isBasicLand, type DeckCard } from '@/store/deckCard'
 import type { Deck } from '@/store/decks'
+import { useCustomArts } from '@/store/customArts'
 
 export type Paper = 'a4' | 'letter'
 export type CardSize = 'standard' | 'poker'
@@ -179,13 +180,27 @@ export function printItems(entries: PrintEntry[], qty: Record<string, number>, i
   for (const e of entries) {
     const n = qty[e.key] ?? e.deckQty
     for (let k = 0; k < n; k++) {
-      out.push({ key: `${e.key}#${k}`, id: e.card.id, name: e.card.name, back: false, preview: e.card.image, set: e.card.set, collector: e.card.collector })
+      const own = customFace(e.card)
+      const front = own?.face === 0 ? own.id : e.card.id
+      const back = own?.face === 1 ? own.id : e.card.id
+      out.push({ key: `${e.key}#${k}`, id: front, name: e.card.name, back: false, preview: own?.face === 0 ? undefined : e.card.image, set: e.card.set, collector: e.card.collector })
       if (includeBacks && e.card.backImage)
-        out.push({ key: `${e.key}#${k}b`, id: e.card.id, name: `${e.card.name} (Rückseite)`, back: true, preview: e.card.backImage, set: e.card.set, collector: e.card.collector })
+        out.push({ key: `${e.key}#${k}b`, id: back, name: `${e.card.name} (Rückseite)`, back: true, preview: own?.face === 1 ? undefined : e.card.backImage, set: e.card.set, collector: e.card.collector })
     }
   }
   return out
 }
+
+/** Own artwork of an entry as pseudo print id "custom:<artId>:<version>" (resolved by printImage). */
+function customFace(card: DeckCard): { id: string; face: number } | undefined {
+  if (!card.custom) return undefined
+  const art = useCustomArts.getState().byId(card.custom)
+  if (!art) return undefined
+  return { id: `${CUSTOM_PREFIX}${art.id}:${art.updatedAt}`, face: art.face }
+}
+
+export const CUSTOM_PREFIX = 'custom:'
+export const customArtIdOf = (printId: string) => (printId.startsWith(CUSTOM_PREFIX) ? printId.slice(CUSTOM_PREFIX.length).split(':')[0] : undefined)
 
 export function paginate<T>(items: T[], perPage: number): T[][] {
   const pages: T[][] = []

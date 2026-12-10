@@ -1,12 +1,12 @@
 /**
  * "Weiterspielen": saved, unfinished games (metadata from useGames, state in IndexedDB).
  */
-import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { AnimatePresence, motion } from 'motion/react'
 import { clsx } from 'clsx'
 import { Play, Skull, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
+import { confirmDialog } from '@/components/ui/confirm'
 import { useGames, type SavedGameMeta } from '@/store/games'
 import { relativeTime } from './common'
 
@@ -36,7 +36,6 @@ export function ContinueGames() {
 function SaveCard({ game }: { game: SavedGameMeta }) {
   const nav = useNavigate()
   const remove = useGames((s) => s.removeSave)
-  const [confirm, setConfirm] = useState(false)
   const arts = game.players.map((p) => p.commanderArt).filter(Boolean) as string[]
   const me = game.players.find((p) => p.isHuman)
   return (
@@ -82,20 +81,16 @@ function SaveCard({ game }: { game: SavedGameMeta }) {
         <Button variant="primary" size="sm" icon={<Play size={14} />} className="flex-1" onClick={() => nav(`/play/game/${game.id}`)}>
           Fortsetzen{me && !me.eliminated ? ` · ${me.life} Leben` : ''}
         </Button>
-        {confirm ? (
-          <>
-            <Button variant="danger" size="sm" onClick={() => remove(game.id)}>
-              Löschen
-            </Button>
-            <Button variant="ghost" size="sm" onClick={() => setConfirm(false)}>
-              Nein
-            </Button>
-          </>
-        ) : (
-          <button onClick={() => setConfirm(true)} aria-label="Partie löschen" title="Partie löschen" className="grid h-8 w-8 place-items-center rounded-lg text-muted hover:bg-white/8 hover:text-ink">
-            <Trash2 size={15} />
-          </button>
-        )}
+        <button
+          onClick={async () => {
+            if (await confirmDialog({ title: `„${game.title}“ löschen?`, text: 'Der Spielstand wird gelöscht und kann nicht fortgesetzt werden.' })) remove(game.id)
+          }}
+          aria-label="Partie löschen"
+          title="Partie löschen"
+          className="grid h-8 w-8 place-items-center rounded-lg text-muted hover:bg-white/8 hover:text-ink"
+        >
+          <Trash2 size={15} />
+        </button>
       </div>
     </motion.article>
   )

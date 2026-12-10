@@ -6,11 +6,12 @@ import { useEffect, useMemo, useState, type DragEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { clsx } from 'clsx'
 import { motion } from 'motion/react'
-import { AlertTriangle, ArrowDownWideNarrow, ArrowUpNarrowWide, BarChart3, ChevronDown, Copy, Crown, Download, Layers, MoreHorizontal, Pencil, Plus, Printer, Search, Shuffle, SlidersHorizontal, Swords, Trash2, Wand2, X, Share2, Save, Check, CloudOff, Loader2 } from 'lucide-react'
+import { AlertTriangle, ArrowDownWideNarrow, ArrowUpNarrowWide, BarChart3, ChevronDown, Copy, Crown, Download, Layers, MoreHorizontal, Pencil, Plus, Printer, Search, Shuffle, SlidersHorizontal, Swords, Trash2, Wand2, X, Share2, Save, Check, CloudOff, Loader2, Zap } from 'lucide-react'
 import { Page } from '@/components/layout/AppShell'
 import { Button, IconButton } from '@/components/ui/Button'
 import { Chip, EmptyState, Segmented } from '@/components/ui/controls'
 import { Sheet } from '@/components/ui/Sheet'
+import { confirmDialog } from '@/components/ui/confirm'
 import { toast } from '@/components/ui/toast'
 import { ColorBar, ColorPips } from '@/components/cards/ColorPips'
 import { SetIcon } from '@/components/cards/SetIcon'
@@ -28,6 +29,7 @@ import { useSettings } from '@/store/settings'
 import { useAuth } from '@/store/auth'
 import { loadSetMap } from '@/lib/prints'
 import type { ScryfallCard } from '@/lib/scryfall'
+import { cardStatusOf, useCardStatus } from '@/lib/cardStatus'
 
 const SIZE_KEY = 'mf-deck-card-size'
 const VIEW_KEY = 'mf-deck-view'
@@ -74,6 +76,7 @@ function Editor({ deck }: { deck: Deck }) {
   const [handOpen, setHandOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [warnOpen, setWarnOpen] = useState(false)
+  const [gcOpen, setGcOpen] = useState(false)
   const [dropActive, setDropActive] = useState(false)
   const { updateDeck, addCard, setCommander, duplicateDeck, deleteDeck, restoreDeck } = useDecks.getState()
 
@@ -97,6 +100,27 @@ function Editor({ deck }: { deck: Deck }) {
   const ciSet = new Set(ci)
   const count = deckCount(deck)
   const warnings = useMemo(() => deckWarnings(deck), [deck])
+  useCardStatus((s) => s.updatedAt)
+  const gcCards = useMemo(() => {
+    const out: { card: DeckCard; board: Board }[] = []
+    for (const [b, l] of [['commander', deck.commanders], ['main', deck.cards]] as [Board, DeckCard[]][])
+      for (const c of l) if (cardStatusOf(c.name, undefined, { gameChanger: c.gameChanger, legal: c.legal }) === 'gc' && !out.some((o) => o.card.name === c.name)) out.push({ card: c, board: b })
+    return out
+  }, [deck.commanders, deck.cards])
+  /** Scroll (animated) to a card in the deck and flash it. */
+  const jumpTo = (c: DeckCard, b?: Board) => {
+    const target = b ?? (deck.commanders.some((x) => x.id === c.id) ? 'commander' : (['main', 'side', 'maybe'] as Board[]).find((x) => boardList(deck, x).some((y) => y.id === c.id)) ?? 'main')
+    if (target !== 'commander' && target !== board) setBoard(target)
+    setTimeout(() => {
+      const el = document.querySelector<HTMLElement>(`[data-deck-card="${target}:${c.id}"]`)
+      if (!el) return
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      el.classList.remove('mf-flash')
+      void el.offsetWidth
+      el.classList.add('mf-flash')
+      setTimeout(() => el.classList.remove('mf-flash'), 2200)
+    }, target !== board ? 120 : 0)
+  }
   const list = boardList(deck, board)
   const groups = useMemo(() => groupCards(sortCards(list, view.sort, currency, view.dir), view.group), [list, view.sort, view.group, view.dir, currency])
   const inDeckQty = useMemo(() => {
@@ -124,7 +148,8 @@ function Editor({ deck }: { deck: Deck }) {
     }
   }
 
-  const remove = () => {
+  const remove = async () => {
+    if (!(await confirmDialog({ title: `„${deck.name}“ löschen?`, text: `Das Deck mit ${count} Karten wird gelöscht. Direkt danach kannst du es noch über „Rückgängig“ zurückholen.`, image: deck.coverArt ?? deck.commanders[0]?.art }))) return
     const snapshot = structuredClone(deck)
     deleteDeck(deck.id)
     navigate('/decks')
@@ -193,6 +218,15 @@ function Editor({ deck }: { deck: Deck }) {
               <span className={clsx('rounded-full px-3 py-1 font-semibold ring-1', count === 100 ? 'bg-success/10 text-success ring-success/30' : 'bg-white/5 text-ink-2 ring-line')}>{count}/100</span>
               <span className="rounded-full bg-white/5 px-3 py-1 text-ink-2 ring-1 ring-line">{formatMoney(deckPrice(deck, currency), currency)}</span>
               <SaveState updatedAt={deck.updatedAt} />
+              <button
+                onClick={() => setGcOpen((v) => !v)}
+                aria-expanded={gcOpen}
+                className={clsx('flex items-center gap-1.5 rounded-full px-3 py-1 ring-1', gcCards.length ? 'bg-[var(--mark-gc)]/10 text-ink ring-[var(--mark-gc)]/40 hover:bg-[var(--mark-gc)]/15' : 'bg-white/5 text-ink-2 ring-line hover:bg-white/8')}
+                title="Game Changer im Deck (wichtig für die Brackets)"
+              >
+                <Zap size={14} className="text-[var(--mark-gc)]" /> {gcCards.length} Game Changer
+                <ChevronDown size={14} className={clsx('transition', gcOpen && 'rotate-180')} />
+              </button>
               {warnings.length > 0 && (
                 <button onClick={() => setWarnOpen((v) => !v)} className="flex items-center gap-1.5 rounded-full bg-gold/10 px-3 py-1 text-gold-2 ring-1 ring-gold/30 hover:bg-gold/15">
                   <AlertTriangle size={14} /> {warnings.length} Hinweis{warnings.length > 1 ? 'e' : ''}
@@ -259,6 +293,27 @@ function Editor({ deck }: { deck: Deck }) {
             </div>
           </div>
         </div>
+        {gcOpen && (
+          <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="relative mx-auto mt-4 max-w-[1400px] rounded-xl bg-white/[.03] p-3 text-sm ring-1 ring-line">
+            <div className="font-medium">
+              {gcCards.length ? `${gcCards.length} Game Changer im Deck` : 'Keine Game Changer im Deck'}
+              <span className="ml-2 text-xs font-normal text-muted">
+                {gcCards.length === 0 ? 'passt zu Bracket 1–2' : gcCards.length <= 3 ? 'bis 3 erlaubt in Bracket 3' : 'mehr als 3 → Bracket 4'} ·{' '}
+                <Link to="/gamechangers" className="underline decoration-dotted hover:text-ink">offizielle Liste</Link>
+              </span>
+            </div>
+            {gcCards.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-2">
+                {gcCards.map(({ card: c, board: b }) => (
+                  <button key={`${b}:${c.id}`} type="button" onClick={() => jumpTo(c, b)} className="flex items-center gap-2 rounded-xl bg-surface-2 p-1.5 pr-3 text-left text-xs ring-1 ring-line transition hover:ring-[var(--mark-gc)]">
+                    <img src={c.image} alt="" className="card-frame w-8 rounded-[4.75%/3.5%]" />
+                    <span className="max-w-[160px] truncate font-medium">{c.name}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </motion.div>
+        )}
         {warnOpen && (
           <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="relative mx-auto mt-4 grid max-w-[1400px] gap-2 md:grid-cols-2">
             {warnings.map((w) => (
@@ -267,8 +322,10 @@ function Editor({ deck }: { deck: Deck }) {
                 {w.detail && <div className="mt-0.5 text-xs text-muted">{w.detail}</div>}
                 {w.cards && (
                   <div className="mt-2 flex flex-wrap gap-1.5">
-                    {w.cards.slice(0, 12).map((c) => (
-                      <img key={c.id} src={c.image} alt={c.name} title={c.name} className="card-frame w-10 rounded-[4.75%/3.5%]" />
+                    {w.cards.slice(0, 24).map((c) => (
+                      <button key={c.id} type="button" onClick={() => jumpTo(c)} title={`${c.name} – im Deck zeigen`} className="rounded-[4.75%/3.5%] transition hover:-translate-y-0.5 hover:ring-2 hover:ring-gold">
+                        <img src={c.image} alt={c.name} className="card-frame w-10 rounded-[4.75%/3.5%]" />
+                      </button>
                     ))}
                   </div>
                 )}
@@ -478,10 +535,24 @@ function SaveState({ updatedAt }: { updatedAt: number }) {
   }, [updatedAt])
   const cloudBusy = user && sync === 'syncing'
   const cloudBad = user && (sync === 'error' || sync === 'offline')
+  const label = fresh ? 'Speichert …' : cloudBusy ? 'Synchronisiert …' : cloudBad ? (sync === 'offline' ? 'Offline gespeichert' : 'Sync-Fehler') : user ? 'Synchronisiert' : 'Gespeichert'
+  // every label sits in the same grid cell → the chip keeps the width of the longest one and the
+  // row never re-wraps while typing (that made the page jump)
+  const labels = user ? ['Speichert …', 'Synchronisiert …', 'Synchronisiert', 'Offline gespeichert', 'Sync-Fehler'] : ['Speichert …', 'Gespeichert']
   return (
-    <span className={clsx('inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs ring-1 transition', cloudBad ? 'bg-danger/10 text-[#ff8a87] ring-danger/30' : 'bg-white/5 text-muted ring-line')}>
-      {fresh || cloudBusy ? <Loader2 size={13} className="animate-spin" /> : cloudBad ? <CloudOff size={13} /> : <Check size={13} className="text-success" />}
-      {fresh ? 'Speichert …' : cloudBusy ? 'Synchronisiert …' : cloudBad ? (sync === 'offline' ? 'Gespeichert · offline' : 'Gespeichert · Sync-Fehler') : user ? 'Gespeichert & synchronisiert' : 'Gespeichert'}
+    <span
+      className={clsx('inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs ring-1 transition', cloudBad ? 'bg-danger/10 text-[#ff8a87] ring-danger/30' : 'bg-white/5 text-muted ring-line')}
+      title={user ? 'Änderungen werden sofort gespeichert und mit deinem Konto synchronisiert' : 'Änderungen werden sofort auf diesem Gerät gespeichert'}
+      aria-live="polite"
+    >
+      {fresh || cloudBusy ? <Loader2 size={13} className="shrink-0 animate-spin" /> : cloudBad ? <CloudOff size={13} className="shrink-0" /> : <Check size={13} className="shrink-0 text-success" />}
+      <span className="grid whitespace-nowrap">
+        {labels.map((l) => (
+          <span key={l} className={clsx('col-start-1 row-start-1', l !== label && 'invisible')} aria-hidden={l !== label}>
+            {l}
+          </span>
+        ))}
+      </span>
     </span>
   )
 }

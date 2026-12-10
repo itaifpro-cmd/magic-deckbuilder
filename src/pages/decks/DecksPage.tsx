@@ -5,7 +5,8 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowRight, Crown, Layers, Plus, Printer, Sparkles, Star, Upload } from 'lucide-react'
+import { ArrowRight, Crown, Heart, Layers, Palette, Plus, Printer, Sparkles, Star, Upload } from 'lucide-react'
+import { useCustomArts } from '@/store/customArts'
 import { Page, PageTitle } from '@/components/layout/AppShell'
 import { Button } from '@/components/ui/Button'
 import { Chip, SearchInput, Segmented, TextInput } from '@/components/ui/controls'
@@ -26,6 +27,7 @@ type SortBy = 'updated' | 'name' | 'colors' | 'price'
 
 export default function DecksPage() {
   const decks = useDecks((s) => s.decks)
+  const artCount = useCustomArts((s) => s.arts.length)
   const favCount = usePrints((s) => Object.values(s.favs).reduce((n, l) => n + l.length, 0))
   const [params, setParams] = useSearchParams()
   // default decided once – importing the first deck must not switch the tab away from the result
@@ -65,17 +67,25 @@ export default function DecksPage() {
         }
       />
 
+      <div className="mb-5 flex flex-wrap items-center gap-2">
       <Segmented
         value={tab}
         onChange={setTab}
         layoutId="decks-tab"
-        className="mb-5 max-w-full overflow-x-auto"
+        className="max-w-full overflow-x-auto"
         options={[
           { value: 'decks', label: <span><span className="hidden sm:inline">Meine </span>Decks <span className="text-muted">· {decks.length}</span></span>, icon: <Layers size={15} /> },
           { value: 'import', label: <span>Import<span className="hidden sm:inline">ieren</span></span>, icon: <Upload size={15} /> },
           { value: 'favorites', label: <span>Favoriten <span className="text-muted">· {favCount}</span></span>, icon: <Star size={15} /> },
         ]}
       />
+        <Link to="/artworks" className="inline-flex h-10 items-center gap-1.5 rounded-xl px-3 text-sm text-ink-2 ring-1 ring-line transition hover:bg-white/5 hover:text-ink">
+          <Palette size={15} className="text-gold" /> Eigene Artworks{artCount ? <span className="text-muted">· {artCount}</span> : null}
+        </Link>
+        <Link to="/favorites" className="inline-flex h-10 items-center gap-1.5 rounded-xl px-3 text-sm text-ink-2 ring-1 ring-line transition hover:bg-white/5 hover:text-ink">
+          <Heart size={15} className="text-[#ff6b8b]" /> Gemerkte Karten
+        </Link>
+      </div>
 
       <AnimatePresence mode="wait" initial={false}>
         <motion.div key={tab} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }}>

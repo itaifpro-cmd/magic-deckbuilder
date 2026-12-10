@@ -4,7 +4,8 @@
  * extended for bleed. Output: JPEG bytes (≈300 dpi for 63 mm with the PNG source).
  */
 import { imageById } from '@/lib/scryfall'
-import type { Quality } from './printLayout'
+import { customArtIdOf, type Quality } from './printLayout'
+import { customRenderBlob } from '@/store/customArts'
 
 const CACHE = 'mf-print-images-v1'
 
@@ -20,6 +21,12 @@ export async function fetchBlob(url: string, signal?: AbortSignal): Promise<Blob
 
 /** Source bitmap: PNG (745×1040) with fallback to the large JPG. */
 async function sourceBitmap(id: string, back: boolean, quality: Quality, signal?: AbortSignal): Promise<ImageBitmap> {
+  const own = customArtIdOf(id)
+  if (own) {
+    const blob = await customRenderBlob(own)
+    if (!blob) throw new Error('Eigenes Artwork fehlt auf diesem Gerät')
+    return createImageBitmap(blob)
+  }
   const order: ('png' | 'large' | 'normal')[] = quality === 'png' ? ['png', 'large', 'normal'] : ['large', 'normal']
   let last: unknown
   for (const size of order) {

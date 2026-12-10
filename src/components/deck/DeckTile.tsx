@@ -8,6 +8,7 @@ import { clsx } from 'clsx'
 import { motion } from 'motion/react'
 import { AlertTriangle, Copy, MoreHorizontal, Pencil, Play, Printer, Star, Swords, Trash2 } from 'lucide-react'
 import { ColorBar, ColorPips } from '@/components/cards/ColorPips'
+import { confirmDialog } from '@/components/ui/confirm'
 import { toast } from '@/components/ui/toast'
 import { deckColorIdentity, deckCount, deckPrice, useDecks, type Deck } from '@/store/decks'
 import { useSettings } from '@/store/settings'
@@ -34,7 +35,8 @@ export const DeckTile = memo(function DeckTile({ deck, index = 0 }: { deck: Deck
   const cmd = deck.commanders[0]
   const cover = deck.coverArt ?? cmd?.art
 
-  const remove = () => {
+  const remove = async () => {
+    if (!(await confirmDialog({ title: `„${deck.name}“ löschen?`, text: `Das Deck mit ${count} Karten wird gelöscht. Direkt danach kannst du es noch über „Rückgängig“ zurückholen.`, image: cover }))) return
     const snapshot = structuredClone(deck)
     deleteDeck(deck.id)
     toast.info(`„${deck.name}“ gelöscht`, { label: 'Rückgängig', onClick: () => restoreDeck(snapshot) })

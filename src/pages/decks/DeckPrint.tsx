@@ -13,11 +13,12 @@ import { Sheet } from '@/components/ui/Sheet'
 import { toast } from '@/components/ui/toast'
 import { SetIcon } from '@/components/cards/SetIcon'
 import {
-  CARD_SIZES, DEFAULT_PRINT_OPTIONS, PAPERS, computeLayout, cropMarks, paginate, printEntries, printItems, slotRect,
+  CARD_SIZES, DEFAULT_PRINT_OPTIONS, PAPERS, computeLayout, cropMarks, customArtIdOf, paginate, printEntries, printItems, slotRect,
   type CardSize, type Paper, type PrintEntry, type PrintItem, type PrintOptions, type Quality, type SheetLayout,
 } from '@/components/print/printLayout'
 import { buildPdf, buildZip, downloadBlob, type ExportProgress } from '@/components/print/exporters'
 import { exportDeck } from '@/lib/deckText'
+import { useCustomArtUrl } from '@/store/customArts'
 import { useDecks } from '@/store/decks'
 
 const OPT_KEY = 'mf-print-options'
@@ -307,8 +308,8 @@ const PagePreview = memo(function PagePreview({ index, total, items, layout, mar
               style={{ left: pctX(r.x - b), top: pctY(r.y - b), width: pctX(r.w + 2 * b), height: pctY(r.h + 2 * b) }}
               title={it.name}
             >
-              {it.preview ? (
-                <img src={it.preview} alt={it.name} loading="lazy" className="absolute object-fill" style={{ left: `${(b / (r.w + 2 * b)) * 100}%`, top: `${(b / (r.h + 2 * b)) * 100}%`, width: `${(r.w / (r.w + 2 * b)) * 100}%`, height: `${(r.h / (r.h + 2 * b)) * 100}%` }} />
+              {it.preview || customArtIdOf(it.id) ? (
+                <SlotImg item={it} alt={it.name} loading="lazy" className="absolute object-fill" style={{ left: `${(b / (r.w + 2 * b)) * 100}%`, top: `${(b / (r.h + 2 * b)) * 100}%`, width: `${(r.w / (r.w + 2 * b)) * 100}%`, height: `${(r.h / (r.h + 2 * b)) * 100}%` }} />
               ) : (
                 <div className="grid h-full place-items-center p-1 text-center text-[9px] text-white/70">{it.name}</div>
               )}
@@ -383,4 +384,11 @@ function QuantityList({ entries, qty, setQty }: { entries: PrintEntry[]; qty: Re
       {!entries.length && <div className="py-8 text-center text-sm text-muted">Keine Karten.</div>}
     </div>
   )
+}
+
+/** Preview image of a print slot (own artworks come from this device's storage). */
+function SlotImg({ item, ...rest }: { item: PrintItem } & React.ImgHTMLAttributes<HTMLImageElement>) {
+  const own = useCustomArtUrl(customArtIdOf(item.id))
+  const src = own ?? item.preview
+  return src ? <img src={src} {...rest} /> : null
 }

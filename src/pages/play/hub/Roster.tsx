@@ -8,6 +8,7 @@ import { motion } from 'motion/react'
 import { Check, Dices, Plus, Trash2, Trophy, X } from 'lucide-react'
 import { Sheet } from '@/components/ui/Sheet'
 import { Button } from '@/components/ui/Button'
+import { confirmDialog } from '@/components/ui/confirm'
 import { SearchInput, Segmented, Spinner, TextInput } from '@/components/ui/controls'
 import { toast } from '@/components/ui/toast'
 import { listVariants, itemVariants } from '@/components/ui/motion'
@@ -106,10 +107,8 @@ export function PlayerEditor({ profileId, onClose }: { profileId: string | null;
   const profile = profileId === 'me' ? me : players.find((p) => p.id === profileId)
   const [avatarOpen, setAvatarOpen] = useState(false)
   const [deckOpen, setDeckOpen] = useState(false)
-  const [confirmDelete, setConfirmDelete] = useState(false)
   useEffect(() => {
     setAvatarOpen(false)
-    setConfirmDelete(false)
   }, [profileId])
 
   if (!profile) return <Sheet open={false} onClose={onClose}>{null}</Sheet>
@@ -125,30 +124,20 @@ export function PlayerEditor({ profileId, onClose }: { profileId: string | null;
       footer={
         <div className="flex items-center justify-between gap-2">
           {isAi ? (
-            confirmDelete ? (
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="danger"
-                  size="sm"
-                  icon={<Trash2 size={14} />}
-                  onClick={() => {
-                    const copy = profile
-                    remove(profile.id)
-                    onClose()
-                    toast.info(`${copy.name} entfernt`, { label: 'Rückgängig', onClick: () => usePlayers.setState((s) => ({ players: [...s.players, copy] })) })
-                  }}
-                >
-                  Wirklich löschen
-                </Button>
-                <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(false)}>
-                  Abbrechen
-                </Button>
-              </div>
-            ) : (
-              <Button variant="ghost" size="sm" icon={<Trash2 size={14} />} onClick={() => setConfirmDelete(true)}>
-                Löschen
-              </Button>
-            )
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={<Trash2 size={14} />}
+              onClick={async () => {
+                const copy = profile
+                if (!(await confirmDialog({ title: `${copy.name} löschen?`, text: 'Der KI-Spieler wird aus deiner Spielerliste entfernt.', image: copy.avatar }))) return
+                remove(copy.id)
+                onClose()
+                toast.info(`${copy.name} entfernt`, { label: 'Rückgängig', onClick: () => usePlayers.setState((s) => ({ players: [...s.players, copy] })) })
+              }}
+            >
+              Löschen
+            </Button>
           ) : (
             <span />
           )}

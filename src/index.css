@@ -173,3 +173,10 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* deck editor: flash a card after jumping to it */
+@keyframes mf-flash {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(var(--acc-rgb) / 0); }
+  15%, 55% { box-shadow: 0 0 0 4px rgb(var(--acc-rgb) / .95), 0 0 28px 6px rgb(var(--acc-rgb) / .55); }
+}
+.mf-flash { animation: mf-flash 2s ease-out; border-radius: 4.75% / 3.5%; }

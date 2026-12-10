@@ -193,12 +193,22 @@ export async function importDeckFromText(text: string, nameOrOpts?: string | Imp
   const explicit = lines.filter((l) => l.section === 'commander')
   let commanderNames = explicit.map((l) => l.name.toLowerCase())
   if (!explicit.length && lines.length) {
+    // look candidates up by set + number when given – flavor names ("SpongeBob SquarePants" = Jodah,
+    // the Unifier) are not found by name
     const candidates = commanderCandidates(lines)
-    const { found } = await getCardsByNames(candidates)
-    const eligible = candidates
-      .map((n) => found.find((c) => c.name.toLowerCase() === n.toLowerCase() || c.card_faces?.[0]?.name.toLowerCase() === n.toLowerCase()))
-      .filter((c): c is ScryfallCard => !!c && isCommanderEligible(c))
-    if (eligible.length) commanderNames = [eligible[0].name.toLowerCase()]
+    const lineOf = (n: string) => lines.find((l) => l.name === n)
+    const idents: CardIdentifier[] = candidates.map((n) => {
+      const l = lineOf(n)
+      return l?.set && l.collector ? { set: l.set, collector_number: l.collector } : { name: n }
+    })
+    const res = await getCardsByIdentifiers(idents).catch(() => undefined)
+    let cards = res?.cards ?? []
+    if (!cards.some(Boolean)) cards = (await getCardsByNames(candidates)).found.map((c) => c) as (ScryfallCard | undefined)[]
+    const pick = candidates.find((n, i) => {
+      const c = res?.cards?.[i] ?? cards.find((x) => x && cardNameVariants(x).some((v) => v.toLowerCase() === n.toLowerCase()))
+      return !!c && isCommanderEligible(c)
+    })
+    if (pick) commanderNames = [pick.toLowerCase()]
   }
   const entries: BuildEntry[] = []
   const usedAsCommander = new Set<string>()

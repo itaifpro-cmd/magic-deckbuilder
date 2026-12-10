@@ -8,6 +8,7 @@ import { StatusMark } from './StatusMark'
 import { useStatusOf } from '@/lib/cardStatus'
 import { useSettings } from '@/store/settings'
 import { useUi } from '@/store/ui'
+import { useCustomArtImage } from '@/store/customArts'
 
 export interface CardLike {
   name: string
@@ -18,6 +19,8 @@ export interface CardLike {
   typeLine?: string
   /** full Scryfall object if available */
   scryfall?: ScryfallCard
+  /** own artwork id (Eigene Artworks) shown instead of the official image */
+  custom?: string
 }
 
 export function cardLikeFromScryfall(c: ScryfallCard): CardLike {
@@ -73,13 +76,16 @@ export const CardImage = memo(function CardImage({
   const [failed, setFailed] = useState(false)
   const [flip, setFlip] = useState(false)
   const menuCtx = useCardMenuCtx()
+  const own = useCustomArtImage(card.custom)
+  const front = own.url && own.face === 0 ? own.url : card.image
+  const back = own.url && own.face === 1 ? own.url : card.backImage
   const onMenu =
     menu === false || !menuCtx
       ? undefined
       : (x: number, y: number, touch: boolean) =>
           menuCtx.openMenu(
             {
-              card: { name: card.name, id: card.id, image: card.image, backImage: card.backImage, typeLine: card.typeLine, card: card.scryfall, ...(menu?.card ?? {}) },
+              card: { name: card.name, id: card.id, image: front, backImage: back, typeLine: card.typeLine, card: card.scryfall, ...(menu?.card ?? {}), ...(own.url ? { image: front, backImage: back } : {}) },
               deck: menu?.deck,
               items: menu?.items,
             },
@@ -87,8 +93,8 @@ export const CardImage = memo(function CardImage({
             y,
             touch,
           )
-  const hoverProps = useCardHover(hover || onMenu ? { name: card.name, image: hover ? card.image : undefined, backImage: card.backImage } : null, { onMenu })
-  const src = flip && card.backImage ? card.backImage : card.image
+  const hoverProps = useCardHover(hover || onMenu ? { name: card.name, image: hover ? front : undefined, backImage: back } : null, { onMenu })
+  const src = own.pending && (flip ? own.face === 1 : own.face === 0) ? undefined : flip && back ? back : front
   const markOn = useSettings((s) => s.markCards)
   const cardStatus = useStatusOf(card.name, card.scryfall)
   if (!onClick && detail) onClick = () => useUi.getState().openCard(card.scryfall ?? { name: card.name, id: card.id })
@@ -105,10 +111,11 @@ export const CardImage = memo(function CardImage({
           dim && 'opacity-45 grayscale-[.4]',
         )}
       >
-        {!loaded && !failed && src && <div className="skeleton absolute inset-0" />}
-        {src && !failed ? (
+        {!loaded && !failed && (src || own.pending) && <div className="skeleton absolute inset-0" />}
+        {own.pending && !src ? null : src && !failed ? (
           <img
             src={src}
+            key={src}
             alt={card.name}
             loading={eager ? 'eager' : 'lazy'}
             decoding="async"

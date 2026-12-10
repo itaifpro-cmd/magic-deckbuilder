@@ -357,7 +357,9 @@ export interface IdentifierResult {
 /** Every name a printing can be listed under: oracle name, faces, flavor (UB) and printed (foreign) names. */
 export function cardNameVariants(c: ScryfallCard): string[] {
   const faces = (c.card_faces ?? []) as { name: string; flavor_name?: string; printed_name?: string }[]
-  return [c.name, c.name.split(' // ')[0], c.flavor_name, c.printed_name, ...faces.flatMap((f) => [f.name, f.flavor_name, f.printed_name])].filter((x): x is string => !!x)
+  // Moxfield & co. write double-faced flavor names as "Front / Back" (e.g. "African Swallow / European Swallow")
+  const joined = (k: 'flavor_name' | 'printed_name') => (faces.length > 1 && faces.every((f) => f[k]) ? faces.map((f) => f[k]).flatMap((_, i, a) => (i ? [] : [a.join(' / '), a.join(' // ')])) : [])
+  return [c.name, c.name.split(' // ')[0], c.name.replace(' // ', ' / '), c.flavor_name, c.printed_name, ...faces.flatMap((f) => [f.name, f.flavor_name, f.printed_name]), ...joined('flavor_name'), ...joined('printed_name')].filter((x): x is string => !!x)
 }
 
 function identMatches(c: ScryfallCard, ident: CardIdentifier): boolean {

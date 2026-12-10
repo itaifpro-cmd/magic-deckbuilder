@@ -30,6 +30,7 @@ import { AccountPanel } from '@/components/account/Account'
 import { Button } from '@/components/ui/Button'
 import { Segmented, Spinner, TextInput, Toggle } from '@/components/ui/controls'
 import { Sheet } from '@/components/ui/Sheet'
+import { confirmDialog } from '@/components/ui/confirm'
 import { toast } from '@/components/ui/toast'
 import { useAsync } from '@/hooks/useAsync'
 import { PLAYER_COLORS, usePlayers } from '@/store/players'
@@ -248,7 +249,9 @@ function ProfileSection({ flash }: { flash: string | null }) {
                   Übernehmen
                 </Button>
                 {me.avatar && (
-                  <Button type="button" variant="ghost" className="h-11" onClick={() => updateMe({ avatar: undefined, avatarCard: undefined })} aria-label="Avatar entfernen">
+                  <Button type="button" variant="ghost" className="h-11" onClick={async () => {
+                      if (await confirmDialog({ title: 'Avatar entfernen?', confirmLabel: 'Entfernen', image: me.avatar })) updateMe({ avatar: undefined, avatarCard: undefined })
+                    }} aria-label="Avatar entfernen">
                     <Trash2 size={16} />
                   </Button>
                 )}
@@ -320,7 +323,8 @@ function AiSection({ flash }: { flash: string | null }) {
                 variant="danger"
                 className="h-11"
                 icon={<Trash2 size={15} />}
-                onClick={() => {
+                onClick={async () => {
+                  if (!(await confirmDialog({ title: 'API-Key entfernen?', text: 'Der KI-Berater nutzt danach keinen eigenen Schlüssel mehr. Du kannst ihn jederzeit neu eintragen.', confirmLabel: 'Entfernen' }))) return
                   setAiKey('')
                   setTest({ state: 'idle' })
                   toast.info('API-Key entfernt')
