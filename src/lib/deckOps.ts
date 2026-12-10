@@ -2,9 +2,9 @@
  * Higher-level deck operations shared by deck pages and the play hub.
  */
 import { cardNameVariants, getCardByName, getCardsByIdentifiers, getCardsByNames, isCommanderEligible, type CardIdentifier, type ScryfallCard } from './scryfall'
-import { edhrecSlug, getAverageDeck } from './edhrec'
+import { EDHREC_BRACKETS, edhrecSlug, getAverageDeck } from './edhrec'
 import { commanderCandidates, parseDeckText, type ParsedLine } from './deckText'
-import { toDeckCard, useDecks, type Board, type Deck, type DeckCard, type DeckSource } from '@/store/decks'
+import { toDeckCard, useDecks, type Board, type BracketLevel, type Deck, type DeckCard, type DeckSource } from '@/store/decks'
 import { usePrints } from '@/store/prints'
 import type { DeckSpec } from '@/engine/types'
 
@@ -32,6 +32,8 @@ export interface BuildOptions {
   sourceUrl?: string
   description?: string
   tags?: string[]
+  /** target bracket (e.g. from an EDHREC bracket variant) */
+  bracket?: BracketLevel
   /** Use favourite prints even when the list names an exact printing */
   preferFavorites?: boolean
   onProgress?: (done: number, total: number) => void
@@ -136,6 +138,7 @@ export async function buildDeckFromEntries(entries: BuildEntry[], opts: BuildOpt
     description: opts.description,
     tags: opts.tags ?? [],
     coverArt: boards.commander[0]?.art,
+    ...(opts.bracket ? { bracket: opts.bracket } : {}),
   })
   return { deck, notFound }
 }
@@ -149,6 +152,7 @@ export async function buildDeck(opts: {
   sourceUrl?: string
   description?: string
   tags?: string[]
+  bracket?: BracketLevel
 }): Promise<BuildResult> {
   const entries: BuildEntry[] = [
     ...opts.commanders.map((name) => ({ name, qty: 1, board: 'commander' as Board })),
@@ -170,6 +174,8 @@ export async function createDeckFromEdhrec(commanderName: string, variant?: stri
     sourceUrl: `https://edhrec.com/average-decks/${edhrecSlug(commanderName)}${variant ? `/${variant}` : ''}`,
     tags: variant ? [variantLabel ?? variant] : [],
     description: `Durchschnittsliste von EDHREC${variantLabel ? ` (${variantLabel})` : ''}.`,
+    // bracket variants ("optimized" …) say which bracket the list is meant for
+    bracket: EDHREC_BRACKETS.find((b) => b.value === variant)?.n as BracketLevel | undefined,
   })
 }
 

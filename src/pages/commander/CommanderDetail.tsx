@@ -26,6 +26,7 @@ import { cardLinks, deckLinks, type ExternalLink as LinkItem } from '@/lib/links
 import { getFranchise } from '@/lib/franchises'
 import { applyCoverageToDeck, franchiseCoverage, type Coverage } from '@/lib/franchiseCoverage'
 import { DeckImageList, ListCardTile, PerRowSlider, formatDecks, useEdhrecDeckCreate, usePerRow } from '@/pages/discover/shared'
+import { CommanderUserDecks } from '@/components/deck/CommanderUserDecks'
 
 interface Variant {
   value: string
@@ -138,7 +139,7 @@ export default function CommanderDetail() {
       </header>
 
       {/* ---------------------------------------------------------------- deck */}
-      <section className="mb-12">
+      <section id="avg-deck" className="mb-12 scroll-mt-24">
         <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="text-xl font-semibold tracking-tight">Durchschnittsdeck{variantLabel && variant ? ` · ${variantLabel}` : ''}</h2>
@@ -171,6 +172,18 @@ export default function CommanderDetail() {
         )}
       </section>
 
+      {page && (
+        <CommanderUserDecks
+          name={slug}
+          numDecks={page.numDecks}
+          bracketCounts={page.bracketCounts}
+          tags={page.tags}
+          onShowAverage={(v) => {
+            setVariant(v)
+            document.getElementById('avg-deck')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+          }}
+        />
+      )}
       {page && <Recommendations page={page} />}
       {page && page.similar.length > 0 && <Similar names={page.similar} />}
       {page && (page.combos.length > 0 || page.articles.length > 0) && <CombosArticles page={page} />}

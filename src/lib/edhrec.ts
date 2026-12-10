@@ -216,6 +216,7 @@ const GROUP_DE: Record<string, string> = {
   'Utility Artifacts': 'Utility-Artefakte',
   'Utility Lands': 'Utility-Länder',
   'Mana Artifacts': 'Mana-Artefakte',
+  'High Lift Cards': 'Hohe Synergie',
 }
 
 export function edhrecGroupLabel(header: string) {
@@ -381,4 +382,143 @@ export async function getSetCommanders(code: string): Promise<EdhrecListCard[]> 
 /** Card lists of a commander page as flat list cards (top cards, high synergy, …). */
 export function commanderCardLists(page: EdhrecCommanderPage): { header: string; tag: string; cards: EdhrecListCard[] }[] {
   return page.cardlists.map((l) => ({ header: edhrecGroupLabel(l.header), tag: l.tag, cards: (l.cardviews as Raw[]).map(toListCard) }))
+}
+
+// ------------------------------------------------------------------ commander page for a deck (partners)
+
+/** Commander page for one or two commanders (partner pages exist as "a-b"); falls back to the first one. */
+export async function getCommanderPageForDeck(names: string[], theme?: string): Promise<EdhrecCommanderPage> {
+  const [a, b] = names
+  if (b) {
+    const pair = `${edhrecSlug(a)}-${edhrecSlug(b)}`
+    try {
+      return await getCommanderPage(pair, theme)
+    } catch {
+      /* no partner page (or theme) → first commander */
+    }
+  }
+  return getCommanderPage(a, theme)
+}
+
+// ------------------------------------------------------------------ combos (per colour identity)
+
+export interface EdhrecColorCombo {
+  /** card names (front faces as EDHREC writes them) */
+  cards: string[]
+  /** Scryfall ids of the pieces (same order) */
+  ids: (string | undefined)[]
+  results: string[]
+  /** community vote on the lowest fitting bracket: "4-5", "3", "any" – often missing */
+  bracket?: string
+  /** 0–1, how early the combo usually goes off (from the same vote) */
+  early?: number
+  /** decks with the combo on EDHREC */
+  count: number
+  url: string
+}
+
+/**
+ * The most played combos of exactly one colour identity (first page = top 100 on EDHREC).
+ * Combos of a deck are found by asking every sub-identity (see `combosForIdentity`).
+ */
+export async function getColorCombos(colorSlugName: string): Promise<EdhrecColorCombo[]> {
+  const d: Raw = await getJson(`combos/${colorSlugName}.json`)
+  const lists: Raw[] = d?.container?.json_dict?.cardlists ?? []
+  return lists
+    .filter((l) => Array.isArray(l.cardviews) && l.cardviews.length >= 2)
+    .map((l) => ({
+      cards: (l.cardviews as Raw[]).map((c) => String(c.name)),
+      ids: (l.cardviews as Raw[]).map((c) => (typeof c.id === 'string' ? c.id : undefined)),
+      results: (l.combo?.results ?? []) as string[],
+      bracket: l.combo?.comboVote?.bracket ?? undefined,
+      early: typeof l.combo?.comboVote?.earlyScore === 'number' ? l.combo.comboVote.earlyScore : undefined,
+      count: Number(l.combo?.count ?? 0),
+      url: `https://edhrec.com${l.href ?? `/combos/${colorSlugName}`}`,
+    }))
+}
+
+/** All colour slugs a deck of this identity can contain (every subset, incl. colourless). */
+export function identitySubsets(colors: string[]): string[] {
+  const ci = 'WUBRG'.split('').filter((c) => colors.includes(c))
+  const out: string[] = []
+  for (let mask = 0; mask < 1 << ci.length; mask++) out.push(colorSlug(ci.filter((_, i) => mask & (1 << i))))
+  return out
+}
+
+/** Top combos for every sub-identity of `colors` (failed pages are skipped). */
+export async function combosForIdentity(colors: string[]): Promise<EdhrecColorCombo[]> {
+  const slugs = identitySubsets(colors)
+  const out: EdhrecColorCombo[] = []
+  // a handful at a time – five colours are 32 pages
+  for (let i = 0; i < slugs.length; i += 6) {
+    const res = await Promise.allSettled(slugs.slice(i, i + 6).map((s) => getColorCombos(s)))
+    for (const r of res) if (r.status === 'fulfilled') out.push(...r.value)
+  }
+  return out
+}
+
+// ------------------------------------------------------------------ real decks of players
+
+/** One real, individual deck from EDHREC's deck table (contents only on EDHREC itself). */
+export interface EdhrecUserDeck {
+  hash: string
+  /** ISO date (yyyy-mm-dd) of the last save */
+  date: string
+  /** total price in USD as computed by EDHREC */
+  price: number
+  salt?: number
+  /** bracket the owner chose (1–5) – often missing */
+  bracket?: number
+  tags: string[]
+  types: { creature: number; instant: number; sorcery: number; artifact: number; enchantment: number; planeswalker: number; battle: number; land: number }
+  url: string
+}
+
+export interface EdhrecUserDecks {
+  header: string
+  decks: EdhrecUserDeck[]
+  bracketCounts: Record<string, number>
+  budgetCounts: Record<string, number>
+  tags: EdhrecTag[]
+}
+
+export const edhrecDeckUrl = (hash: string) => `https://edhrec.com/deckpreview/${hash}`
+
+/**
+ * Individual decks of players for a commander (EDHREC deck table, ~2 years, newest first).
+ * `variant` filters on EDHREC's side: a bracket slug, "budget"/"expensive" or a theme slug.
+ * Without a variant very popular commanders are several MB – prefer a variant for those.
+ */
+export async function getCommanderDecks(name: string, variant?: string): Promise<EdhrecUserDecks> {
+  const slug = edhrecSlug(name)
+  const d: Raw = await getJson(`decks/${slug}${variant ? `/${variant}` : ''}.json`)
+  const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
+  const decks: EdhrecUserDeck[] = ((d.table ?? []) as Raw[])
+    .filter((r) => typeof r?.urlhash === 'string')
+    .map((r) => ({
+      hash: r.urlhash,
+      date: String(r.savedate ?? ''),
+      price: n(r.price),
+      salt: typeof r.salt === 'number' ? r.salt : undefined,
+      bracket: typeof r.bracket === 'number' && r.bracket >= 1 && r.bracket <= 5 ? r.bracket : undefined,
+      tags: Array.isArray(r.tags) ? (r.tags as unknown[]).map(String) : [],
+      types: {
+        creature: n(r.creature),
+        instant: n(r.instant),
+        sorcery: n(r.sorcery),
+        artifact: n(r.artifact),
+        enchantment: n(r.enchantment),
+        planeswalker: n(r.planeswalker),
+        battle: n(r.battle),
+        land: n(r.land),
+      },
+      url: edhrecDeckUrl(r.urlhash),
+    }))
+  return {
+    header: d.header ?? '',
+    decks,
+    bracketCounts: parseMaybe<Record<string, number>>(d.bracket_counts, {}),
+    budgetCounts: parseMaybe<Record<string, number>>(d.budget_counts, {}),
+    tags: parseMaybe<EdhrecTag[]>(d.tag_counts, []),
+  }
 }

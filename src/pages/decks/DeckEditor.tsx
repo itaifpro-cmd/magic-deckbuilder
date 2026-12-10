@@ -23,6 +23,9 @@ import { DeckExportSheet } from '@/components/deck/DeckExportSheet'
 import { DeckStats } from '@/components/deck/DeckStats'
 import { SampleHand } from '@/components/deck/SampleHand'
 import { DeckDetails } from '@/components/deck/DeckDetails'
+import { BracketChip, BracketSheet } from '@/components/deck/BracketPanel'
+import { DeckSuggestions } from '@/components/deck/DeckSuggestions'
+import { useDeckBracket } from '@/lib/bracket'
 import { CardSearch, CARD_DRAG_MIME } from '@/components/search/CardSearch'
 import { useDecks, deckColorIdentity, deckCount, deckPrice, boardList, type Board, type Deck, type DeckCard } from '@/store/decks'
 import { useSettings } from '@/store/settings'
@@ -77,6 +80,7 @@ function Editor({ deck }: { deck: Deck }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [warnOpen, setWarnOpen] = useState(false)
   const [gcOpen, setGcOpen] = useState(false)
+  const [bracketOpen, setBracketOpen] = useState(false)
   const [dropActive, setDropActive] = useState(false)
   const { updateDeck, addCard, setCommander, duplicateDeck, deleteDeck, restoreDeck } = useDecks.getState()
 
@@ -100,6 +104,7 @@ function Editor({ deck }: { deck: Deck }) {
   const ciSet = new Set(ci)
   const count = deckCount(deck)
   const warnings = useMemo(() => deckWarnings(deck), [deck])
+  const bracket = useDeckBracket(deck)
   useCardStatus((s) => s.updatedAt)
   const gcCards = useMemo(() => {
     const out: { card: DeckCard; board: Board }[] = []
@@ -218,6 +223,7 @@ function Editor({ deck }: { deck: Deck }) {
               <span className={clsx('rounded-full px-3 py-1 font-semibold ring-1', count === 100 ? 'bg-success/10 text-success ring-success/30' : 'bg-white/5 text-ink-2 ring-line')}>{count}/100</span>
               <span className="rounded-full bg-white/5 px-3 py-1 text-ink-2 ring-1 ring-line">{formatMoney(deckPrice(deck, currency), currency)}</span>
               <SaveState updatedAt={deck.updatedAt} />
+              <BracketChip state={bracket} onOpen={() => setBracketOpen(true)} />
               <button
                 onClick={() => setGcOpen((v) => !v)}
                 aria-expanded={gcOpen}
@@ -299,6 +305,7 @@ function Editor({ deck }: { deck: Deck }) {
               {gcCards.length ? `${gcCards.length} Game Changer im Deck` : 'Keine Game Changer im Deck'}
               <span className="ml-2 text-xs font-normal text-muted">
                 {gcCards.length === 0 ? 'passt zu Bracket 1–2' : gcCards.length <= 3 ? 'bis 3 erlaubt in Bracket 3' : 'mehr als 3 → Bracket 4'} ·{' '}
+                <button type="button" onClick={() => setBracketOpen(true)} className="underline decoration-dotted hover:text-ink">Bracket-Details</button> ·{' '}
                 <Link to="/gamechangers" className="underline decoration-dotted hover:text-ink">offizielle Liste</Link>
               </span>
             </div>
@@ -434,6 +441,7 @@ function Editor({ deck }: { deck: Deck }) {
               ))}
             </div>
           )}
+          <DeckSuggestions deck={deck} bracket={bracket} onJump={jumpTo} />
           <DeckDetails deck={deck} />
         </div>
 
@@ -509,6 +517,7 @@ function Editor({ deck }: { deck: Deck }) {
         />
       </Sheet>
 
+      <BracketSheet deck={deck} state={bracket} open={bracketOpen} onClose={() => setBracketOpen(false)} onJump={jumpTo} />
       <DeckTools open={franchise} onClose={() => setFranchise(false)} deck={deck} />
       <DeckExportSheet open={exportOpen} onClose={() => setExportOpen(false)} deck={deck} />
       <Sheet open={statsOpen} onClose={() => setStatsOpen(false)} title="Statistik" wide>

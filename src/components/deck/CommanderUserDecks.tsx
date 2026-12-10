@@ -1,0 +1,270 @@
+/**
+ * Real decks of players for a commander (EDHREC's deck table): date, price, bracket, tags and the
+ * card-type mix of every single deck, filterable by bracket / budget / theme and sortable.
+ * The full list of a deck opens on EDHREC (its deck preview is not available to other sites).
+ */
+import { useMemo, useState } from 'react'
+import { clsx } from 'clsx'
+import { ArrowDownWideNarrow, ExternalLink, Layers, Users } from 'lucide-react'
+import { Chip, Spinner } from '@/components/ui/controls'
+import { useAsync } from '@/hooks/useAsync'
+import { EDHREC_BRACKETS, getCommanderDecks, type EdhrecTag, type EdhrecUserDeck } from '@/lib/edhrec'
+import { bracketInfo } from '@/lib/bracket'
+import { formatDecks } from '@/pages/discover/shared'
+
+type Sort = 'new' | 'cheap' | 'expensive' | 'salt'
+const SORTS: { value: Sort; label: string }[] = [
+  { value: 'new', label: 'Neueste' },
+  { value: 'cheap', label: 'Günstigste' },
+  { value: 'expensive', label: 'Teuerste' },
+  { value: 'salt', label: 'Salzigste' },
+]
+const STEP = 30
+/** bytes per table row on EDHREC (to warn before multi-MB downloads) */
+const ROW_BYTES = 250
+
+const TYPES: { key: keyof EdhrecUserDeck['types']; label: string; color: string }[] = [
+  { key: 'creature', label: 'Kreaturen', color: '#5fb57a' },
+  { key: 'instant', label: 'Spontanzauber', color: '#5aa6e0' },
+  { key: 'sorcery', label: 'Hexereien', color: '#d46a5a' },
+  { key: 'artifact', label: 'Artefakte', color: '#a7a9ad' },
+  { key: 'enchantment', label: 'Verzauberungen', color: '#d8b75a' },
+  { key: 'planeswalker', label: 'Planeswalker', color: '#b07ad8' },
+  { key: 'battle', label: 'Schlachten', color: '#e0975a' },
+  { key: 'land', label: 'Länder', color: '#8a6d4f' },
+]
+
+export function CommanderUserDecks({
+  name,
+  numDecks,
+  bracketCounts,
+  tags,
+  onShowAverage,
+}: {
+  name: string
+  numDecks?: number
+  bracketCounts: Record<string, number>
+  tags: EdhrecTag[]
+  /** show EDHREC's average deck of the same selection (variant slug, '' = all) */
+  onShowAverage?: (variant: string) => void
+}) {
+  const big = (numDecks ?? 0) > 6000
+  const topBracket = useMemo(() => {
+    const best = [...EDHREC_BRACKETS].sort((a, b) => (bracketCounts[String(b.n)] ?? 0) - (bracketCounts[String(a.n)] ?? 0))[0]
+    return best && (bracketCounts[String(best.n)] ?? 0) >= 20 ? best.value : ''
+  }, [bracketCounts])
+  const [variant, setVariant] = useState<string>(() => (big ? topBracket || 'budget' : ''))
+  const [sort, setSort] = useState<Sort>('new')
+  const [tag, setTag] = useState('')
+  const [shown, setShown] = useState(STEP)
+  const q = useAsync(() => getCommanderDecks(name, variant || undefined), [name, variant])
+  const select = (v: string) => {
+    setVariant(v)
+    setTag('')
+    setShown(STEP)
+  }
+
+  const decks = useMemo(() => {
+    let list = q.data?.decks ?? []
+    if (tag) list = list.filter((d) => d.tags.includes(tag))
+    const sorted = [...list]
+    if (sort === 'cheap') sorted.sort((a, b) => a.price - b.price)
+    else if (sort === 'expensive') sorted.sort((a, b) => b.price - a.price)
+    else if (sort === 'salt') sorted.sort((a, b) => (b.salt ?? 0) - (a.salt ?? 0))
+    else sorted.sort((a, b) => b.date.localeCompare(a.date))
+    return sorted
+  }, [q.data, tag, sort])
+
+  // tags players gave their decks (within the loaded selection)
+  const deckTags = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const d of q.data?.decks ?? []) for (const t of d.tags) m.set(t, (m.get(t) ?? 0) + 1)
+    return [...m].sort((a, b) => b[1] - a[1]).slice(0, 14)
+  }, [q.data])
+
+  const summary = useMemo(() => {
+    if (!decks.length) return null
+    const median = (xs: number[]) => {
+      const s = [...xs].sort((a, b) => a - b)
+      return s[Math.floor(s.length / 2)]
+    }
+    return {
+      price: median(decks.map((d) => d.price)),
+      lands: median(decks.map((d) => d.types.land)),
+      creatures: median(decks.map((d) => d.types.creature)),
+      withBracket: decks.filter((d) => d.bracket).length,
+    }
+  }, [decks])
+
+  const mb = (n: number) => `≈ ${Math.max(0.1, (n * ROW_BYTES) / 1e6).toLocaleString('de-DE', { maximumFractionDigits: 1 })} MB`
+  const bracketsAvail = EDHREC_BRACKETS.filter((b) => (bracketCounts[String(b.n)] ?? 0) > 0)
+
+  return (
+    <section className="mb-12" aria-labelledby="user-decks-h">
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 id="user-decks-h" className="flex items-center gap-2 text-xl font-semibold tracking-tight">
+            <Users size={19} className="text-gold" /> Echte Decks von Spielern
+          </h2>
+          <p className="mt-0.5 text-sm text-muted">
+            Einzelne Decks{numDecks ? ` (insgesamt ${formatDecks(numDecks)})` : ''} der letzten zwei Jahre auf EDHREC. Die komplette Liste öffnet sich auf EDHREC, dort geht es auch zum Original bei Moxfield oder Archidekt.
+          </p>
+        </div>
+        <label className="flex items-center gap-1.5 text-xs text-muted">
+          <ArrowDownWideNarrow size={14} />
+          <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} className="h-8 rounded-lg bg-surface-2 px-2 text-sm text-ink ring-1 ring-line outline-none" aria-label="Sortieren">
+            {SORTS.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      <div className="no-scrollbar -mx-4 mb-2 flex items-center gap-1.5 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
+        <Chip active={variant === ''} onClick={() => select('')} title={numDecks ? `Alle Decks laden (${mb(numDecks)})` : 'Alle Decks'}>
+          Alle{big && numDecks ? <span className="text-[11px] text-muted">{mb(numDecks)}</span> : null}
+        </Chip>
+        {bracketsAvail.map((b) => (
+          <Chip key={b.value} active={variant === b.value} onClick={() => select(b.value)} title={`${bracketInfo(b.n).name}: ${(bracketCounts[String(b.n)] ?? 0).toLocaleString('de-DE')} Decks mit diesem Bracket`}>
+            Bracket {b.n}
+            <span className="text-[11px] text-muted">{(bracketCounts[String(b.n)] ?? 0).toLocaleString('de-DE')}</span>
+          </Chip>
+        ))}
+        <Chip active={variant === 'budget'} onClick={() => select('budget')}>
+          Budget
+        </Chip>
+        <Chip active={variant === 'expensive'} onClick={() => select('expensive')}>
+          High-End
+        </Chip>
+        {tags.length > 0 && (
+          <select
+            value={tags.some((t) => t.slug === variant) ? variant : ''}
+            onChange={(e) => e.target.value && select(e.target.value)}
+            className={clsx('h-8 shrink-0 rounded-full bg-surface-2 px-3 text-sm ring-1 outline-none', tags.some((t) => t.slug === variant) ? 'text-gold-2 ring-gold/40' : 'text-ink-2 ring-line')}
+            aria-label="Thema"
+          >
+            <option value="">Thema …</option>
+            {tags.slice(0, 30).map((t) => (
+              <option key={t.slug} value={t.slug}>
+                {t.value} ({t.count.toLocaleString('de-DE')})
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+
+      {deckTags.length > 0 && (
+        <div className="no-scrollbar -mx-4 mb-3 flex items-center gap-1 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
+          <span className="mr-1 shrink-0 text-[11px] uppercase tracking-wider text-muted">Tags der Spieler</span>
+          {deckTags.map(([t, n]) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => {
+                setTag(tag === t ? '' : t)
+                setShown(STEP)
+              }}
+              className={clsx('shrink-0 rounded-full px-2 py-0.5 text-xs ring-1 transition', tag === t ? 'bg-gold/15 text-gold-2 ring-gold/40' : 'text-ink-2 ring-line hover:text-ink')}
+            >
+              {t} <span className="text-muted">{n}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {q.error ? (
+        <p className="rounded-xl bg-surface-2 p-3 text-sm text-muted ring-1 ring-line">Für diese Auswahl gibt es keine Decks auf EDHREC.</p>
+      ) : !q.data || (q.loading && q.data.decks.length === 0) ? (
+        <div className="flex items-center gap-2 rounded-xl bg-surface-2 p-4 text-sm text-muted ring-1 ring-line">
+          <Spinner className="h-4 w-4" /> Lade Decks …{variant === '' && big && numDecks ? ` (${mb(numDecks)} – kann dauern)` : ''}
+        </div>
+      ) : (
+        <div className={clsx('transition-opacity', q.loading && 'opacity-50')}>
+          {summary && (
+            <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
+              <span className="font-medium text-ink-2">{decks.length.toLocaleString('de-DE')} Decks</span>
+              <span>Median-Preis {usd(summary.price)}</span>
+              <span>{summary.lands} Länder</span>
+              <span>{summary.creatures} Kreaturen</span>
+              {onShowAverage && (variant === '' || !tag) && (
+                <button type="button" onClick={() => onShowAverage(variant)} className="inline-flex items-center gap-1 text-gold hover:underline">
+                  <Layers size={12} /> Durchschnittsdeck dieser Auswahl
+                </button>
+              )}
+            </div>
+          )}
+          <div className="overflow-hidden rounded-xl ring-1 ring-line">
+            {decks.slice(0, shown).map((d, i) => (
+              <DeckRow key={d.hash} d={d} odd={i % 2 === 1} />
+            ))}
+          </div>
+          {shown < decks.length && (
+            <button type="button" onClick={() => setShown((s) => s + STEP)} className="mt-2 w-full rounded-xl bg-surface-2 py-2.5 text-sm text-ink-2 ring-1 ring-line hover:text-ink">
+              Mehr anzeigen ({(decks.length - shown).toLocaleString('de-DE')})
+            </button>
+          )}
+        </div>
+      )}
+    </section>
+  )
+}
+
+function usd(n: number) {
+  return `${Math.round(n).toLocaleString('de-DE')} $`
+}
+
+function dateLabel(iso: string) {
+  const t = Date.parse(iso)
+  if (!Number.isFinite(t)) return iso
+  const days = Math.floor((Date.now() - t) / 86_400_000)
+  if (days <= 0) return 'heute'
+  if (days === 1) return 'gestern'
+  if (days < 30) return `vor ${days} Tagen`
+  return new Date(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })
+}
+
+function DeckRow({ d, odd }: { d: EdhrecUserDeck; odd: boolean }) {
+  const total = TYPES.reduce((s, t) => s + d.types[t.key], 0) || 1
+  const mix = TYPES.filter((t) => d.types[t.key] > 0)
+  return (
+    <a
+      href={d.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={clsx('group grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1.5 px-3 py-2.5 text-sm transition hover:bg-white/[.05] md:grid-cols-[110px_96px_90px_minmax(140px,1fr)_minmax(0,1.2fr)_auto]', odd ? 'bg-white/[.015]' : 'bg-surface/40')}
+      title="Deckliste auf EDHREC öffnen"
+    >
+      <span className="text-ink-2 md:order-none">{dateLabel(d.date)}</span>
+      <span className="md:order-none">
+        {d.bracket ? (
+          <span className="rounded-full bg-gold/10 px-2 py-0.5 text-xs font-medium text-gold-2 ring-1 ring-gold/30" title={bracketInfo(d.bracket).name}>
+            B{d.bracket} · {bracketInfo(d.bracket).name}
+          </span>
+        ) : (
+          <span className="text-xs text-muted" title="Kein Bracket angegeben">
+            –
+          </span>
+        )}
+      </span>
+      <span className="tabular-nums text-ink">{usd(d.price)}</span>
+      <span className="flex h-2 w-full min-w-[120px] overflow-hidden rounded-full bg-surface-3" title={mix.map((t) => `${d.types[t.key]} ${t.label}`).join(' · ')}>
+        {mix.map((t) => (
+          <span key={t.key} style={{ width: `${(100 * d.types[t.key]) / total}%`, background: t.color }} className="h-full" />
+        ))}
+      </span>
+      <span className="col-span-2 flex min-w-0 flex-wrap gap-1 md:col-span-1">
+        {d.tags.slice(0, 4).map((t) => (
+          <span key={t} className="truncate rounded-full bg-white/5 px-1.5 py-0.5 text-[11px] text-ink-2 ring-1 ring-line">
+            {t}
+          </span>
+        ))}
+        {d.salt != null && d.salt > 0 && <span className="text-[11px] text-muted" title="Salt-Summe aller Karten (wie sehr Gegner sie hassen)">Salt {Math.round(d.salt)}</span>}
+      </span>
+      <span className="hidden items-center gap-1 text-xs text-gold group-hover:underline md:flex">
+        Deckliste <ExternalLink size={12} />
+      </span>
+    </a>
+  )
+}
