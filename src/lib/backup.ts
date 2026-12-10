@@ -58,7 +58,7 @@ export async function downloadBackup(): Promise<BackupSummary> {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `manaforge-backup-${b.createdAt.slice(0, 10)}.json`
+  a.download = `commandzone-backup-${b.createdAt.slice(0, 10)}.json`
   document.body.appendChild(a)
   a.click()
   a.remove()
@@ -96,7 +96,7 @@ export async function readBackupFile(file: File): Promise<Backup> {
     throw new Error('Die Datei ist kein gültiges JSON.')
   }
   if (data?.app !== 'manaforge' || data.kind !== 'backup' || typeof data.localStorage !== 'object' || !data.localStorage) {
-    throw new Error('Das ist kein Manaforge-Backup.')
+    throw new Error('Das ist kein Command-Zone-Backup.')
   }
   return { app: 'manaforge', kind: 'backup', version: 1, createdAt: data.createdAt ?? '', localStorage: data.localStorage, games: Array.isArray(data.games) ? data.games : [] }
 }

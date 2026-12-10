@@ -1,5 +1,5 @@
 /**
- * Manaforge game engine – public data model.
+ * Command Zone game engine – public data model.
  *
  * Design:
  *  - GameState is plain JSON (serialisable) so a running game can be saved to IndexedDB

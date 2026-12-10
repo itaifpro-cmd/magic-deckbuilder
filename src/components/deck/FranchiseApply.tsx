@@ -147,7 +147,7 @@ export function FranchiseApply({ open, onClose, deck }: { open: boolean; onClose
       {!franchise && (
         <div className="space-y-4">
           <p className="text-sm text-ink-2">
-            Wähle ein Franchise – Manaforge sucht für jede Karte deines Decks eine Version aus diesen Sets (Favoriten zuerst, sonst die neueste) und zeigt dir vorher/nachher, bevor etwas geändert wird.
+            Wähle ein Franchise – Command Zone sucht für jede Karte deines Decks eine Version aus diesen Sets (Favoriten zuerst, sonst die neueste) und zeigt dir vorher/nachher, bevor etwas geändert wird.
           </p>
           <SearchInput value={q} onChange={(e) => setQ(e.target.value)} onClear={() => setQ('')} placeholder="Franchise oder Set-Code …" />
           {groups.map(([label, list]) =>

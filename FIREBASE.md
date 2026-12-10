@@ -1,11 +1,11 @@
 # Firebase einrichten (ca. 10 Minuten)
 
-Manaforge funktioniert ohne Firebase komplett lokal. Mit Firebase kommen dazu:
+Command Zone funktioniert ohne Firebase komplett lokal. Mit Firebase kommen dazu:
 
 - Login (Google oder E-Mail)
 - Synchronisation über alle Geräte: Decks, Lieblingsdrucke, Favoriten, KI-Spieler, Einstellungen
 - Decks per Link teilen (`…/#/s/<id>`)
-- Hosting unter `https://<projekt>.web.app`
+- Hosting unter `https://commandzone.web.app` (die alte Adresse `magic-deckbuilder-b4dfe.web.app` leitet dorthin um)
 
 Kosten: Der Gratis-Tarif (Spark) reicht; keine Kreditkarte nötig.
 
@@ -16,14 +16,14 @@ Kosten: Der Gratis-Tarif (Spark) reicht; keine Kreditkarte nötig.
 2. Google Analytics kann aus bleiben.
 
 ## 2. Web-App registrieren → Konfiguration
-1. Projektübersicht → Symbol **`</>`** (Web) → App-Name `Manaforge` → **Firebase Hosting nicht** ankreuzen (macht GitHub für uns).
+1. Projektübersicht → Symbol **`</>`** (Web) → App-Name `Command Zone` → **Firebase Hosting nicht** ankreuzen (macht GitHub für uns).
 2. Es erscheint ein Block `const firebaseConfig = { apiKey: …, authDomain: …, projectId: …, … }`.
 3. ✅ Erledigt – die Konfiguration steht in `src/firebase.config.ts`.
 
 ## 3. Login aktivieren
 1. Menü **Build → Authentication → Jetzt starten**.
 2. Reiter **Sign-in method**: **Google** aktivieren (Support-E-Mail wählen) und **E-Mail/Passwort** aktivieren.
-3. Reiter **Einstellungen → Autorisierte Domains**: `itaifpro-cmd.github.io` hinzufügen (damit der Login auch auf der GitHub-Pages-Adresse funktioniert). `<projekt>.web.app` und `localhost` sind schon drin.
+3. Reiter **Einstellungen → Autorisierte Domains**: `commandzone.web.app` und `itaifpro-cmd.github.io` hinzufügen (damit der Login auf beiden Adressen funktioniert). `<projekt>.web.app` und `localhost` sind schon drin.
 
 ## 4. Datenbank anlegen
 1. **Build → Firestore Database → Datenbank erstellen**.

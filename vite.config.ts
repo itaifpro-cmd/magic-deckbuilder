@@ -16,8 +16,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icons/*.png', 'icons/*.svg'],
       manifest: {
-        name: 'Manaforge – Commander Deckbuilder & Arena',
-        short_name: 'Manaforge',
+        name: 'Command Zone – Commander Deckbuilder & Arena',
+        short_name: 'Command Zone',
         description: 'Commander-Decks bauen, Commander entdecken und gegen KI-Gegner spielen.',
         theme_color: '#0b0d12',
         background_color: '#0b0d12',

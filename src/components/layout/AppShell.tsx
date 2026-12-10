@@ -9,9 +9,9 @@ import { useUi } from '@/store/ui'
 
 export function Logo({ compact = false }: { compact?: boolean }) {
   return (
-    <Link to="/" className="flex items-center gap-2.5" aria-label="Manaforge Startseite">
+    <Link to="/" className="flex items-center gap-2.5" aria-label="Command Zone Startseite">
       <img src="./icons/logo.svg" alt="" className="h-8 w-8 drop-shadow-[0_4px_12px_rgba(240,181,74,.35)]" />
-      {!compact && <span className="font-display text-lg font-semibold tracking-wide text-gold-gradient">Manaforge</span>}
+      {!compact && <span className="font-display text-lg font-semibold tracking-wide text-gold-gradient">Command Zone</span>}
     </Link>
   )
 }
