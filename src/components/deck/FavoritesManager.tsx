@@ -6,6 +6,7 @@ import { clsx } from 'clsx'
 import { AnimatePresence, motion } from 'motion/react'
 import { Crown, Layers, Star, Trash2 } from 'lucide-react'
 import { EmptyState, SearchInput } from '@/components/ui/controls'
+import { confirmDialog } from '@/components/ui/confirm'
 import { SetIcon } from '@/components/cards/SetIcon'
 import { CardImage } from '@/components/cards/CardImage'
 import { useUi } from '@/store/ui'
@@ -84,7 +85,9 @@ export function FavoritesManager() {
                           Als Standard
                         </button>
                       )}
-                      <button type="button" onClick={() => remove(f.name, f.id)} className="grid h-6 w-7 place-items-center rounded-md text-muted hover:bg-danger/15 hover:text-danger" aria-label="Favorit entfernen">
+                      <button type="button" onClick={async () => {
+                          if (await confirmDialog({ title: 'Lieblingsversion entfernen?', text: `${f.name} (${f.set.toUpperCase()} #${f.collector}) wird nicht mehr als Favorit verwendet.`, confirmLabel: 'Entfernen', image: f.image })) remove(f.name, f.id)
+                        }} className="grid h-6 w-7 place-items-center rounded-md text-muted hover:bg-danger/15 hover:text-danger" aria-label="Favorit entfernen">
                         <Trash2 size={13} />
                       </button>
                     </div>
