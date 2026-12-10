@@ -190,7 +190,7 @@ export const GEO = {
   art: { x0: 0.0775, y0: 0.1125, x1: 0.9225, y1: 0.5565 },
   artExtended: { x0: 0, y0: 0.0285, x1: 1, y1: 0.568 },
   /** name bar block incl. rims (extended: drawn again over the picture) */
-  nameBlock: { x0: 0.039, y0: 0.0355, x1: 0.961, y1: 0.1062, r: 0.022 },
+  nameBlock: { x0: 0.039, y0: 0.0284, x1: 0.9597, y1: 0.1144, r: 0.016 },
   name: { x0: 0.07, x1: 0.93, y0: 0.047, y1: 0.103, ink0: 0.056, ink1: 0.095 },
   type: { x0: 0.075, x1: 0.93, y0: 0.562, y1: 0.622, ink0: 0.574, ink1: 0.608 },
   box: { x0: 0.08, x1: 0.92, y0: 0.6305, y1: 0.917 },

@@ -116,6 +116,41 @@ function loadImage(url: string): Promise<HTMLImageElement | null> {
   return p
 }
 
+/**
+ * SVG symbols are fetched as text (CORS) and drawn from a blob URL: never tainted, never an opaque copy from the
+ * service-worker cache (that made every symbol fail and leave only its black shadow), and with an explicit size so
+ * every browser rasterises them sharply.
+ */
+const svgCache = new Map<string, Promise<HTMLImageElement | null>>()
+function loadSvg(url: string): Promise<HTMLImageElement | null> {
+  let p = svgCache.get(url)
+  if (!p) {
+    // own query string: an older service worker may hold an opaque copy of the plain URL
+    p = fetch(`${url}${url.includes('?') ? '&' : '?'}cz=canvas`, { mode: 'cors' })
+      .then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
+      .then((txt) => {
+        const sized = txt.replace(/<svg\b([^>]*)>/, (m, attrs: string) => {
+          const vb = /viewBox="\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)/.exec(attrs)
+          const w = vb ? +vb[1] : 100
+          const h = vb ? +vb[2] : 100
+          const k = 512 / Math.max(w, h)
+          return `<svg${attrs.replace(/\s(width|height)="[^"]*"/g, '')} width="${Math.round(w * k)}" height="${Math.round(h * k)}">`
+        })
+        const blob = new Blob([sized], { type: 'image/svg+xml' })
+        const src = URL.createObjectURL(blob)
+        return new Promise<HTMLImageElement | null>((resolve) => {
+          const img = new Image()
+          img.onload = () => resolve(img)
+          img.onerror = () => resolve(null)
+          img.src = src
+        })
+      })
+      .catch(() => loadImage(url))
+    svgCache.set(url, p)
+  }
+  return p
+}
+
 const SYM_RE = /\{[^}]+\}/g
 async function loadSymbols(texts: string[]): Promise<Map<string, HTMLImageElement>> {
   const syms = new Set<string>()
@@ -123,7 +158,7 @@ async function loadSymbols(texts: string[]): Promise<Map<string, HTMLImageElemen
   const out = new Map<string, HTMLImageElement>()
   await Promise.all(
     [...syms].map(async (s) => {
-      const img = await loadImage(symbolUrl(s))
+      const img = await loadSvg(symbolUrl(s))
       if (img) out.set(s, img)
     }),
   )
@@ -423,7 +458,7 @@ const RARITY_FILL: Record<string, [string, string]> = {
 }
 
 async function drawSetSymbol(ctx: CanvasRenderingContext2D, set: string, rarity: string, right: number, cy: number, h: number) {
-  const img = await loadImage(setIconUrl(set))
+  const img = await loadSvg(setIconUrl(set))
   if (!img || !img.width) return right
   const w = Math.min((img.width / img.height) * h, h * 1.6)
   const hh = w === h * 1.6 ? (img.height / img.width) * w : h
@@ -456,17 +491,74 @@ async function drawSetSymbol(ctx: CanvasRenderingContext2D, set: string, rarity:
   return x
 }
 
-function brush(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, color: string) {
-  // the small paintbrush in front of the artist credit
+/**
+ * The paintbrush before the artist credit, traced from a scan (unit = 1/12 of the cap height,
+ * origin = top-left of the icon, which sits 13 units above the baseline).
+ */
+function brush(ctx: CanvasRenderingContext2D, x: number, baseline: number, cap: number, color: string) {
+  const u = cap / 12
   ctx.save()
-  ctx.translate(x, y)
-  ctx.rotate(-0.75)
+  ctx.translate(x, baseline - 13 * u)
+  ctx.scale(u, u)
   ctx.fillStyle = color
+  ctx.strokeStyle = color
+  // ferrule / handle
   ctx.beginPath()
-  ctx.ellipse(0, s * 0.18, s * 0.16, s * 0.3, 0, 0, Math.PI * 2)
+  ctx.moveTo(0, 1)
+  ctx.lineTo(2, 1)
+  ctx.lineTo(5, 3.6)
+  ctx.lineTo(5, 9.4)
+  ctx.lineTo(2, 11)
+  ctx.lineTo(0, 11)
+  ctx.closePath()
   ctx.fill()
-  ctx.fillRect(-s * 0.05, -s * 0.7, s * 0.1, s * 0.62)
+  // bristles: filled lower half up to the tip
+  ctx.beginPath()
+  ctx.moveTo(5, 5.2)
+  ctx.bezierCurveTo(9, 5.6, 14, 5.9, 19, 6.4)
+  ctx.bezierCurveTo(17, 8.4, 13.5, 10.6, 10.5, 11.5)
+  ctx.bezierCurveTo(8.5, 11.8, 6.5, 11, 5, 9.4)
+  ctx.closePath()
+  ctx.fill()
+  // outlined upper half
+  ctx.beginPath()
+  ctx.lineWidth = 1.25
+  ctx.moveTo(5.2, 3.4)
+  ctx.bezierCurveTo(6.5, 1, 8.5, 0.2, 10.5, 0.6)
+  ctx.bezierCurveTo(13.5, 1.4, 16.5, 3.6, 19, 6.4)
+  ctx.stroke()
   ctx.restore()
+}
+
+/** Text with extra tracking (the collector line is set wide). */
+function tracked(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, track: number) {
+  let cx = x
+  for (const ch of text) {
+    ctx.fillText(ch, cx, y)
+    cx += ctx.measureText(ch).width + track
+  }
+  return cx - track
+}
+
+/** Small caps as on the cards: capitals at full cap height, the rest as smaller capitals. Returns the end x. */
+function smallCaps(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, cap: number, weight: number, family: string, draw = true) {
+  const big = cap / capRatio(ctx, (z) => `${weight} ${z}px ${family}`)
+  let cx = x
+  for (const word of text.split(/(\s+)/)) {
+    if (!word) continue
+    if (/^\s+$/.test(word)) {
+      ctx.font = `${weight} ${big}px ${family}`
+      cx += ctx.measureText(' ').width * 0.8
+      continue
+    }
+    for (const ch of word) {
+      const upper = ch !== ch.toLowerCase() || !/\p{L}/u.test(ch)
+      ctx.font = `${weight} ${upper ? big : big * 0.8}px ${family}`
+      if (draw) ctx.fillText(ch.toUpperCase(), cx, y)
+      cx += ctx.measureText(ch.toUpperCase()).width
+    }
+  }
+  return cx
 }
 
 // ------------------------------------------------------------------ windows
@@ -519,6 +611,12 @@ interface Cleaned {
   /** cap top of the printed name / type line (px of the scan) */
   nameCap: number
   typeCap: number
+  /** printed first capital: cap top and baseline (fractions of the height) */
+  name: { top: number; base: number } | null
+  type: { top: number; base: number } | null
+  blockTop: number
+  /** colour of the black border, sampled – covers must not show as a box */
+  border: string
   nameDark: boolean
   typeDark: boolean
   frameRgb: readonly [number, number, number]
@@ -543,6 +641,67 @@ function capTop(ctx: CanvasRenderingContext2D, W: number, H: number, x0: number,
   return null
 }
 
+/**
+ * Cap top and baseline (px) of the printed first letter in a bar. Card names and type lines always start with a
+ * capital, so its bottom is the baseline the text sits on.
+ */
+function firstGlyph(ctx: CanvasRenderingContext2D, W: number, H: number, x0: number, x1: number, y0: number, y1: number): { top: number; base: number } | null {
+  const X0 = Math.round(x0 * W)
+  const Y0 = Math.round(y0 * H)
+  const w = Math.round((x1 - x0) * W)
+  const h = Math.round((y1 - y0) * H)
+  const d = ctx.getImageData(X0, Y0, w, h).data
+  const L = (x: number, y: number) => {
+    const i = (y * w + x) * 4
+    return d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11
+  }
+  const ink: boolean[][] = []
+  for (let y = 0; y < h; y++) {
+    const row: number[] = []
+    for (let x = 0; x < w; x++) row.push(L(x, y))
+    const m = row.slice().sort((a, b) => a - b)[row.length >> 1]
+    ink.push(row.map((v) => Math.abs(v - m) > 70))
+  }
+  const colInk = (x: number) => ink.reduce((n, r) => n + (r[x] ? 1 : 0), 0)
+  let a = 0
+  while (a < w && colInk(a) < 3) a++
+  if (a >= w) return null
+  let b = a
+  while (b < w && colInk(b) > 0) b++
+  let top = -1
+  let bot = -1
+  for (let y = 0; y < h; y++) {
+    let n = 0
+    for (let x = a; x < b; x++) if (ink[y][x]) n++
+    if (n) {
+      if (top < 0) top = y
+      bot = y
+    }
+  }
+  if (top < 0 || bot - top < h * 0.25) return null
+  return { top: Y0 + top, base: Y0 + bot + 1 }
+}
+
+/** Where the floating title block of an extended frame starts (top) – some frames sit higher than others. */
+function blockTop(ctx: CanvasRenderingContext2D, W: number, H: number) {
+  const ys: number[] = []
+  for (const fx of [0.3, 0.45, 0.6, 0.75]) {
+    const x = Math.round(fx * W)
+    const d = ctx.getImageData(x, 0, 1, Math.round(0.05 * H)).data
+    let prev = d[0] + d[1] + d[2]
+    for (let y = 1; y * 4 < d.length; y++) {
+      const v = d[y * 4] + d[y * 4 + 1] + d[y * 4 + 2]
+      if (Math.abs(v - prev) > 75 && y > 0.012 * H) {
+        ys.push(y)
+        break
+      }
+      prev = v
+    }
+  }
+  ys.sort((a, b) => a - b)
+  return ys.length >= 2 ? ys[ys.length >> 1] / H : GEO.nameBlock.y0
+}
+
 function prepareFrame(tpl: Template, opts: { name: 'keep' | 'name' | 'all'; type: boolean; box: boolean; pt: boolean }): Cleaned {
   const key = `${tpl.card.id}|${opts.name}|${opts.type}|${opts.box}|${opts.pt}`
   const hit = cleanedInfo.get(key)
@@ -556,9 +715,13 @@ function prepareFrame(tpl: Template, opts: { name: 'keep' | 'name' | 'all'; type
   c.drawImage(tpl.img, 0, 0)
   const nameCap = capTop(c, w, h, 0.075, 0.3, GEO.name.ink0, GEO.name.ink1) ?? Math.round(0.0625 * h)
   const typeCap = capTop(c, w, h, 0.075, 0.3, GEO.type.ink0, GEO.type.ink1) ?? Math.round(0.5805 * h)
+  const nameGlyph = firstGlyph(c, w, h, 0.075, 0.3, GEO.name.ink0 - 0.004, GEO.name.ink1)
+  const typeGlyph = firstGlyph(c, w, h, 0.075, 0.3, GEO.type.ink0 - 0.004, GEO.type.ink1)
+  const top = blockTop(c, w, h)
   const nameDark = barIsDark(c, w, h, GEO.name)
   const typeDark = barIsDark(c, w, h, GEO.type)
   const frameRgb = sample(c, 0.043 * w, 0.72 * h, 0.012 * w, 0.06 * h)
+  const borderRgb = sample(c, 0.02 * w, 0.955 * h, 0.012 * w, 0.03 * h)
   if (opts.name !== 'keep')
     cleanBar(c, w, h, GEO.name, opts.name === 'all' ? undefined : (ink) => {
       // keep the mana cost: clean only left of the widest gap between name and cost
@@ -579,7 +742,18 @@ function prepareFrame(tpl: Template, opts: { name: 'keep' | 'name' | 'all'; type
     cleanBox(c, w, h, { x0: GEO.box.x0, x1: GEO.ptLeft, y0: GEO.ptTop, y1: GEO.box.y1 })
   }
   if (opts.pt) cleanBar(c, w, h, GEO.pt, undefined, false)
-  const out: Cleaned = { canvas: cv, nameCap: nameCap / h, typeCap: typeCap / h, nameDark, typeDark, frameRgb }
+  const out: Cleaned = {
+    canvas: cv,
+    nameCap: nameCap / h,
+    typeCap: typeCap / h,
+    name: nameGlyph && { top: nameGlyph.top / h, base: nameGlyph.base / h },
+    type: typeGlyph && { top: typeGlyph.top / h, base: typeGlyph.base / h },
+    blockTop: top,
+    border: `rgb(${borderRgb.map((v) => Math.round(v)).join(',')})`,
+    nameDark,
+    typeDark,
+    frameRgb,
+  }
   if (cleanedInfo.size > 16) cleanedInfo.delete(cleanedInfo.keys().next().value!)
   cleanedInfo.set(key, out)
   return out
@@ -592,6 +766,7 @@ function capRatio(ctx: CanvasRenderingContext2D, font: (s: number) => string) {
   return (m.actualBoundingBoxAscent || 70) / 100
 }
 
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 const nameFont = (s: number) => `640 ${s}px ${NAME_FONT}`
 const typeFont = (s: number) => `640 ${s}px ${NAME_FONT}`
 
@@ -626,10 +801,13 @@ async function renderFramed(ctx: CanvasRenderingContext2D, W: number, H: number,
   else if (!input.art && input.placeholder && !own) placeholder(ctx, art, W)
   if (extended && !keepScanArt) {
     // the floating title bar sits on top of the picture
+    // exact outline of the printed block: rounded top corners, the bar's own curve at the bottom, its shadow included
     const n = GEO.nameBlock
+    const y0 = prep.blockTop
+    const rb = { x: px(0.026), y: py(0.019) }
     ctx.save()
     ctx.beginPath()
-    ctx.roundRect(px(n.x0), py(n.y0), px(n.x1 - n.x0), py(n.y1 - n.y0), px(n.r))
+    ctx.roundRect(px(n.x0), py(y0), px(n.x1 - n.x0), py(n.y1 - y0), [px(n.r), px(n.r), rb, rb])
     ctx.clip()
     ctx.drawImage(prep.canvas, 0, 0, W, H)
     ctx.restore()
@@ -655,12 +833,14 @@ async function renderFramed(ctx: CanvasRenderingContext2D, W: number, H: number,
       limit = px(0.9215) - (f.manaCost.match(SYM_RE)?.length ?? 0) * px(0.0465) - px(0.012)
     }
     const x = px(0.0815)
-    const s = fitFont(ctx, nameText, nameFont, py(0.0392), limit - x)
-    const capH = capRatio(ctx, nameFont) * py(0.0392)
+    // same cap height and baseline as the printed name on the scan
+    const g = prep.name
+    const ratio = capRatio(ctx, nameFont)
+    const base = g ? clamp(py(g.base - g.top) / ratio, py(0.036), py(0.043)) : py(0.0392)
+    const s = fitFont(ctx, nameText, nameFont, base, limit - x)
     ctx.font = nameFont(s)
     ctx.fillStyle = nameInk
-    // keep the printed baseline: cap top measured on the scan + cap height of the full-size font
-    ctx.fillText(nameText, x, prep.nameCap * H + capH)
+    ctx.fillText(nameText, x, g ? py(g.base) : prep.nameCap * H + ratio * base)
   }
 
   // 5) type line + set symbol
@@ -668,12 +848,13 @@ async function renderFramed(ctx: CanvasRenderingContext2D, W: number, H: number,
     const right = px(0.9235)
     const setLeft = await drawSetSymbol(ctx, card.set, card.rarity, right, py(0.5895), py(0.026))
     const x = px(0.0835)
-    const base = py(0.0325)
+    const g = prep.type
+    const ratio = capRatio(ctx, typeFont)
+    const base = g ? clamp(py(g.base - g.top) / ratio, py(0.029), py(0.036)) : py(0.0325)
     const s = fitFont(ctx, f.typeLine, typeFont, base, setLeft - px(0.012) - x)
-    const capH = capRatio(ctx, typeFont) * base
     ctx.font = typeFont(s)
     ctx.fillStyle = prep.typeDark ? '#f7f5f0' : '#0f0d0b'
-    ctx.fillText(f.typeLine, x, prep.typeCap * H + capH)
+    ctx.fillText(f.typeLine, x, g ? py(g.base) : prep.typeCap * H + ratio * base)
   }
 
   // 6) rules + flavor text
@@ -698,9 +879,10 @@ async function renderFramed(ctx: CanvasRenderingContext2D, W: number, H: number,
   }
 
   // 8) credits
-  ctx.fillStyle = '#0c0b0b'
+  ctx.fillStyle = prep.border
   const hasBox = !!stat || f.loyalty != null
-  ctx.fillRect(px(0.045), py(0.9345), px(hasBox ? 0.7 : 0.91), py(0.052))
+  // first line only on the left: the holo stamp in the middle reaches down to 0.943
+  ctx.fillRect(px(0.045), py(0.9345), px(0.38), py(0.052))
   ctx.fillRect(px(0.045), py(0.9505), px(0.91), py(0.036))
   drawInfo(ctx, W, H, own ? tpl.card : card, spec.artist, hasBox ? 0.745 : 0.94, false)
   // rounded card corners exactly as on the scan
@@ -833,27 +1015,36 @@ async function renderFullArt(ctx: CanvasRenderingContext2D, W: number, H: number
 // ------------------------------------------------------------------ info line
 
 function drawInfo(ctx: CanvasRenderingContext2D, W: number, H: number, card: ScryfallCard, artist: string, rightLimit: number, fullArt: boolean) {
-  const s = H * (fullArt ? 0.0128 : 0.0118)
-  const x = W * (fullArt ? 0.064 : 0.058)
-  const y1 = H * (fullArt ? 0.9465 : 0.9525)
-  const y2 = H * (fullArt ? 0.9655 : 0.9665)
+  // measured on 2023+ scans (744×1040): caps 12 px high, baselines at 985 / 1004, left edge 49
+  const cap = H * 0.01154
+  const x = W * 0.0659
+  const y1 = H * 0.9471
+  const y2 = H * 0.9654
+  const ink = '#f1efe9'
+  const infoFont = (z: number) => `500 ${z}px ${INFO_FONT}`
   ctx.save()
-  ctx.fillStyle = '#f1efe9'
-  ctx.font = `600 ${s}px ${INFO_FONT}`
+  ctx.fillStyle = ink
+  const size = cap / capRatio(ctx, infoFont)
+  ctx.font = infoFont(size)
+  // tracking so that "R 0387" spans 69 px as printed
+  const sample = 'R 0387'
+  const track = Math.max(0, (H * 0.0663 - ctx.measureText(sample).width) / (sample.length - 1))
   const num = String(card.collector_number ?? '').padStart(4, '0')
-  ctx.fillText(`${RARITY_LETTER[card.rarity] ?? ''} ${num}`.trim(), x, y1)
-  const setTxt = `${card.set.toUpperCase()} • DE`
-  ctx.fillText(setTxt, x, y2)
-  const bx = x + ctx.measureText(setTxt).width + s * 0.9
-  brush(ctx, bx, y2 - s * 0.32, s * 0.9, '#f1efe9')
-  const name = (artist || 'Unbekannt').toUpperCase()
-  const maxArtist = W * rightLimit - (bx + s * 0.8) - W * 0.02
-  const a = fitFont(ctx, name, (z) => `600 ${z}px ${INFO_FONT}`, s * 1.02, Math.max(W * 0.15, maxArtist))
-  ctx.font = `600 ${a}px ${INFO_FONT}`
-  ctx.fillText(name, bx + s * 0.8, y2)
-  ctx.font = `400 ${s * 0.9}px ${INFO_FONT}`
+  tracked(ctx, `${RARITY_LETTER[card.rarity] ?? ''} ${num}`.trim(), x, y1, track)
+  const end = tracked(ctx, `${card.set.toUpperCase()} • DE`, x, y2, track)
+  const bx = end + cap * (14 / 12)
+  brush(ctx, bx, y2, cap, ink)
+  const ax = bx + cap * (22 / 12)
+  const name = artist || 'Unbekannt'
+  const maxArtist = W * rightLimit - ax - W * 0.3
+  let artistCap = cap
+  const width = smallCaps(ctx, name, 0, 0, artistCap, 640, NAME_FONT, false)
+  if (width > Math.max(W * 0.15, maxArtist)) artistCap *= Math.max(W * 0.15, maxArtist) / width
+  smallCaps(ctx, name, ax, y2, artistCap, 640, NAME_FONT)
+  // right: where the copyright line is printed, same face and size
+  const rf = (z: number) => `400 ${z}px ${RULES_FONT}`
+  ctx.font = rf(cap / capRatio(ctx, rf))
   ctx.textAlign = 'right'
-  ctx.globalAlpha = 0.8
-  ctx.fillText('Proxy – nicht zum Verkauf', W * (fullArt ? 0.936 : 0.942), y2)
+  ctx.fillText('Proxy – nicht zum Verkauf', W * (fullArt ? 0.936 : 0.93), H * 0.9644)
   ctx.restore()
 }
