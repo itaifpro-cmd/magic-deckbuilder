@@ -25,8 +25,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-      # Bundle without the type-check gate so a deploy is never blocked by work-in-progress types
-      # (the CI workflow still runs the full type-check).
+      # Type-check + bundle
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         with:
