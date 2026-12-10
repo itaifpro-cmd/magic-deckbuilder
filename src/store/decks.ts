@@ -138,9 +138,9 @@ export const useDecks = create<DecksState>()(
       }
       const snapshot = (card: ScryfallCard | DeckCard, qty: number, explicit: boolean): DeckCard => {
         const base = isDeckCard(card) ? { ...card, qty } : toDeckCard(card, qty)
-        if (explicit) return base
+        if (explicit) return isDeckCard(card) ? base : { ...base, chosen: true }
         const fav = usePrints.getState().preferred(base.name)
-        return fav ? { ...fav, qty, category: base.category, foil: base.foil } : base
+        return fav ? { ...fav, qty, category: base.category, foil: base.foil, chosen: true } : base
       }
       return {
         decks: [],
@@ -225,7 +225,7 @@ export const useDecks = create<DecksState>()(
             const list = boardList(d, b)
             const old = list.find((c) => c.id === oldId)
             if (!old) return null
-            const next = isDeckCard(card) ? { ...card, qty: old.qty, category: old.category, foil: old.foil } : toDeckCard(card, old.qty, { category: old.category, foil: old.foil })
+            const next = isDeckCard(card) ? { ...card, qty: old.qty, category: old.category, foil: old.foil, chosen: true } : toDeckCard(card, old.qty, { category: old.category, foil: old.foil, chosen: true })
             if (next.id === oldId) return null
             const without = list.filter((c) => c.id !== oldId)
             const idx = list.findIndex((c) => c.id === oldId)

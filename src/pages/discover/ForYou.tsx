@@ -1,12 +1,12 @@
 /**
  * "Für dich" – suggestions from a taste profile over ALL saved decks (see lib/taste.ts):
  *  - commanders that match your profile, with a match % and the reasons behind it
- *    (several of your decks point to it, same themes, synergy cards you already own …)
+ *    (several of your decks point to it, same themes, same franchise …)
  *  - "Gleicher Stil, neue Farben" – same play style in colours you haven't played yet
  *  - high-synergy cards your most recent decks don't contain yet (one tap to add)
  * Works without any account or API key; the KI-Berater can refine further.
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { AnimatePresence, motion } from 'motion/react'
 import { clsx } from 'clsx'
@@ -20,7 +20,11 @@ import { toast } from '@/components/ui/toast'
 import { useAsync } from '@/hooks/useAsync'
 import { useDecks, type Deck } from '@/store/decks'
 import { useUi } from '@/store/ui'
-import { edhrecSlug, getTopCommanders } from '@/lib/edhrec'
+import { EDHREC_BRACKETS, EDHREC_THEMES, edhrecSlug, getTopCommanders } from '@/lib/edhrec'
+import { bracketSignals, effectiveBracket, estimateBracket } from '@/lib/bracket'
+import { getFranchise } from '@/lib/franchises'
+import { profileStats } from '@/lib/profileStats'
+import { SetIcon } from '@/components/cards/SetIcon'
 import { getCardById, imageById } from '@/lib/scryfall'
 import { computeTaste, readTasteCache, tasteKey, writeTasteCache, type CommanderMatch, type TasteProfile, type TasteProgress, type TasteResult } from '@/lib/taste'
 import { ListCardTile, PerRowSlider, formatDecks, useEdhrecDeckCreate, usePerRow } from './shared'
@@ -176,7 +180,7 @@ export function ForYou({ compact = false }: { compact?: boolean }) {
 
   return (
     <div className="space-y-10">
-      <ProfilePanel profile={result.profile} onRefresh={refresh} busy={!!progress} />
+      <ProfilePanel profile={result.profile} decks={decks} onRefresh={refresh} busy={!!progress} />
 
       <section>
         <SectionHead title="Commander, die zu dir passen" sub="Sortiert nach Übereinstimmung mit allen deinen Decks" progress={progress} />
@@ -300,7 +304,7 @@ function ProgressLine({ progress, small }: { progress: TasteProgress; small?: bo
 
 // ------------------------------------------------------------------ profile
 
-function ProfilePanel({ profile, onRefresh, busy }: { profile: TasteProfile; onRefresh: () => void; busy: boolean }) {
+function ProfilePanel({ profile, decks, onRefresh, busy }: { profile: TasteProfile; decks: Deck[]; onRefresh: () => void; busy: boolean }) {
   const [how, setHow] = useState(false)
   const maxShare = Math.max(...profile.themes.map((t) => t.share), 0.01)
   const missing = profile.decks.filter((d) => !d.found)
@@ -351,6 +355,8 @@ function ProfilePanel({ profile, onRefresh, busy }: { profile: TasteProfile; onR
         </div>
       </div>
 
+      <ProfileInsights profile={profile} decks={decks} />
+
       <AnimatePresence initial={false}>
         {how && (
           <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
@@ -364,7 +370,7 @@ function ProfilePanel({ profile, onRefresh, busy }: { profile: TasteProfile; onR
                   <b className="text-ink">Themen (32 %):</b> Aus allen deinen Commandern entsteht ein Themen-Mix (z. B. Tokens, +1/+1-Marken). Jeder Kandidat wird damit verglichen.
                 </li>
                 <li>
-                  <b className="text-ink">Franchise (16 %):</b> Aus welchen Welten deine Decks stammen – Commander und die Drucke, die du für die Karten gewählt hast (z. B. Final Fantasy, Warhammer 40K, Innistrad). Beliebte Commander deiner stärksten Franchises kommen als Kandidaten dazu. Ohne Franchise-Decks verteilt sich das Gewicht auf Ähnlichkeit und Themen. Welche Karten du schon hast, zählt nicht – du druckst sie ja ohnehin.
+                  <b className="text-ink">Franchise (16 %):</b> Aus welchen Welten deine Decks stammen – Commander und die Drucke, die du selbst gewählt hast (Druckauswahl, Lieblingsdruck, Franchise-Umwandlung; automatisch gesetzte Drucke zählen nicht) (z. B. Final Fantasy, Warhammer 40K, Innistrad). Beliebte Commander deiner stärksten Franchises kommen als Kandidaten dazu. Ohne Franchise-Decks verteilt sich das Gewicht auf Ähnlichkeit und Themen. Welche Karten du schon hast, zählt nicht – du druckst sie ja ohnehin.
                 </li>
                 <li>
                   <b className="text-ink">Gegenseitig ähnlich (9 %), Farben (6 %), Datenmenge (3 %).</b>
@@ -379,6 +385,173 @@ function ProfilePanel({ profile, onRefresh, busy }: { profile: TasteProfile; onR
         )}
       </AnimatePresence>
     </section>
+  )
+}
+
+// ------------------------------------------------------------------ profile insights
+
+const TYPE_COLORS: Record<string, string> = {
+  creature: 'bg-[#7fb069]',
+  spell: 'bg-[#5b9bd5]',
+  artifact: 'bg-[#a8a8b3]',
+  enchantment: 'bg-[#c39bd3]',
+  planeswalker: 'bg-[#e0a458]',
+  land: 'bg-[#8d6e63]',
+}
+
+function InsightBox({ title, children, className }: { title: string; children: ReactNode; className?: string }) {
+  return (
+    <div className={clsx('rounded-xl bg-surface-2/60 p-3 ring-1 ring-line', className)}>
+      <div className="mb-2 text-xs text-muted">{title}</div>
+      {children}
+    </div>
+  )
+}
+
+function ProfileInsights({ profile, decks }: { profile: TasteProfile; decks: Deck[] }) {
+  const stats = useMemo(() => profileStats(decks, (d) => effectiveBracket(d, estimateBracket(bracketSignals(d)))), [decks])
+  const themeSlugs = new Set(profile.themes.filter((t) => t.share >= 0.04).map((t) => t.slug))
+  const newThemes = EDHREC_THEMES.filter((t) => !themeSlugs.has(t.slug)).slice(0, 8)
+  const maxBracket = Math.max(1, ...Object.values(stats.brackets))
+  const printed = stats.topSets.length > 0
+  return (
+    <div className="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+      {stats.creatureTypes.length > 0 && (
+        <InsightBox title="Lieblings-Kreaturentypen">
+          <div className="flex flex-wrap gap-1.5">
+            {stats.creatureTypes.map((t, i) => (
+              <span key={t.type} className={clsx('rounded-full px-2 py-0.5 text-xs ring-1', i < 3 ? 'bg-gold/10 text-gold-2 ring-gold/30' : 'bg-white/5 text-ink-2 ring-line')} title={`${t.cards} Karten in ${t.decks} ${t.decks === 1 ? 'Deck' : 'Decks'}`}>
+                {t.type} <span className="text-muted">{t.cards}</span>
+              </span>
+            ))}
+          </div>
+        </InsightBox>
+      )}
+
+      <InsightBox title="Spielstil">
+        <div className="mb-2 flex items-baseline gap-4 text-sm">
+          <span>
+            <b className="text-lg font-semibold tabular-nums text-ink">{stats.avgMv.toFixed(2).replace('.', ',')}</b> <span className="text-xs text-muted">Ø Manawert</span>
+          </span>
+          {stats.partnerDecks > 0 && (
+            <span className="text-xs text-muted">
+              {stats.partnerDecks} {stats.partnerDecks === 1 ? 'Deck' : 'Decks'} mit zwei Commandern
+            </span>
+          )}
+        </div>
+        <div className="flex h-2 overflow-hidden rounded-full bg-surface-3">
+          {stats.typeMix.filter((t) => t.share > 0).map((t) => (
+            <span key={t.key} className={TYPE_COLORS[t.key]} style={{ width: `${t.share * 100}%` }} title={`${t.label}: ${Math.round(t.share * 100)} %`} />
+          ))}
+        </div>
+        <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-0.5 text-[11px] text-ink-2">
+          {stats.typeMix.map((t) => (
+            <span key={t.key} className="flex items-center gap-1.5">
+              <span className={clsx('h-2 w-2 shrink-0 rounded-full', TYPE_COLORS[t.key])} />
+              <span className="truncate">{t.label}</span>
+              <span className="ml-auto tabular-nums text-muted">{Math.round(t.share * 100)} %</span>
+            </span>
+          ))}
+        </div>
+      </InsightBox>
+
+      <InsightBox title="Brackets deiner Decks">
+        <div className="flex h-20 items-end gap-2">
+          {([1, 2, 3, 4, 5] as const).map((b) => (
+            <div key={b} className="flex flex-1 flex-col items-center gap-1" title={`Bracket ${b}: ${stats.brackets[b]} ${stats.brackets[b] === 1 ? 'Deck' : 'Decks'}`}>
+              <span className="text-[11px] tabular-nums text-muted">{stats.brackets[b] || ''}</span>
+              <span className={clsx('w-full rounded-t-md', stats.brackets[b] ? 'bg-gradient-to-t from-gold-deep to-gold-2' : 'bg-surface-3')} style={{ height: `${Math.max(4, (stats.brackets[b] / maxBracket) * 48)}px` }} />
+            </div>
+          ))}
+        </div>
+        <div className="mt-1 flex gap-2 text-center text-[11px] text-muted">
+          {EDHREC_BRACKETS.map((b) => (
+            <span key={b.value} className="flex-1 truncate" title={b.label}>
+              {b.n}
+            </span>
+          ))}
+        </div>
+        <p className="mt-1 text-[11px] text-muted">Gewähltes Bracket oder Schätzung aus den Karten</p>
+      </InsightBox>
+
+      {printed && (
+        <InsightBox title="Deine Drucke">
+          <div className="space-y-1">
+            {stats.eras.map((e) => (
+              <div key={e.key} className="flex items-center gap-2 text-[11px]">
+                <span className="w-36 shrink-0 truncate text-ink-2">{e.label}</span>
+                <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-3">
+                  <span className="block h-full rounded-full bg-gold/80" style={{ width: `${e.share * 100}%` }} />
+                </span>
+                <span className="w-8 text-right tabular-nums text-muted">{Math.round(e.share * 100)} %</span>
+              </div>
+            ))}
+          </div>
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
+            {stats.topSets.map((s) => (
+              <Link key={s.code} to={`/sets/${s.code}`} className="inline-flex items-center gap-1 rounded-full bg-white/5 px-2 py-0.5 text-[11px] text-ink-2 ring-1 ring-line hover:text-gold-2" title={`${s.name}: ${s.cards} Karten`}>
+                <SetIcon code={s.code} size={12} rarity="rare" /> <span className="max-w-[9rem] truncate">{s.name}</span> <span className="text-muted">{s.cards}</span>
+              </Link>
+            ))}
+          </div>
+          <p className="mt-2 text-[11px] text-muted">
+            {[
+              stats.fromChosen ? `Aus ${stats.chosenPrints} selbst gewählten Drucken` : stats.chosenPrints ? `Erst ${stats.chosenPrints} Drucke selbst gewählt – hier zählen noch alle` : 'Noch keine Drucke selbst gewählt – hier zählen die automatisch gewählten',
+              stats.ownArtworks ? `${stats.ownArtworks} eigene Artworks` : '',
+              stats.secretLair ? `${stats.secretLair} Secret-Lair-Drucke` : '',
+              stats.foils ? `${stats.foils} Foils` : '',
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+        </InsightBox>
+      )}
+
+      {profile.franchises.length > 0 && (
+        <InsightBox title="Deine Franchises">
+          <div className="space-y-1">
+            {profile.franchises.map((f) => {
+              const fr = getFranchise(f.id)
+              return (
+                <Link key={f.id} to={`/discover?fr=${f.id}`} className="flex items-center gap-2 rounded-md text-[11px] hover:text-gold-2" title={`In: ${f.decks.join(', ')}`}>
+                  {fr && <SetIcon code={fr.icon} size={13} rarity="mythic" />}
+                  <span className="w-32 shrink-0 truncate text-ink-2">{f.name}</span>
+                  <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-3">
+                    <span className="block h-full rounded-full bg-gold/80" style={{ width: `${f.share * 100}%` }} />
+                  </span>
+                  <span className="w-12 shrink-0 text-right text-muted">{f.decks.length} {f.decks.length === 1 ? 'Deck' : 'Decks'}</span>
+                </Link>
+              )
+            })}
+          </div>
+        </InsightBox>
+      )}
+
+      {(stats.untriedColors.length > 0 || newThemes.length > 0) && (
+        <InsightBox title="Noch nicht ausprobiert" className={clsx(profile.franchises.length > 0 && printed ? 'md:col-span-2 xl:col-span-1' : '')}>
+          {stats.untriedColors.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {stats.untriedColors.slice(0, 8).map((c) => (
+                <Link key={c.key} to={`/discover?c=${c.key}`} className="inline-flex items-center gap-1 rounded-full bg-white/5 px-2 py-0.5 text-[11px] text-ink-2 ring-1 ring-line hover:text-gold-2 hover:ring-gold/40">
+                  <ColorPips colors={c.colors} size={11} /> {c.name}
+                </Link>
+              ))}
+              {stats.untriedColors.length > 8 && <span className="self-center text-[11px] text-muted">+{stats.untriedColors.length - 8}</span>}
+            </div>
+          )}
+          {newThemes.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {newThemes.map((t) => (
+                <Link key={t.slug} to={`/discover?theme=${t.slug}`} className="rounded-full bg-white/5 px-2 py-0.5 text-[11px] text-ink-2 ring-1 ring-line hover:text-gold-2 hover:ring-gold/40">
+                  {t.label}
+                </Link>
+              ))}
+            </div>
+          )}
+          <p className="mt-2 text-[11px] text-muted">Farbkombinationen und Themen, die in deinen Decks fehlen – antippen zum Entdecken.</p>
+        </InsightBox>
+      )}
+    </div>
   )
 }
 
