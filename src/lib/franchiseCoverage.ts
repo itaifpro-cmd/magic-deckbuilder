@@ -53,13 +53,17 @@ export function applyCoverageToDeck(deck: Deck, cov: Coverage): number {
     ['commander', deck.commanders],
     ['main', deck.cards],
   ]
+  const checked: string[] = []
   for (const [board, entries] of boards)
     for (const e of entries) {
       const options = e.oracleId ? cov.prints.get(e.oracleId) : undefined
+      if (options?.length) checked.push(e.name)
       if (!options?.length || options.some((p) => p.id === e.id)) continue
       const pick = options.find((p) => isFav(p.id)) ?? options[0]
       swaps.push({ fromId: e.id, board, card: pick })
     }
   if (swaps.length) useDecks.getState().applyPrintSwaps(deck.id, swaps)
+  // every card with a franchise print was checked – counts as "looked at"
+  if (checked.length) useDecks.getState().markPrintSeen(deck.id, checked)
   return swaps.length
 }

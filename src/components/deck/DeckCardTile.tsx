@@ -6,7 +6,7 @@
 import { memo, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { clsx } from 'clsx'
-import { ChevronDown, ChevronLeft, ChevronRight, Images, Minus, Plus } from 'lucide-react'
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Images, Minus, Plus } from 'lucide-react'
 import { CardImage } from '@/components/cards/CardImage'
 import { SetIcon } from '@/components/cards/SetIcon'
 import { useDecks, type Board, type DeckCard } from '@/store/decks'
@@ -70,6 +70,7 @@ export const DeckCardTile = memo(function DeckCardTile({
   // basic lands always have dozens of artworks – no hint needed
   const arts = useArtCount(card.oracleId, showArts && !/\bBasic\b/.test(card.typeLine))
   const setQty = (q: number) => useDecks.getState().setQty(deckId, card.id, q, board)
+  const seen = !!(card.chosen || card.printSeen)
   const count = prints ? usable(prints, card.id).length : undefined
   const idx = prints ? usable(prints, card.id).findIndex((p) => p.id === card.id) : -1
 
@@ -109,12 +110,16 @@ export const DeckCardTile = memo(function DeckCardTile({
             {warn && <span className="pointer-events-none absolute inset-0 rounded-[4.75%/3.5%] ring-2 ring-inset ring-danger/70" />}
             {showArts && arts !== undefined && arts > 1 && (
               <span
-                className={clsx('pointer-events-none absolute flex items-center gap-1 rounded-full bg-black/80 px-1.5 py-0.5 text-[11px] font-semibold text-white shadow ring-1 ring-white/20 backdrop-blur transition [@media(pointer:fine)]:group-hover/dc:opacity-0', card.backImage ? 'bottom-[calc(8%+4px)] right-[calc(6%+2.25rem)]' : 'bottom-[7%] right-1.5')}
-                title={`${arts} verschiedene Artworks – klicken zum Wählen`}
+                className={clsx(
+                  'pointer-events-none absolute flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[11px] font-semibold shadow ring-1 backdrop-blur transition [@media(pointer:fine)]:group-hover/dc:opacity-0',
+                  seen ? 'bg-success/90 text-white ring-white/30' : 'bg-black/80 text-white ring-white/20',
+                  card.backImage ? 'bottom-[calc(8%+4px)] right-[calc(6%+2.25rem)]' : 'bottom-[7%] right-1.5',
+                )}
+                title={seen ? `${arts} Artworks – Version schon ${card.chosen ? 'gewählt' : 'angeschaut'}` : `${arts} verschiedene Artworks – klicken zum Wählen`}
               >
-                <Images size={12} aria-hidden="true" className="text-gold-2" />
+                {seen ? <Check size={12} strokeWidth={3} aria-hidden="true" /> : <Images size={12} aria-hidden="true" className="text-gold-2" />}
                 {arts}
-                <span className="sr-only"> verschiedene Artworks verfügbar</span>
+                <span className="sr-only">{seen ? ' Artworks, Version schon angeschaut' : ' verschiedene Artworks verfügbar'}</span>
               </span>
             )}
             {/* quick print switch (desktop hover) */}
@@ -130,6 +135,7 @@ export const DeckCardTile = memo(function DeckCardTile({
                 onClick={async () => {
                   await ensurePrints()
                   setMenu(btnRef.current?.getBoundingClientRect() ?? null)
+                  useDecks.getState().markPrintSeen(deckId, [card.name])
                 }}
                 className="flex min-w-0 flex-1 items-center justify-center gap-1 rounded-full px-1 py-1 text-[11px] font-semibold text-white/90 hover:bg-white/15"
                 title="Version wählen"
