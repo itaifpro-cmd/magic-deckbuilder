@@ -22,7 +22,7 @@ import { FranchisePicker } from '@/components/search/FilterPanel'
 import { useAsync } from '@/hooks/useAsync'
 import { EDHREC_BRACKETS, commanderCardLists, edhrecSlug, getAverageDeckDetailed, getCommanderPage, type EdhrecCommanderPage } from '@/lib/edhrec'
 import { cardImage, getCardsByNames, imageById, type Color } from '@/lib/scryfall'
-import { cardLinks, deckLinks } from '@/lib/links'
+import { cardLinks, deckLinks, type ExternalLink as LinkItem } from '@/lib/links'
 import { getFranchise } from '@/lib/franchises'
 import { applyCoverageToDeck, franchiseCoverage, type Coverage } from '@/lib/franchiseCoverage'
 import { DeckImageList, ListCardTile, PerRowSlider, formatDecks, useEdhrecDeckCreate, usePerRow } from '@/pages/discover/shared'
@@ -132,7 +132,7 @@ export default function CommanderDetail() {
               </Button>
               <FranchiseCheck name={name} variant={variant} variantLabel={variantLabel} deckCards={deck?.groups.flatMap((g) => g.cards) ?? []} commanderIds={deck?.commanderIds ?? []} />
             </div>
-            <ExternalLinks links={[...deckLinks({ commanders: [{ name }], sourceUrl: deck?.sourceUrl, source: 'edhrec' }), ...cardLinks({ name, id: cardId }, { commander: true }).filter((l) => l.group === 'buy')]} compact className="mt-5" />
+            <ExternalLinks links={uniqueLinks([...deckLinks({ commanders: [{ name }], sourceUrl: deck?.sourceUrl, source: 'edhrec' }), ...cardLinks({ name, id: cardId }, { commander: true }).filter((l) => l.group === 'buy')])} compact className="mt-5" />
           </div>
         </div>
       </header>
@@ -389,4 +389,11 @@ function CombosArticles({ page }: { page: EdhrecCommanderPage }) {
       )}
     </section>
   )
+}
+
+/** Drop links that point to the same page (e.g. "Quelle: EDHREC" = the average deck link); first wins. */
+function uniqueLinks(links: LinkItem[]): LinkItem[] {
+  const norm = (u: string) => u.replace(/\/+$/, '').toLowerCase()
+  const seen = new Set<string>()
+  return links.filter((l) => !seen.has(norm(l.url)) && !!seen.add(norm(l.url)))
 }

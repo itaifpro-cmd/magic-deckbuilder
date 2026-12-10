@@ -208,6 +208,7 @@ export function passUntil(s: GameState, pred: (s: GameState) => boolean, max = 3
       const d = s.pending
       if (d.kind === 'declareAttackers') s = act(s, { type: 'answer', playerId: h, decisionId: d.id, answer: { kind: 'attackers', attackers: [] } })
       else if (d.kind === 'declareBlockers') s = act(s, { type: 'answer', playerId: h, decisionId: d.id, answer: { kind: 'blockers', blocks: [] } })
+      else if (d.kind === 'chooseCards') s = act(s, { type: 'answer', playerId: h, decisionId: d.id, answer: { kind: 'cards', cardIds: d.cardIds.slice(0, d.min) } })
       else throw new Error(`unexpected decision ${d.kind}`)
     } else s = act(s, { type: 'pass', playerId: h })
   }
@@ -227,8 +228,15 @@ export function place(s: GameState, pid: PlayerId, name: string, zone: ZoneName,
     const ii = internal(d)
     const prev = ii.phase
     ii.phase = 'mulligan'
-    const id = Object.values(d.cards).find((c) => c.owner === pid && d.defs[c.defKey]?.name === name && c.zone !== zone)?.id
-    if (!id) throw new Error(`no free ${name} for ${pid}`)
+    const cands = Object.values(d.cards).filter((c) => c.owner === pid && d.defs[c.defKey]?.name === name)
+    const id = (cands.find((c) => c.zone === 'library') ?? cands.find((c) => c.zone !== zone && c.zone !== 'battlefield'))?.id
+    if (!id) {
+      if (cands.some((c) => c.zone === zone)) {
+        ii.phase = prev
+        return
+      }
+      throw new Error(`no free ${name} for ${pid}`)
+    }
     moveCard(d, id, zone, { silent: true, tapped: opts.tapped })
     if (zone === 'battlefield') d.cards[id].summoningSick = !!opts.sick
     ii.phase = prev

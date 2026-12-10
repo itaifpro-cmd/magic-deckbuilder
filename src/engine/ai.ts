@@ -3,7 +3,7 @@
  * responses and answers for every decision kind. One decision per call.
  */
 import type { AIProfile, CardId, Decision, DecisionAnswer, ForgeAbility, GameState, ManaColor, ParsedScript, PlayerId, PlayOption, TargetRef } from './types'
-import { defOf, internal, opponents, player, rand } from './util'
+import { defOf, internal, opponents, player } from './util'
 import { characteristics, faceData, hasKeyword, isCreature, parseTypeLine, powerOf, toughnessOf } from './views'
 import { abilityByKey, chainKeys, chainRequirements, type ChainReq } from './targets'
 import { amountBase } from './amounts'
@@ -22,6 +22,17 @@ export type AIAction =
 
 function profile(s: GameState, pid: PlayerId): AIProfile {
   return s.players.find((p) => p.id === pid)?.ai ?? { personality: 'midrange', difficulty: 'normal' }
+}
+
+let salt = 0
+/** Pseudo random number that does not mutate the (possibly frozen) state. */
+function rand(s: GameState): number {
+  salt = (salt + 1) | 0
+  let t = (s.rng ^ Math.imul(salt, 0x9e3779b9) ^ Math.imul(s.nextId, 0x85ebca6b)) | 0
+  t = (t + 0x6d2b79f5) | 0
+  t = Math.imul(t ^ (t >>> 15), t | 1)
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296
 }
 
 function noise(s: GameState, pid: PlayerId, amp: number): number {

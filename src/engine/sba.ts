@@ -122,6 +122,48 @@ function sbaOnce(s: GameState): boolean {
   return changed
 }
 
+/** Read-only check: would state-based actions change anything? (cheap on frozen states) */
+export function sbaPending(s: GameState): boolean {
+  const ii = internal(s)
+  if (ii.drewFromEmpty.length) return true
+  for (const p of s.players) {
+    if (p.eliminated) continue
+    if (p.life <= 0 || p.poison >= 10) return true
+    for (const k in p.commanderDamage) if (p.commanderDamage[k] >= s.rules.commanderDamageLimit) return true
+    for (const zone of ['graveyard', 'exile', 'hand', 'library', 'command'] as const) {
+      if (zone === 'library') continue
+      for (const id of p[zone]) if (s.cards[id]?.isToken) return true
+    }
+  }
+  const legends = new Set<string>()
+  for (const id of s.battlefield) {
+    const c = s.cards[id]
+    if ((c.counters['+1/+1'] ?? 0) > 0 && (c.counters['-1/-1'] ?? 0) > 0) return true
+    const ch = characteristics(s, id)
+    if (ch.types.includes('Creature')) {
+      const t = ch.toughness ?? 0
+      if (t <= 0) return true
+      if (!ch.kw.has('indestructible') && (c.damage >= t || (c.damagedByDeathtouch && c.damage > 0))) return true
+    }
+    if (ch.types.includes('Planeswalker') && (c.counters.loyalty ?? 0) <= 0) return true
+    if (ch.types.includes('Battle') && c.counters.defense !== undefined && c.counters.defense <= 0) return true
+    if (ch.subtypes.includes('Aura')) {
+      const host = c.attachedTo ? s.cards[c.attachedTo] : undefined
+      if (!host || host.zone !== 'battlefield') return true
+    }
+    if (c.attachedTo && ch.subtypes.includes('Equipment')) {
+      const host = s.cards[c.attachedTo]
+      if (!host || host.zone !== 'battlefield' || !characteristics(s, c.attachedTo).types.includes('Creature')) return true
+    }
+    if (ch.supertypes.includes('Legendary')) {
+      const k = `${c.controller}|${ch.name}`
+      if (legends.has(k)) return true
+      legends.add(k)
+    }
+  }
+  return false
+}
+
 /** Repeat state-based actions until nothing changes. */
 export function checkSBA(s: GameState): boolean {
   let any = false

@@ -4,12 +4,32 @@ import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router'
 import { AnimatePresence, motion } from 'motion/react'
 import { clsx } from 'clsx'
-import { Crown, Layers, Newspaper, Plus, Search, Settings, Swords, type LucideIcon } from 'lucide-react'
+import {
+  Ban,
+  Compass,
+  Crown,
+  Download,
+  HardDrive,
+  KeyRound,
+  Layers,
+  Library,
+  Newspaper,
+  Plus,
+  Search,
+  Settings,
+  Swords,
+  Trophy,
+  Upload,
+  Wand2,
+  type LucideIcon,
+} from 'lucide-react'
 import { useUi } from '@/store/ui'
 import { useFavorites } from '@/store/favorites'
 import { useDecks } from '@/store/decks'
 import { useDebounced } from '@/hooks/useAsync'
-import { cardImage, searchCards, type ScryfallCard } from '@/lib/scryfall'
+import { cardImage, isCommanderEligible, searchCards, type ScryfallCard } from '@/lib/scryfall'
+import { cardsUrl } from '@/lib/searchQuery'
+import { useInstall } from '@/lib/install'
 import { SetIcon } from '@/components/cards/SetIcon'
 import { ManaCost } from '@/components/cards/ManaCost'
 import { Spinner } from '@/components/ui/controls'
@@ -30,6 +50,7 @@ export function CommandPalette() {
   const openCard = useUi((s) => s.openCard)
   const navigate = useNavigate()
   const recent = useFavorites((s) => s.recent)
+  const install = useInstall()
   const [q, setQ] = useState('')
   const dq = useDebounced(q.trim(), 220)
   const [results, setResults] = useState<ScryfallCard[]>([])
@@ -70,23 +91,26 @@ export function CommandPalette() {
 
   const commands: Cmd[] = useMemo(
     () => [
-      {
-        id: 'new-deck',
-        label: 'Neues Deck erstellen',
-        icon: Plus,
-        run: () => {
-          close()
-          navigate('/decks?new=1')
-        },
-      },
-      { id: 'play', label: 'Spiel starten', hint: 'gegen KI-Gegner', icon: Swords, run: go('/play') },
-      { id: 'commander', label: 'Commander entdecken', icon: Crown, run: go('/commander') },
+      { id: 'new-deck', label: 'Neues Deck erstellen', icon: Plus, run: go('/decks?new=1') },
+      { id: 'import', label: 'Moxfield-Deck importieren', hint: 'Link oder Liste', icon: Upload, run: go('/decks?import=1') },
       { id: 'decks', label: 'Meine Decks', icon: Layers, run: go('/decks') },
-      { id: 'news', label: 'News & Sets', icon: Newspaper, run: go('/news') },
+      { id: 'cards', label: 'Karten suchen', hint: 'Filter, Sets, Franchises', icon: Search, run: go('/cards') },
+      { id: 'discover', label: 'Commander entdecken', icon: Compass, run: go('/discover') },
+      { id: 'top', label: 'Top-Listen', hint: 'beliebt, Salt, Game Changers', icon: Trophy, run: go('/discover?tab=top') },
+      { id: 'advisor', label: 'KI-Berater', hint: 'Commander nach Spielstil', icon: Wand2, run: go('/advisor') },
+      { id: 'sets', label: 'Sets', hint: 'erschienen & demnächst', icon: Library, run: go('/sets') },
+      { id: 'news', label: 'News', icon: Newspaper, run: go('/news') },
+      { id: 'bans', label: 'Bannliste', icon: Ban, run: go('/news?tab=bans') },
+      { id: 'play', label: 'Spiel starten', hint: 'gegen KI-Gegner', icon: Swords, run: go('/play') },
       { id: 'settings', label: 'Einstellungen & Profil', icon: Settings, run: go('/settings') },
+      { id: 'ai-key', label: 'Claude API-Key', hint: 'Einstellungen', icon: KeyRound, run: go('/settings#ai') },
+      { id: 'backup', label: 'Backup erstellen / einspielen', icon: HardDrive, run: go('/settings#daten') },
+      ...(install.canPrompt
+        ? [{ id: 'install', label: 'Als App installieren', icon: Download, run: () => (close(), void install.install()) }]
+        : []),
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
+    [install.canPrompt],
   )
 
   const decks = useDecks((s) => s.decks)
@@ -99,13 +123,20 @@ export function CommandPalette() {
           .slice(0, 4)
           .map((d) => ({ kind: 'cmd', cmd: { id: `deck-${d.id}`, label: d.name, hint: 'Deck öffnen', icon: Layers, run: go(`/decks/${d.id}`) } }))
       : []
-    if (dq.length >= 2) return [...results.map((card) => ({ kind: 'card' as const, card })), ...deckCmds, ...cmds.map((cmd) => ({ kind: 'cmd' as const, cmd }))]
+    if (dq.length >= 2) {
+      const extra: Item[] = []
+      const cmdr = results.find(isCommanderEligible)
+      if (cmdr)
+        extra.push({ kind: 'cmd', cmd: { id: 'cmdr', label: `Decks mit ${cmdr.name.split(' // ')[0]} als Commander`, hint: 'EDHREC', icon: Crown, run: go(`/discover?commander=${encodeURIComponent(cmdr.name)}`) } })
+      extra.push({ kind: 'cmd', cmd: { id: 'all', label: `Alle Ergebnisse für „${dq}“`, hint: 'Kartensuche', icon: Search, run: go(cardsUrl({ text: dq })) } })
+      return [...results.map((card) => ({ kind: 'card' as const, card })), ...extra, ...deckCmds, ...cmds.map((cmd) => ({ kind: 'cmd' as const, cmd }))]
+    }
     return [
       ...cmds.map((cmd) => ({ kind: 'cmd' as const, cmd })),
       ...recent.slice(0, 6).map((r) => ({ kind: 'recent' as const, name: r.name, id: r.id, image: r.image })),
     ]
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q, dq, results, recent, decks])
+  }, [q, dq, results, recent, decks, commands])
 
   useEffect(() => setActive(0), [items.length, dq])
 
@@ -156,7 +187,7 @@ export function CommandPalette() {
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
                 onKeyDown={onKey}
-                placeholder="Karte, Commander oder Befehl … (Scryfall-Syntax geht auch)"
+                placeholder="Karte, Commander oder Befehl …"
                 className="h-14 flex-1 bg-transparent text-[16px] outline-none placeholder:text-muted"
               />
               {loading && <Spinner className="h-4 w-4" />}
@@ -208,7 +239,7 @@ export function CommandPalette() {
             <div className="hidden items-center gap-4 border-t border-line px-4 py-2 text-[11px] text-muted md:flex">
               <span>↑↓ auswählen</span>
               <span>↵ öffnen</span>
-              <span className="ml-auto">Daten: Scryfall</span>
+              <span className="ml-auto">Scryfall-Syntax möglich · Daten: Scryfall</span>
             </div>
           </motion.div>
         </div>
