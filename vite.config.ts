@@ -51,6 +51,12 @@ export default defineConfig({
             options: { cacheName: 'symbols', expiration: { maxEntries: 1500, maxAgeSeconds: 60 * 60 * 24 * 90 }, cacheableResponse: { statuses: [0, 200] } },
           },
           {
+            // self-hosted product photos of the sets (not precached – loaded when a set tile is shown)
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/set-products/'),
+            handler: 'CacheFirst',
+            options: { cacheName: 'set-products', expiration: { maxEntries: 2500, maxAgeSeconds: 60 * 60 * 24 * 180 }, cacheableResponse: { statuses: [200] } },
+          },
+          {
             urlPattern: /^https:\/\/api\.scryfall\.com\//,
             handler: 'StaleWhileRevalidate',
             options: { cacheName: 'scryfall-api', expiration: { maxEntries: 800, maxAgeSeconds: 60 * 60 * 24 * 3 } },

@@ -18,6 +18,8 @@ import { getSet, getSets, searchCards, type ScryfallSet } from '@/lib/scryfall'
 import { franchiseForSet } from '@/lib/franchises'
 import { setLinks } from '@/lib/links'
 import { useSetArt } from '@/lib/artwork'
+import { productImage, useSetProducts, type SetProduct } from '@/lib/setProducts'
+import { ProductLayer } from '@/components/illustrations/SetArt'
 import { useUi } from '@/store/ui'
 import { cardsUrl } from '@/lib/searchQuery'
 import { formatDate, isFuture, relativeDays } from '@/lib/dates'
@@ -34,6 +36,7 @@ export default function SetDetail() {
   const set = setQ.data
   const announced = (news.upcoming as { name: string; code: string; releaseDate: string; description: string; url: string; hasCommanderDecks: boolean }[]).find((u) => u.code === lc)
   const setNews = news.news.filter((n) => (n as { setCode?: string }).setCode?.toLowerCase() === lc)
+  const products = useSetProducts(lc) ?? []
 
   const related = useMemo(() => {
     if (!set || !allQ.data) return { parent: undefined as ScryfallSet | undefined, children: [] as ScryfallSet[], siblings: [] as ScryfallSet[] }
@@ -113,6 +116,7 @@ export default function SetDetail() {
         icon={<SetIcon code={set.code} src={set.icon_svg_uri} rarity={future ? 'rare' : 'mythic'} size={64} title={set.name} />}
         title={set.name}
         artCode={set.card_count > 0 ? set.code : undefined}
+        product={products[0]}
         eyebrow={SET_TYPE_LABEL[set.set_type] ?? set.set_type}
         bgIcon={<SetIcon code={set.code} src={set.icon_svg_uri} rarity="common" size={260} />}
         meta={[
@@ -158,6 +162,8 @@ export default function SetDetail() {
           ))}
         </div>
       )}
+
+      {products.length > 0 && <ProductStrip products={products} />}
 
       {setNews.length > 0 && (
         <div className="mb-8 grid gap-2 md:grid-cols-2">
@@ -220,7 +226,7 @@ function BackLink() {
   )
 }
 
-function Header({ icon, bgIcon, title, eyebrow, meta, children, artCode }: { icon: ReactNode; bgIcon?: ReactNode; title: string; eyebrow?: string; meta: ReactNode[]; children?: ReactNode; artCode?: string }) {
+function Header({ icon, bgIcon, title, eyebrow, meta, children, artCode, product }: { icon: ReactNode; bgIcon?: ReactNode; title: string; eyebrow?: string; meta: ReactNode[]; children?: ReactNode; artCode?: string; product?: SetProduct }) {
   const art = useSetArt(artCode, !!artCode)
   const openCard = useUi((s) => s.openCard)
   const [loaded, setLoaded] = useState(false)
@@ -236,6 +242,7 @@ function Header({ icon, bgIcon, title, eyebrow, meta, children, artCode }: { ico
           />
           <div className="absolute inset-0 bg-gradient-to-t from-surface via-surface/90 to-transparent max-md:top-0 max-md:h-64 md:bg-gradient-to-r md:from-surface md:from-[30%] md:via-surface/80 md:via-[50%] md:to-surface/10" />
           <div className="absolute inset-x-0 bottom-0 top-64 bg-surface md:hidden" />
+          {product && <ProductLayer product={product} className="right-4 top-12 h-48 max-w-[45%] md:bottom-8 md:right-10 md:top-14 md:h-auto md:max-w-[28%]" />}
           <button
             type="button"
             onClick={() => openCard({ name: art.name, id: art.id })}
@@ -266,5 +273,40 @@ function Meta({ icon, children }: { icon?: ReactNode; children: ReactNode }) {
       {icon}
       {children}
     </span>
+  )
+}
+
+/** All sealed products of the set – display, collector display, bundle, boosters, commander decks … */
+function ProductStrip({ products }: { products: SetProduct[] }) {
+  const [broken, setBroken] = useState<Set<number>>(() => new Set())
+  const shown = products.filter((p) => !broken.has(p.id))
+  if (!shown.length) return null
+  return (
+    <section className="mb-8">
+      <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold tracking-tight">
+        <Package size={18} className="text-gold" /> Produkte
+        <span className="text-sm font-normal text-muted">{shown.length}</span>
+      </h2>
+      <Carousel itemClassName="w-[40%] sm:w-[180px]">
+        {shown.map((p) => (
+          <figure key={p.id} className="m-0 flex h-full flex-col gap-2 rounded-2xl border border-line bg-surface p-3" title={p.name}>
+            <div className="grid aspect-square place-items-center rounded-xl bg-[radial-gradient(circle_at_50%_40%,rgb(var(--acc-rgb)/.12),transparent_70%)]">
+              <img
+                src={productImage(p)}
+                alt={p.name}
+                loading="lazy"
+                decoding="async"
+                onError={() => setBroken((b) => new Set(b).add(p.id))}
+                className="max-h-full max-w-full object-contain drop-shadow-[0_8px_14px_rgba(0,0,0,.6)]"
+              />
+            </div>
+            <figcaption className="min-w-0">
+              <div className="text-[11px] font-medium uppercase tracking-wide text-gold-2/80">{p.kind}</div>
+              <div className="line-clamp-2 text-xs leading-snug text-ink-2">{p.name}</div>
+            </figcaption>
+          </figure>
+        ))}
+      </Carousel>
+    </section>
   )
 }

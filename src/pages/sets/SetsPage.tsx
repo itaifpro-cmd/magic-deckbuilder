@@ -251,7 +251,7 @@ function SetTile({ set, index, showFranchise }: { set: ScryfallSet; index: numbe
         className="group block h-full overflow-hidden rounded-2xl border border-line bg-surface transition hover:-translate-y-0.5 hover:border-line-strong hover:bg-surface-2 hover:shadow-[0_16px_40px_-18px_rgba(0,0,0,.9)]"
         title={set.name}
       >
-        <SetBanner code={set.code} iconSrc={set.icon_svg_uri} rarity={future ? 'mythic' : 'rare'} className="aspect-[16/9]" imgClassName="group-hover:scale-[1.05]" iconSize={20}>
+        <SetBanner product code={set.code} iconSrc={set.icon_svg_uri} rarity={future ? 'mythic' : 'rare'} className="aspect-[16/9]" imgClassName="group-hover:scale-[1.05]" iconSize={20}>
           {(future || set.set_type === 'commander') && (
             <div className="absolute right-1.5 top-1.5 flex gap-1">
               {future && <span className="rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-semibold text-gold-2 ring-1 ring-gold/40 backdrop-blur">Demnächst</span>}
