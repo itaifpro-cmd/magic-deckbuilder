@@ -69,7 +69,7 @@ export default function SharedDeckPage() {
           <div className="flex gap-2">
             {d.commanders.map((c) => (
               <div key={c.id} className="w-36 md:w-44">
-                <CardImage card={{ name: c.name, id: c.id, image: c.image, backImage: c.backImage, typeLine: c.typeLine }} />
+                <CardImage detail card={{ name: c.name, id: c.id, image: c.image, backImage: c.backImage, typeLine: c.typeLine }} />
               </div>
             ))}
           </div>
@@ -106,7 +106,7 @@ export default function SharedDeckPage() {
             <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6 xl:grid-cols-8">
               {g.cards.map((c) => (
                 <div key={c.id} className="relative">
-                  <CardImage card={{ name: c.name, id: c.id, image: c.image, backImage: c.backImage, typeLine: c.typeLine }} />
+                  <CardImage detail card={{ name: c.name, id: c.id, image: c.image, backImage: c.backImage, typeLine: c.typeLine }} />
                   {c.qty > 1 && <span className="absolute left-1.5 top-1.5 rounded-full bg-black/80 px-1.5 text-xs font-bold text-ink ring-1 ring-white/15">×{c.qty}</span>}
                 </div>
               ))}

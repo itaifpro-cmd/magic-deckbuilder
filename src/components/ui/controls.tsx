@@ -118,7 +118,7 @@ export function Toggle({ checked, onChange, label, description }: { checked: boo
         {description && <span className="block text-xs text-muted">{description}</span>}
       </span>
       <span className={clsx('relative h-6 w-11 shrink-0 rounded-full transition', checked ? 'bg-gold' : 'bg-surface-3 ring-1 ring-line-strong')}>
-        <motion.span layout className={clsx('absolute top-0.5 h-5 w-5 rounded-full shadow', checked ? 'right-0.5 bg-[#1b1206]' : 'left-0.5 bg-ink-2')} transition={{ type: 'spring', stiffness: 600, damping: 35 }} />
+        <motion.span layout className={clsx('absolute top-0.5 h-5 w-5 rounded-full shadow', checked ? 'right-0.5 bg-on-gold' : 'left-0.5 bg-ink-2')} transition={{ type: 'spring', stiffness: 600, damping: 35 }} />
       </span>
     </button>
   )

@@ -16,6 +16,6 @@ export const NAV: NavItem[] = [
   { to: '/precons', label: 'Precons', icon: Package, match: (p) => p.startsWith('/precons') },
   { to: '/decks', label: 'Decks', icon: Layers, match: (p) => p.startsWith('/decks'), mobile: true },
   { to: '/discover', label: 'Entdecken', icon: Compass, match: (p) => p.startsWith('/discover') || p.startsWith('/commander') || p.startsWith('/advisor'), mobile: true },
-  { to: '/news', label: 'News', icon: Newspaper, match: (p) => p.startsWith('/news') },
+  { to: '/news', label: 'News', icon: Newspaper, match: (p) => p.startsWith('/news') || p.startsWith('/gamechangers') },
   { to: '/play', label: 'Spielen', icon: Swords, match: (p) => p.startsWith('/play'), mobile: true },
 ]

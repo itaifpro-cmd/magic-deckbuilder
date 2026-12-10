@@ -22,6 +22,7 @@ export const CardTile = memo(function CardTile({
   index = 0,
   className,
   dim,
+  status = true,
 }: {
   card: ScryfallCard
   onClick?: () => void
@@ -32,11 +33,12 @@ export const CardTile = memo(function CardTile({
   index?: number
   className?: string
   dim?: boolean
+  status?: boolean
 }) {
   const openCard = useUi((s) => s.openCard)
   return (
     <motion.div variants={itemVariants} initial={index < 30 ? 'hidden' : false} animate="show" className={clsx('group/tile relative flex flex-col gap-1.5', className)}>
-      <CardImage card={cardLikeFromScryfall(card)} onClick={onClick ?? (() => openCard(card))} badge={badge} dim={dim} />
+      <CardImage card={cardLikeFromScryfall(card)} onClick={onClick ?? (() => openCard(card))} badge={badge} dim={dim} status={status} />
       <div className="flex items-center gap-1.5 px-0.5">
         <SetIcon code={card.set} rarity={card.rarity} size={14} title={`${card.set_name} · ${card.rarity}`} />
         <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink-2" title={card.name}>

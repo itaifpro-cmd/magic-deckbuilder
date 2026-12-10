@@ -42,7 +42,7 @@ export const ListCardTile = memo(function ListCardTile({
         onClick={onClick ?? (() => openCard({ name: card.name, id: card.id }))}
         badge={
           rank ? (
-            <span className={clsx('grid h-7 min-w-7 place-items-center rounded-full px-1.5 text-xs font-bold shadow-lg ring-1 backdrop-blur', rank <= 3 ? 'bg-gold text-[#1b1206] ring-gold-2' : 'bg-black/75 text-ink ring-white/15')}>
+            <span className={clsx('grid h-7 min-w-7 place-items-center rounded-full px-1.5 text-xs font-bold shadow-lg ring-1 backdrop-blur', rank <= 3 ? 'bg-gold text-on-gold ring-gold-2' : 'bg-black/75 text-ink ring-white/15')}>
               {rank}
             </span>
           ) : undefined
@@ -95,7 +95,7 @@ export function DeckImageList({ groups, perRow, commanderIds, commanderNames }: 
           <GroupHeader title="Commander" count={commanderIds.length} />
           <div className="grid gap-2 md:gap-3" style={cols}>
             {commanderIds.map((id, i) => (
-              <CardImage key={id} card={{ name: commanderNames?.[i] ?? 'Commander', id, image: imageById(id, size) }} />
+              <CardImage key={id} detail card={{ name: commanderNames?.[i] ?? 'Commander', id, image: imageById(id, size) }} />
             ))}
           </div>
         </section>
@@ -106,6 +106,7 @@ export function DeckImageList({ groups, perRow, commanderIds, commanderNames }: 
           <div className="grid gap-2 md:gap-3" style={cols}>
             {g.cards.map((c) => (
               <CardImage
+                detail
                 key={c.name}
                 card={{ name: c.name, id: c.id, image: c.id ? imageById(c.id, size) : undefined }}
                 badge={c.qty > 1 ? <span className="grid h-6 min-w-6 place-items-center rounded-full bg-black/75 px-1.5 text-xs font-bold text-gold-2 ring-1 ring-gold/40">{c.qty}×</span> : undefined}

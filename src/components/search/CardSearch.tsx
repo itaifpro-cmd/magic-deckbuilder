@@ -153,7 +153,7 @@ export function CardSearch({
           >
             <SlidersHorizontal size={16} />
             Filter
-            {activeCount > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-gold px-1 text-[11px] font-bold text-[#1b1206]">{activeCount}</span>}
+            {activeCount > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-gold px-1 text-[11px] font-bold text-on-gold">{activeCount}</span>}
           </button>
           <SortControl filters={filters} onChange={patch} disabled={isDefault} />
           <label className="hidden h-11 items-center gap-2 rounded-xl bg-surface-2 px-3 text-muted ring-1 ring-line sm:flex" title="Kartengröße">
@@ -360,7 +360,7 @@ const ResultTile = memo(function ResultTile({
               }}
               className={clsx(
                 'grid h-9 w-9 place-items-center rounded-full shadow-lg ring-1 backdrop-blur transition active:scale-90',
-                added ? 'bg-success text-[#06251a] ring-success' : 'bg-gold text-[#1b1206] ring-gold-2/60 hover:brightness-110',
+                added ? 'bg-success text-[#06251a] ring-success' : 'bg-gold text-on-gold ring-gold-2/60 hover:brightness-110',
               )}
             >
               {added ? <Check size={18} /> : <Plus size={18} />}

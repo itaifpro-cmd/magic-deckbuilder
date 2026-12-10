@@ -135,7 +135,7 @@ function Tile({ active, onClick, title, desc, icon }: { active: boolean; onClick
       onClick={onClick}
       className={clsx(
         'relative flex min-h-[76px] flex-col items-start justify-center gap-0.5 rounded-2xl border p-3.5 text-left transition active:scale-[0.98]',
-        active ? 'border-gold/60 bg-gold/10 shadow-[0_0_0_1px_rgba(240,181,74,.25)]' : 'border-line bg-surface hover:border-line-strong hover:bg-surface-2',
+        active ? 'border-gold/60 bg-gold/10 shadow-[0_0_0_1px_rgb(var(--acc-rgb)/.25)]' : 'border-line bg-surface hover:border-line-strong hover:bg-surface-2',
       )}
     >
       <span className="flex items-center gap-2 text-[15px] font-medium">
@@ -144,7 +144,7 @@ function Tile({ active, onClick, title, desc, icon }: { active: boolean; onClick
       </span>
       {desc && <span className="text-xs leading-snug text-muted">{desc}</span>}
       {active && (
-        <span className="absolute right-2.5 top-2.5 grid h-5 w-5 place-items-center rounded-full bg-gold text-[#1b1206]">
+        <span className="absolute right-2.5 top-2.5 grid h-5 w-5 place-items-center rounded-full bg-gold text-on-gold">
           <Check size={13} strokeWidth={3} />
         </span>
       )}
@@ -594,7 +594,7 @@ function ClaudePick({ p, index, card, keyCards }: { p: ClaudeAnswer['picks'][num
         {keyCards.length > 0 && (
           <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(64px,1fr))] gap-1.5 sm:max-w-md">
             {keyCards.map((c) => (
-              <CardImage key={c.id} card={cardLikeFromScryfall(c)} />
+              <CardImage key={c.id} detail card={cardLikeFromScryfall(c)} />
             ))}
           </div>
         )}

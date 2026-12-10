@@ -8,7 +8,7 @@ import type { Quality } from './printLayout'
 
 const CACHE = 'mf-print-images-v1'
 
-async function fetchBlob(url: string, signal?: AbortSignal): Promise<Blob> {
+export async function fetchBlob(url: string, signal?: AbortSignal): Promise<Blob> {
   const cache = typeof caches !== 'undefined' ? await caches.open(CACHE).catch(() => undefined) : undefined
   const hit = await cache?.match(url)
   if (hit) return hit.blob()

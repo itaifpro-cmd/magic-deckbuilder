@@ -105,7 +105,7 @@ function usePrimary(): Primary {
 }
 
 const TONE: Record<NonNullable<Primary['tone']>, string> = {
-  gold: 'bg-gradient-to-b from-gold-2 to-gold text-[#1b1206] shadow-[0_8px_24px_-8px_rgba(240,181,74,.8),inset_0_1px_0_rgba(255,255,255,.5)]',
+  gold: 'bg-gradient-to-b from-gold-2 to-gold text-on-gold shadow-[0_8px_24px_-8px_rgb(var(--acc-rgb)/.8),inset_0_1px_0_rgba(255,255,255,.5)]',
   red: 'bg-gradient-to-b from-[#ff8a6a] to-[#e2492b] text-white shadow-[0_8px_24px_-8px_rgba(239,90,60,.8)]',
   blue: 'bg-gradient-to-b from-[#8cc4ff] to-[#3d8ef0] text-[#04101f] shadow-[0_8px_24px_-8px_rgba(90,167,255,.8)]',
   muted: 'bg-surface-3 text-ink-2 ring-1 ring-line-strong',

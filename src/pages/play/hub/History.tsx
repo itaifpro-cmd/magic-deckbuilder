@@ -175,7 +175,7 @@ export function HistorySection({ onRematch }: { onRematch: (s: LobbySetup) => vo
                 </div>
                 <div className="hidden w-40 sm:block">
                   <div className="h-1.5 overflow-hidden rounded-full bg-white/8">
-                    <div className="h-full rounded-full" style={{ width: `${rate}%`, background: prof?.color ?? '#f0b54a' }} />
+                    <div className="h-full rounded-full" style={{ width: `${rate}%`, background: prof?.color ?? 'var(--color-gold)' }} />
                   </div>
                 </div>
                 <div className="w-20 text-right text-sm tabular-nums">

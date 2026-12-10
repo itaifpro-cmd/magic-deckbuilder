@@ -39,7 +39,8 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         runtimeCaching: [
           {
-            urlPattern: /^https:\/\/cards\.scryfall\.io\//,
+            // Only <img> loads (no-cors). CORS fetches (print/image export) must never get an opaque cached copy.
+            urlPattern: ({ url, request }) => url.hostname === 'cards.scryfall.io' && request.mode !== 'cors',
             handler: 'CacheFirst',
             options: { cacheName: 'card-images', expiration: { maxEntries: 4000, maxAgeSeconds: 60 * 60 * 24 * 60 }, cacheableResponse: { statuses: [0, 200] } },
           },

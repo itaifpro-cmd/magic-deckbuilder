@@ -6,22 +6,22 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { motion } from 'motion/react'
 import { clsx } from 'clsx'
-import { ArrowRight, Compass, Crown, Layers, Newspaper, Package, Plus, Printer, Search, Sparkles, Swords, Upload, Wand2, Library, Images, Play } from 'lucide-react'
+import { ArrowRight, CalendarClock, Compass, Crown, Layers, Newspaper, Package, Plus, Printer, Search, Sparkles, Swords, Upload, Wand2, Library, Images, Play } from 'lucide-react'
 import { Page } from '@/components/layout/AppShell'
-import { ForgeHero } from '@/components/illustrations/ForgeHero'
 import { Carousel } from '@/components/ui/Carousel'
 import { SectionHeader } from '@/components/ui/controls'
 import { ColorBar, ColorPips } from '@/components/cards/ColorPips'
 import { listVariants } from '@/components/ui/motion'
 import { useAsync } from '@/hooks/useAsync'
 import { deckColorIdentity, deckCount, useDecks, type Deck } from '@/store/decks'
-import { usePlayers } from '@/store/players'
 import { useGames } from '@/store/games'
 import { edhrecSlug, getTopCommanders, type Timeframe } from '@/lib/edhrec'
-import { cardsUrl } from '@/lib/searchQuery'
 import { ForYou } from '@/pages/discover/ForYou'
 import { ListCardTile, formatDecks } from '@/pages/discover/shared'
-import { NEWS, NewsCard, PreconTeaser, UpcomingList } from '@/pages/news/NewsPage'
+import { FeaturedNews, NEWS, NewsCard, PreconTeaser, UpcomingList } from '@/pages/news/NewsPage'
+import { SetBanner } from '@/components/illustrations/SetArt'
+import { formatDate, isFuture } from '@/lib/dates'
+import news from '@/data/news.json'
 
 export default function Home() {
   const decks = useDecks((s) => s.decks)
@@ -59,71 +59,102 @@ export default function Home() {
 // ------------------------------------------------------------------ hero
 
 function Hero({ lastDeck }: { lastDeck?: Deck }) {
-  const navigate = useNavigate()
-  const me = usePlayers((s) => s.me)
-  const [q, setQ] = useState('')
-  const greeting = me.name && me.name !== 'Du' ? `Willkommen zurück, ${me.name}` : lastDeck ? 'Willkommen zurück' : 'Commander-Deckbuilder & Proxy-Druck'
+  const lead = useMemo(() => [...NEWS].sort((a, b) => b.date.localeCompare(a.date))[0], [])
+  const next = useMemo(() => news.upcoming.filter((u) => isFuture(u.releaseDate))[0], [])
   return (
-    <section className="relative overflow-hidden rounded-3xl border border-line bg-surface px-5 py-7 md:px-10 md:py-10">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_85%_40%,rgba(240,181,74,.14),transparent_55%),radial-gradient(ellipse_at_0%_100%,rgba(90,167,255,.08),transparent_50%)]" />
-      <div className="relative grid items-center gap-6 md:grid-cols-[1fr_minmax(0,320px)] lg:grid-cols-[1fr_minmax(0,380px)]">
-        <div className="min-w-0">
-          <div className="mb-2 text-sm font-medium text-gold">{greeting}</div>
-          <h1 className="text-[30px] font-semibold leading-[1.1] tracking-tight md:text-5xl">
-            Bau dein Deck.
-            <br />
-            <span className="bg-gradient-to-r from-gold-2 to-gold bg-clip-text text-transparent">Druck es in Bestform.</span>
-          </h1>
-          <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-ink-2">
-            Moxfield-Listen importieren, für jede Karte das Lieblings-Artwork wählen, Decks auf ein Franchise umstellen und druckfertige Proxy-Dateien in höchster Auflösung exportieren.
-          </p>
-          <div className="mt-5 flex flex-wrap gap-2.5">
-            <Link
-              to="/decks?import=1"
-              className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-gold-2 max-sm:grow to-gold px-5 text-[15px] font-semibold text-[#1b1206] shadow-[0_6px_20px_-6px_rgba(240,181,74,.6),inset_0_1px_0_rgba(255,255,255,.5)] transition hover:brightness-105 active:scale-[.98]"
-            >
-              <Upload size={18} /> Moxfield-Deck importieren
-            </Link>
-            <Link to="/decks?new=1" className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-surface-3 max-sm:grow px-4 text-[15px] font-medium text-ink ring-1 ring-white/8 transition hover:bg-[#2a3142]">
-              <Plus size={18} /> Neues Deck
-            </Link>
-            {lastDeck && (
-              <Link
-                to={`/decks/${lastDeck.id}`}
-                className="inline-flex h-12 min-w-0 max-w-full items-center gap-2 rounded-xl px-3 max-sm:basis-full max-sm:justify-center text-[15px] text-ink-2 ring-1 ring-line-strong transition hover:bg-white/5 hover:text-ink"
-                title={lastDeck.name}
-              >
-                <Layers size={17} className="shrink-0" />
-                <span className="truncate">
-                  Weiter: <span className="text-ink">{lastDeck.name}</span>
-                </span>
-              </Link>
-            )}
-          </div>
-          <form
-            className="mt-5 flex max-w-xl items-center gap-2 rounded-xl bg-bg/60 p-1.5 pl-3.5 ring-1 ring-line focus-within:ring-gold/50"
-            onSubmit={(e) => {
-              e.preventDefault()
-              navigate(q.trim() ? cardsUrl({ text: q.trim() }) : '/cards')
-            }}
-          >
-            <Search size={17} className="shrink-0 text-muted" />
-            <input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Karte suchen – Name, Effekt, Typ …"
-              className="min-w-0 flex-1 bg-transparent py-1.5 text-[15px] outline-none placeholder:text-muted"
-              aria-label="Karten suchen"
-              enterKeyHint="search"
-            />
-            <button type="submit" className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-surface-3 text-ink-2 transition hover:text-ink" aria-label="Suchen">
-              <ArrowRight size={17} />
-            </button>
-          </form>
-        </div>
-        <ForgeHero className="mx-auto hidden max-w-[380px] md:block" />
+    <section className="grid gap-3 md:gap-4 lg:grid-cols-[minmax(0,1fr)_340px]" aria-label="Aktuell">
+      {lead && <FeaturedNews n={lead} />}
+      <div className="grid gap-3 sm:grid-cols-2 md:gap-4 lg:grid-cols-1">
+        {next && <NextSetTile set={next} />}
+        <DeckTileCta deck={lastDeck} />
       </div>
     </section>
+  )
+}
+
+function NextSetTile({ set }: { set: (typeof news.upcoming)[number] }) {
+  const days = Math.max(0, Math.ceil((new Date(`${set.releaseDate}T00:00:00`).getTime() - Date.now()) / 86_400_000))
+  const body = (
+    <>
+      {set.code ? (
+        <div className="absolute inset-0">
+          <SetBanner code={set.code} className="h-full w-full" imgClassName="transition duration-500 group-hover:scale-[1.04]" icon={false} gradient="from-black/90 via-black/50 to-black/10" />
+        </div>
+      ) : (
+        <div className="absolute inset-0 bg-surface-2" />
+      )}
+      <div className="relative flex h-full flex-col justify-end p-4">
+        <div className="mb-1 flex items-center gap-1.5 text-xs font-medium text-white/75">
+          <CalendarClock size={13} /> Nächstes Set · {formatDate(set.releaseDate, 'long')}
+        </div>
+        <div className="flex items-end justify-between gap-3">
+          <div className="min-w-0 text-lg font-semibold leading-tight text-white">{set.name}</div>
+          <div className="shrink-0 rounded-xl bg-black/55 px-2.5 py-1 text-center ring-1 ring-white/15 backdrop-blur">
+            <div className="text-xl font-bold leading-none text-gold-2">{days}</div>
+            <div className="text-[10px] uppercase tracking-wide text-white/70">{days === 1 ? 'Tag' : 'Tage'}</div>
+          </div>
+        </div>
+        {set.hasCommanderDecks && (
+          <div className="mt-1.5 flex items-center gap-1 text-xs text-white/75">
+            <Crown size={12} /> mit Commander-Decks
+          </div>
+        )}
+      </div>
+    </>
+  )
+  const cls = 'group relative block min-h-[150px] overflow-hidden rounded-2xl border border-line'
+  return set.code ? (
+    <Link to={`/sets/${set.code}`} className={cls}>
+      {body}
+    </Link>
+  ) : (
+    <a href={set.url} target="_blank" rel="noreferrer" className={cls}>
+      {body}
+    </a>
+  )
+}
+
+function DeckTileCta({ deck }: { deck?: Deck }) {
+  if (!deck)
+    return (
+      <div className="flex min-h-[150px] flex-col justify-between rounded-2xl border border-line bg-surface p-4">
+        <div>
+          <div className="text-sm font-semibold">Dein erstes Deck</div>
+          <p className="mt-0.5 text-xs text-muted">Liste aus Moxfield & Co. einfügen oder selbst bauen.</p>
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Link to="/decks?import=1" className="inline-flex h-10 grow items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-gold-2 to-gold px-3 text-sm font-semibold text-on-gold">
+            <Upload size={16} /> Importieren
+          </Link>
+          <Link to="/decks?new=1" className="inline-flex h-10 grow items-center justify-center gap-2 rounded-xl bg-surface-3 px-3 text-sm font-medium ring-1 ring-white/8 hover:bg-[#2a3142]">
+            <Plus size={16} /> Neues Deck
+          </Link>
+        </div>
+      </div>
+    )
+  const art = deck.coverArt ?? deck.commanders[0]?.art
+  return (
+    <Link to={`/decks/${deck.id}`} className="group relative block min-h-[150px] overflow-hidden rounded-2xl border border-line bg-surface">
+      {art && <img src={art} alt="" className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-[1.04]" />}
+      <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/50 to-black/10" />
+      <div className="relative flex h-full flex-col justify-end p-4">
+        <div className="mb-1 flex items-center gap-1.5 text-xs font-medium text-white/75">
+          <Layers size={13} /> Weiterbauen
+        </div>
+        <div className="flex items-end justify-between gap-3">
+          <div className="min-w-0">
+            <div className="truncate text-lg font-semibold leading-tight text-white">{deck.name}</div>
+            <div className="mt-1 flex items-center gap-2 text-xs text-white/75">
+              <ColorPips colors={deckColorIdentity(deck)} size={13} />
+              {deckCount(deck)}/100
+            </div>
+          </div>
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gold text-on-gold transition group-hover:translate-x-0.5">
+            <ArrowRight size={17} />
+          </span>
+        </div>
+      </div>
+    </Link>
   )
 }
 
@@ -148,7 +179,7 @@ function QuickActions({ lastDeck }: { lastDeck?: Deck }) {
     { to: '/play', icon: <Swords size={20} />, title: 'Spielen', short: 'Spielen', text: 'Commander gegen die KI', tone: 'text-[#ff7ab6]' },
   ]
   return (
-    <motion.nav variants={listVariants} initial="hidden" animate="show" className="-mt-4 grid grid-cols-4 gap-2 sm:gap-2.5 md:-mt-6" aria-label="Schnellzugriff">
+    <motion.nav variants={listVariants} initial="hidden" animate="show" className="grid grid-cols-4 gap-2 sm:gap-2.5" aria-label="Schnellzugriff">
       {items.map((it) => (
         <motion.div key={it.title} variants={{ hidden: { opacity: 0, y: 8 }, show: { opacity: 1, y: 0 } }}>
           <Link
@@ -176,7 +207,7 @@ function ContinueGame() {
   return (
     <Link
       to={`/play/game/${save.id}`}
-      className="-mt-4 flex items-center gap-3 rounded-2xl border border-[#ff7ab6]/25 bg-[#ff7ab6]/5 p-3 transition hover:border-[#ff7ab6]/50 md:-mt-8"
+      className="flex items-center gap-3 rounded-2xl border border-[#ff7ab6]/25 bg-[#ff7ab6]/5 p-3 transition hover:border-[#ff7ab6]/50 md:-mt-8"
     >
       <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#ff7ab6]/15 text-[#ff7ab6]">
         <Play size={18} />
@@ -237,7 +268,7 @@ function RecentDeckTile({ deck, index }: { deck: Deck; index: number }) {
         {cover ? (
           <img src={cover} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-[1.04]" />
         ) : (
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgba(240,181,74,.18),transparent_60%)]" />
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgb(var(--acc-rgb)/.18),transparent_60%)]" />
         )}
         <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/40 to-transparent" />
         {ci.length > 0 && <ColorPips colors={ci} size={15} className="absolute left-3 top-3" />}
@@ -354,7 +385,7 @@ function TopCommanders() {
 // ------------------------------------------------------------------ news & upcoming sets
 
 function WhatsNew() {
-  const latest = useMemo(() => [...NEWS].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3), [])
+  const latest = useMemo(() => [...NEWS].sort((a, b) => b.date.localeCompare(a.date)).slice(1, 4), [])
   return (
     <section className="grid gap-6 lg:grid-cols-[1fr_340px]">
       <div className="min-w-0">

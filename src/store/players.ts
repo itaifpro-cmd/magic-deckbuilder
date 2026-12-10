@@ -20,7 +20,7 @@ export interface PlayerProfile {
   stats: { games: number; wins: number; lastPlayed?: number }
 }
 
-export const PLAYER_COLORS = ['#f0b54a', '#5aa7ff', '#ef5a3c', '#3fb069', '#a68bd6', '#ff7ab6', '#33d1c6', '#e6e1d3']
+export const PLAYER_COLORS = ['#33d1c6', '#5aa7ff', '#ef5a3c', '#3fb069', '#a68bd6', '#ff7ab6', '#f0b54a', '#e6e1d3']
 
 export const PERSONALITIES: Record<Personality, { label: string; desc: string }> = {
   aggro: { label: 'Berserker', desc: 'Greift früh und oft an, geht auf den schwächsten Gegner.' },

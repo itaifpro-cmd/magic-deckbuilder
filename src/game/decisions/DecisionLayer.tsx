@@ -54,12 +54,12 @@ function PickCard({ id, selected, onClick, badge }: { id: CardId; selected?: boo
         {...hover}
         className={clsx(
           'card-frame relative w-full overflow-hidden rounded-[4.75%/3.5%] ring-1 transition',
-          selected ? 'ring-[3px] ring-gold-2 shadow-[0_0_24px_-2px_rgba(240,181,74,.8)]' : 'ring-black/40 group-hover:-translate-y-0.5',
+          selected ? 'ring-[3px] ring-gold-2 shadow-[0_0_24px_-2px_rgb(var(--acc-rgb)/.8)]' : 'ring-black/40 group-hover:-translate-y-0.5',
         )}
       >
         {img ? <img src={img} alt={cardName(state, id)} className="h-full w-full object-cover" draggable={false} /> : <div className="grid h-full place-items-center bg-surface-3 p-2 text-xs">{cardName(state, id)}</div>}
         {selected && (
-          <span className="absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-full bg-gold text-[#1b1206]">
+          <span className="absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-full bg-gold text-on-gold">
             <Check size={14} />
           </span>
         )}
@@ -324,7 +324,7 @@ export function NumberPicker({ min, max, onConfirm, onCancel, title, sourceCardI
         <span className="w-16 text-center text-4xl font-semibold tabular-nums">{v}</span>
         <button onClick={() => setV((x) => Math.min(max, x + 1))} className="grid h-12 w-12 place-items-center rounded-2xl bg-surface-3 text-xl ring-1 ring-line">+</button>
       </div>
-      <input type="range" min={min} max={max} value={v} onChange={(e) => setV(Number(e.target.value))} className="w-full accent-[#f0b54a]" />
+      <input type="range" min={min} max={max} value={v} onChange={(e) => setV(Number(e.target.value))} className="w-full accent-gold" />
     </Shell>
   )
 }

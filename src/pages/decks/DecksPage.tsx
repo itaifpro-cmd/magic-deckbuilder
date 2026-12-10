@@ -251,6 +251,7 @@ function NewDeckSheet({ open, onClose }: { open: boolean; onClose: () => void })
     <Sheet
       open={open}
       onClose={onClose}
+      side="center"
       wide
       title="Neues Deck"
       footer={

@@ -11,6 +11,7 @@ import type { CardId } from '@/engine/types'
 import { useCardHover } from '@/components/cards/CardPreview'
 import { cardImageOf, cardName, defOf, viewOf } from '../engineSafe'
 import { dropClass, lastPointerType, mergeHandlers, useDraggable, useDropState, useIsDragging } from '../dnd'
+import { LogoMark } from '@/components/brand/LogoMark'
 import { useBoard } from './context'
 
 export const CARD_RATIO = 680 / 488
@@ -153,10 +154,10 @@ export const GameCard = memo(function GameCard({
           interactive && 'cursor-pointer',
           attacking && 'shadow-[0_0_0_2px_#ef5a3c,0_0_24px_2px_rgba(239,90,60,.6)]',
           blocking && 'shadow-[0_0_0_2px_#5aa7ff,0_0_22px_2px_rgba(90,167,255,.55)]',
-          playableGlow && !attacking && 'shadow-[0_0_0_2px_rgba(240,181,74,.9),0_0_20px_-2px_rgba(240,181,74,.7)]',
+          playableGlow && !attacking && 'shadow-[0_0_0_2px_rgb(var(--acc-rgb)/.9),0_0_20px_-2px_rgb(var(--acc-rgb)/.7)]',
           (isAttackCandidate || isBlockCandidate) && !attacking && !blocking && 'shadow-[0_0_0_1.5px_rgba(255,255,255,.55)]',
-          (isTarget || isAttackerForBlock) && !isChosen && 'animate-pulse-ring shadow-[0_0_0_2px_#ffd58a]',
-          isChosen && 'shadow-[0_0_0_3px_#ffd58a,0_0_30px_2px_rgba(240,181,74,.8)]',
+          (isTarget || isAttackerForBlock) && !isChosen && 'animate-pulse-ring shadow-[0_0_0_2px_var(--color-gold-2)]',
+          isChosen && 'shadow-[0_0_0_3px_var(--color-gold-2),0_0_30px_2px_rgb(var(--acc-rgb)/.8)]',
           dropClass(dropState),
           dimInHand && 'brightness-[.8] saturate-[.85]',
         )}
@@ -188,7 +189,7 @@ export const GameCard = memo(function GameCard({
           </span>
         )}
         {card.note && (
-          <span className="absolute right-1 top-7 grid h-5 w-5 place-items-center rounded-full bg-gold text-[#1b1206]" title={card.note}>
+          <span className="absolute right-1 top-7 grid h-5 w-5 place-items-center rounded-full bg-gold text-on-gold" title={card.note}>
             <StickyNote size={11} />
           </span>
         )}
@@ -242,7 +243,7 @@ export function TokenFace({ name, typeLine, pt }: { name: string; typeLine?: str
   return (
     <div className="flex h-full w-full flex-col justify-between overflow-hidden rounded-[4.75%/3.5%] bg-[linear-gradient(160deg,#2a3040,#151922)] p-[7%] ring-1 ring-white/15">
       <div className="text-[clamp(8px,0.9vw,12px)] font-semibold leading-tight text-ink">{name}</div>
-      <div className="mx-auto h-[38%] w-[70%] rounded-full bg-[radial-gradient(circle,rgba(240,181,74,.35),transparent_70%)]" />
+      <div className="mx-auto h-[38%] w-[70%] rounded-full bg-[radial-gradient(circle,rgb(var(--acc-rgb)/.35),transparent_70%)]" />
       <div className="flex items-end justify-between gap-1">
         <span className="line-clamp-2 text-[clamp(6px,0.7vw,9px)] text-muted">{typeLine}</span>
         {pt && <span className="rounded bg-black/60 px-1 text-[10px] font-bold">{pt}</span>}
@@ -258,11 +259,11 @@ export function CardBack({ className, style }: { className?: string; style?: Rea
       className={clsx(!/\babsolute\b/.test(className ?? '') && 'relative', 'overflow-hidden rounded-[4.75%/3.5%] ring-1 ring-black/50', className)}
       style={{
         background: 'radial-gradient(circle at 50% 45%, #3a2a12 0%, #1a140c 45%, #0d0b08 100%)',
-        boxShadow: 'inset 0 0 0 3px #2b2114, inset 0 0 0 4px rgba(240,181,74,.35), 0 6px 16px -6px rgba(0,0,0,.8)',
+        boxShadow: 'inset 0 0 0 3px #2b2114, inset 0 0 0 4px rgb(var(--acc-rgb)/.35), 0 6px 16px -6px rgba(0,0,0,.8)',
         ...style,
       }}
     >
-      <img src="./icons/logo.svg" alt="" className="absolute left-1/2 top-1/2 w-[46%] -translate-x-1/2 -translate-y-1/2 opacity-80" />
+      <LogoMark className="absolute left-1/2 top-1/2 w-[46%] -translate-x-1/2 -translate-y-1/2 opacity-80" />
     </div>
   )
 }

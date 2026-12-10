@@ -5,7 +5,7 @@
  */
 import { useMemo, type ReactNode } from 'react'
 import { clsx } from 'clsx'
-import { Link, useSearchParams } from 'react-router'
+import { Link, Navigate, useSearchParams } from 'react-router'
 import { motion } from 'motion/react'
 import { Ban, CalendarClock, Crown, ExternalLink, Gem, Newspaper, Package, ShieldAlert } from 'lucide-react'
 import { Page, PageTitle } from '@/components/layout/AppShell'
@@ -105,7 +105,7 @@ export default function NewsPage() {
       />
       {tab === 'news' && <NewsTab cat={(params.get('cat') as Category) || 'all'} setCat={(c) => set('cat', c === 'all' ? null : c)} />}
       {tab === 'bans' && <BansTab />}
-      {tab === 'gc' && <GameChangersTab />}
+      {tab === 'gc' && <Navigate to="/gamechangers" replace />}
     </Page>
   )
 }
@@ -182,6 +182,43 @@ export function NewsCard({ n, compact = false }: { n: NewsItem; compact?: boolea
         </div>
       </div>
     </motion.article>
+  )
+}
+
+/** Large lead story for the start page. */
+export function FeaturedNews({ n }: { n: NewsItem }) {
+  return (
+    <article className="group relative h-full min-h-[260px] overflow-hidden rounded-3xl border border-line bg-surface md:min-h-[340px]">
+      <div className="absolute inset-0">
+        <NewsImage n={n} className="h-full w-full" />
+      </div>
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/95 via-black/55 to-black/10" />
+      <div className="absolute left-4 top-4 flex gap-1.5">
+        <span className="rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-white ring-1 ring-white/15 backdrop-blur">Aktuell</span>
+        <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 backdrop-blur ${CAT_COLOR[n.category] ?? CAT_COLOR.other}`}>{CAT_LABEL[n.category] ?? n.category}</span>
+      </div>
+      <div className="absolute inset-x-0 bottom-0 p-5 md:p-7">
+        <div className="mb-1.5 text-xs text-white/70">
+          {formatDate(n.date, 'long')} · {n.source}
+        </div>
+        <h2 className="max-w-2xl text-[22px] font-semibold leading-tight tracking-tight text-white md:text-[32px]">
+          <a href={n.url} target="_blank" rel="noreferrer" className="after:absolute after:inset-0 after:content-[''] focus-visible:outline-none group-focus-within:underline">
+            {n.title}
+          </a>
+        </h2>
+        <p className="mt-2 line-clamp-2 max-w-2xl text-sm leading-relaxed text-white/80 md:text-[15px]">{n.summary}</p>
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+          <span className="inline-flex items-center gap-1 font-medium text-gold-2">
+            Weiterlesen <ExternalLink size={13} />
+          </span>
+          {n.setCode && (
+            <Link to={`/sets/${n.setCode}`} className="relative z-10 inline-flex items-center gap-1 text-white/80 hover:text-white">
+              <SetIcon code={n.setCode} rarity="rare" size={13} /> Set ansehen
+            </Link>
+          )}
+        </div>
+      </div>
+    </article>
   )
 }
 
@@ -349,36 +386,15 @@ function BansTab() {
           subtitle={q.data ? `${q.data.length} Karten – live von Scryfall` : 'Live von Scryfall'}
           icon={<Ban size={18} className="text-danger" />}
           action={
-            <a href="https://magic.wizards.com/en/banned-restricted-list" target="_blank" rel="noreferrer" className="flex items-center gap-1 text-sm text-gold hover:underline">
-              Offizielle Liste <ExternalLink size={12} />
-            </a>
+            <Link to="/gamechangers?tab=banned" className="flex items-center gap-1 text-sm text-gold hover:underline">
+              Mit Filtern ansehen
+            </Link>
           }
           className="mb-4"
         />
         <CardList q={q} />
       </section>
     </div>
-  )
-}
-
-function GameChangersTab() {
-  const q = useAsync(() => allCards('is:gamechanger', 'edhrec'), [])
-  const jsonCount = news.banlist.gameChangers.length
-  return (
-    <section>
-      <SectionHeader
-        title="Game Changers"
-        subtitle={`Karten, die das Spiel stark beschleunigen. In Bracket 1–2 nicht erlaubt, in Bracket 3 höchstens drei. ${q.data ? `${q.data.length} Karten live von Scryfall` : ''}${q.data && q.data.length !== jsonCount ? ` (Recherche-Stand: ${jsonCount})` : ''}`}
-        icon={<Gem size={18} className="text-gold" />}
-        action={
-          <a href={news.banlist.gameChangersSource} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-sm text-gold hover:underline">
-            Quelle <ExternalLink size={12} />
-          </a>
-        }
-        className="mb-4"
-      />
-      <CardList q={q} />
-    </section>
   )
 }
 

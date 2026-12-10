@@ -8,6 +8,7 @@ import { PrintPickerHost } from '@/components/deck/PrintPicker'
 import { Toaster } from '@/components/ui/toast'
 import { CardDetailModal } from '@/components/CardDetailModal'
 import { CommandPalette } from '@/components/CommandPalette'
+import { useCardStatus } from '@/lib/cardStatus'
 import { Spinner } from '@/components/ui/controls'
 
 const Home = lazy(() => import('@/pages/Home'))
@@ -28,6 +29,7 @@ const SettingsPage = lazy(() => import('@/pages/Settings'))
 const PlayHub = lazy(() => import('@/pages/play/PlayHub'))
 const GamePage = lazy(() => import('@/pages/play/GamePage'))
 const SharedDeckPage = lazy(() => import('@/pages/decks/SharedDeck'))
+const GameChangersPage = lazy(() => import('@/pages/gamechangers/GameChangersPage'))
 
 function Fallback() {
   return (
@@ -67,6 +69,7 @@ function ShellRoutes() {
           <Route path="/decks/:id/print" element={<DeckPrint />} />
           <Route path="/play" element={<PlayHub />} />
           <Route path="/news" element={<NewsPage />} />
+          <Route path="/gamechangers" element={<GameChangersPage />} />
           <Route path="/sets/:code" element={<SetDetail />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/s/:id" element={<SharedDeckPage />} />
@@ -79,6 +82,11 @@ function ShellRoutes() {
 
 export default function App() {
   useEffect(() => useAuth.getState().init(), [])
+  // Game Changer / banned lists for the card marks (cached 12 h)
+  useEffect(() => {
+    const t = setTimeout(() => void useCardStatus.getState().load(), 1500)
+    return () => clearTimeout(t)
+  }, [])
   return (
     <HashRouter>
       <CardPreviewProvider>

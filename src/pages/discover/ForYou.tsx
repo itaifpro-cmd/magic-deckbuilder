@@ -466,7 +466,7 @@ function MissingCards({ deck, cards }: { deck: Deck; cards: { id?: string; name:
                 aria-label={`${c.name} hinzufügen`}
                 onClick={() => add(c.id, c.name)}
                 disabled={added.has(c.name) || busy === c.name}
-                className={added.has(c.name) ? 'grid h-9 w-9 place-items-center rounded-full bg-success text-[#06251a] shadow-lg' : 'grid h-9 w-9 place-items-center rounded-full bg-gold text-[#1b1206] shadow-lg transition hover:brightness-110 active:scale-90'}
+                className={added.has(c.name) ? 'grid h-9 w-9 place-items-center rounded-full bg-success text-[#06251a] shadow-lg' : 'grid h-9 w-9 place-items-center rounded-full bg-gold text-on-gold shadow-lg transition hover:brightness-110 active:scale-90'}
               >
                 {busy === c.name ? <Spinner className="h-4 w-4" /> : added.has(c.name) ? <Check size={18} /> : <Plus size={18} />}
               </button>

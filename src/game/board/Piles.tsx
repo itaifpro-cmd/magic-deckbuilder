@@ -84,7 +84,7 @@ export function CommandZone({ player, size = 'md' }: { player: PlayerState; size
             <div key={id} className="relative">
               <GameCard id={id} size={size === 'sm' ? 'mini' : 'pile'} />
               {tax > 0 && (
-                <span className="pointer-events-none absolute -bottom-1.5 left-1/2 -translate-x-1/2 rounded-full bg-gold px-1.5 text-[10px] font-bold leading-4 text-[#1b1206]" title="Commandersteuer">
+                <span className="pointer-events-none absolute -bottom-1.5 left-1/2 -translate-x-1/2 rounded-full bg-gold px-1.5 text-[10px] font-bold leading-4 text-on-gold" title="Commandersteuer">
                   +{tax}
                 </span>
               )}

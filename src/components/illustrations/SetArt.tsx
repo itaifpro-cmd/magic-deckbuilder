@@ -97,7 +97,7 @@ export function SetBanner({
   useEffect(() => onArt?.(art), [art, onArt])
   return (
     <div ref={ref} className={clsx('relative isolate overflow-hidden bg-surface-2', className)}>
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgba(240,181,74,.16),transparent_60%),linear-gradient(135deg,#1c2230,#121620)]" />
+      <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgb(var(--acc-rgb)/.16),transparent_60%),linear-gradient(135deg,#1c2230,#121620)]" />
       {!art && code && (
         <div className="pointer-events-none absolute -bottom-4 -right-3 opacity-[0.12]">
           <SetIcon code={code} src={iconSrc} rarity="common" size={96} />
@@ -123,7 +123,7 @@ export function CardArtBanner({ name, className, imgClassName, eager = false, gr
   const art = useCardArt(name, near)
   return (
     <div ref={ref} className={clsx('relative isolate overflow-hidden bg-surface-2', className)}>
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgba(240,181,74,.16),transparent_60%),linear-gradient(135deg,#1c2230,#121620)]" />
+      <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgb(var(--acc-rgb)/.16),transparent_60%),linear-gradient(135deg,#1c2230,#121620)]" />
       {art === undefined && near && name && <div className="skeleton absolute inset-0 opacity-40" />}
       <ArtLayer art={art} className={imgClassName} />
       <div className={clsx('absolute inset-0 bg-gradient-to-t', gradient)} />

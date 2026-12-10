@@ -1,8 +1,8 @@
 /** Global card detail modal (opened via useUi().openCard). */
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { clsx } from 'clsx'
-import { Crown, Heart, Layers, Plus, RotateCw, Sparkles } from 'lucide-react'
+import { Crown, Heart, Layers, Plus, RotateCw, Zap } from 'lucide-react'
 import { useUi } from '@/store/ui'
 import { useDecks, toDeckCard } from '@/store/decks'
 import { useFavorites } from '@/store/favorites'
@@ -15,6 +15,7 @@ import { ManaCost, OracleText } from '@/components/cards/ManaCost'
 import { SetIcon } from '@/components/cards/SetIcon'
 import { ColorPips } from '@/components/cards/ColorPips'
 import { ExternalLinks } from '@/components/ExternalLinks'
+import { CommanderDecklists } from '@/components/deck/CommanderDecklists'
 import { toast } from '@/components/ui/toast'
 import { useAsync } from '@/hooks/useAsync'
 import { cardLinks } from '@/lib/links'
@@ -114,6 +115,7 @@ function CardDetailBody({ card, base, onPrint, onClose }: { card: ScryfallCard; 
   }
 
   return (
+    <div className="space-y-6">
     <div className="grid gap-6 md:grid-cols-[minmax(0,300px)_minmax(0,1fr)]">
       <div className="mx-auto w-full max-w-[300px]">
         <div className="relative">
@@ -207,7 +209,11 @@ function CardDetailBody({ card, base, onPrint, onClose }: { card: ScryfallCard; 
           >
             Commander: {legal === 'legal' ? 'legal' : legal === 'banned' ? 'gebannt' : 'nicht legal'}
           </span>
-          {card.game_changer && <span className="inline-flex items-center gap-1 rounded-full bg-gold/10 px-3 py-1 text-xs font-semibold text-gold-2 ring-1 ring-gold/30"><Sparkles size={12} /> Game Changer</span>}
+          {card.game_changer && (
+            <Link to="/gamechangers" onClick={close} className="inline-flex items-center gap-1 rounded-full bg-[var(--mark-gc)]/15 px-3 py-1 text-xs font-semibold text-[var(--mark-gc)] ring-1 ring-[var(--mark-gc)]/40 hover:bg-[var(--mark-gc)]/25">
+              <Zap size={12} fill="currentColor" /> Game Changer
+            </Link>
+          )}
           {eligible && <span className="inline-flex items-center gap-1 rounded-full bg-white/5 px-3 py-1 text-xs font-medium text-ink-2 ring-1 ring-line"><Crown size={12} /> Kann Commander sein</span>}
           <button onClick={() => setAllFormats((v) => !v)} className="rounded-full px-2 py-1 text-xs text-muted hover:text-ink">
             {allFormats ? 'Weniger' : 'Alle Formate'}
@@ -299,6 +305,8 @@ function CardDetailBody({ card, base, onPrint, onClose }: { card: ScryfallCard; 
 
         <ExternalLinks links={links} />
       </div>
+    </div>
+    {eligible && <CommanderDecklists key={base.oracle_id ?? base.name} name={base.name} />}
     </div>
   )
 }

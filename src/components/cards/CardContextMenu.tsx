@@ -77,8 +77,14 @@ export function CardMenuProvider({ children }: { children: ReactNode }) {
   const preview = useCardPreview()
   const openPicker = usePrintPicker((s) => s.open)
 
-  const ctx = useMemo<Ctx>(() => ({ openMenu: (spec, x, y, touch) => { setPanel('main'); setState({ spec, x, y, touch }) } }), [])
+  const openedAt = useRef(0)
+  const ctx = useMemo<Ctx>(() => ({ openMenu: (spec, x, y, touch) => { openedAt.current = performance.now(); setPanel('main'); setState({ spec, x, y, touch }) } }), [])
   const close = useCallback(() => setState(null), [])
+  /** Backdrop close – ignores the finger lift / native contextmenu that follow a long-press right after opening. */
+  const closeFromBackdrop = useCallback(() => {
+    if (performance.now() - openedAt.current < 700) return
+    setState(null)
+  }, [])
 
   useEffect(() => {
     if (!state) return
@@ -217,8 +223,8 @@ export function CardMenuProvider({ children }: { children: ReactNode }) {
       {createPortal(
         <AnimatePresence>
           {state && (
-            <div className="fixed inset-0 z-[110]" onContextMenu={(e) => { e.preventDefault(); close() }}>
-              <motion.div className={clsx('absolute inset-0', state.touch && 'bg-black/50')} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={close} />
+            <div className="fixed inset-0 z-[110]" onContextMenu={(e) => { e.preventDefault(); if (!state.touch) closeFromBackdrop() }}>
+              <motion.div className={clsx('absolute inset-0', state.touch && 'bg-black/50')} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={closeFromBackdrop} />
               {state.touch ? (
                 <motion.div
                   role="menu"

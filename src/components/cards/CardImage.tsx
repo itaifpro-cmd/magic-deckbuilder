@@ -4,6 +4,10 @@ import { RotateCw } from 'lucide-react'
 import { cardImage, type ScryfallCard } from '@/lib/scryfall'
 import { useCardHover } from './CardPreview'
 import { useCardMenuCtx, type CardMenuSpec } from './CardContextMenu'
+import { StatusMark } from './StatusMark'
+import { useStatusOf } from '@/lib/cardStatus'
+import { useSettings } from '@/store/settings'
+import { useUi } from '@/store/ui'
 
 export interface CardLike {
   name: string
@@ -44,6 +48,8 @@ export const CardImage = memo(function CardImage({
   eager = false,
   menu,
   imgClassName,
+  status = true,
+  detail = false,
 }: {
   card: CardLike
   className?: string
@@ -58,6 +64,10 @@ export const CardImage = memo(function CardImage({
   /** Context menu: default on; pass extra context (deck entry, items) or `false` to disable. */
   menu?: Partial<CardMenuSpec> | false
   imgClassName?: string
+  /** Game Changer / banned outline (default on, follows the setting) */
+  status?: boolean
+  /** Click opens the card detail page (when no onClick is given) */
+  detail?: boolean
 }) {
   const [loaded, setLoaded] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -79,6 +89,9 @@ export const CardImage = memo(function CardImage({
           )
   const hoverProps = useCardHover(hover || onMenu ? { name: card.name, image: hover ? card.image : undefined, backImage: card.backImage } : null, { onMenu })
   const src = flip && card.backImage ? card.backImage : card.image
+  const markOn = useSettings((s) => s.markCards)
+  const cardStatus = useStatusOf(card.name, card.scryfall)
+  if (!onClick && detail) onClick = () => useUi.getState().openCard(card.scryfall ?? { name: card.name, id: card.id })
 
   return (
     <figure className={clsx('group relative m-0 flex flex-col gap-1.5', className)}>
@@ -124,6 +137,7 @@ export const CardImage = memo(function CardImage({
             <RotateCw size={15} />
           </button>
         )}
+        {status && markOn && <StatusMark status={cardStatus} />}
         {overlay}
       </div>
       {showName && <figcaption className="truncate px-0.5 text-center text-xs text-ink-2">{card.name}</figcaption>}

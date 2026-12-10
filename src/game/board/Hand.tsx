@@ -95,7 +95,7 @@ export function Hand({ className }: { className?: string }) {
               <button
                 key={i}
                 onClick={() => b.startPlay(selected, o)}
-                className="flex h-9 items-center gap-1.5 rounded-xl bg-gradient-to-b from-gold-2 to-gold px-3 text-sm font-semibold text-[#1b1206]"
+                className="flex h-9 items-center gap-1.5 rounded-xl bg-gradient-to-b from-gold-2 to-gold px-3 text-sm font-semibold text-on-gold"
               >
                 <Sparkles size={14} /> {o.label}
               </button>

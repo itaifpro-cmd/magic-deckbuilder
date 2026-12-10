@@ -107,7 +107,7 @@ export function PlayerBadge({
         <span className="flex items-baseline gap-2">
           <motion.span
             key={player.life}
-            initial={{ scale: 1.35, color: '#ffd58a' }}
+            initial={{ scale: 1.35, color: 'var(--color-gold-2)' }}
             animate={{ scale: 1, color: player.life <= 10 ? '#ff8a87' : '#eef0f5' }}
             transition={{ duration: 0.35 }}
             className={clsx('font-semibold tabular-nums leading-none', size === 'lg' ? 'text-3xl' : size === 'md' ? 'text-2xl' : 'text-lg')}

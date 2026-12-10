@@ -126,7 +126,7 @@ export default function PreconDetail() {
             {commanders.length ? (
               commanders.map((c) => (
                 <div key={c.id} className="w-[120px] md:w-[150px]">
-                  <CardImage card={{ name: c.name, image: c.image, backImage: c.backImage, id: c.id, typeLine: c.typeLine }} eager />
+                  <CardImage card={{ name: c.name, image: c.image, backImage: c.backImage, id: c.id, typeLine: c.typeLine }} eager detail />
                 </div>
               ))
             ) : (

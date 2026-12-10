@@ -22,6 +22,7 @@ import {
   Upload,
   Wand2,
   type LucideIcon,
+  Zap,
 } from 'lucide-react'
 import { useUi } from '@/store/ui'
 import { useFavorites } from '@/store/favorites'
@@ -100,7 +101,8 @@ export function CommandPalette() {
       { id: 'advisor', label: 'KI-Berater', hint: 'Commander nach Spielstil', icon: Wand2, run: go('/advisor') },
       { id: 'sets', label: 'Sets', hint: 'erschienen & demnächst', icon: Library, run: go('/sets') },
       { id: 'news', label: 'News', icon: Newspaper, run: go('/news') },
-      { id: 'bans', label: 'Bannliste', icon: Ban, run: go('/news?tab=bans') },
+      { id: 'gamechangers', label: 'Game Changer', hint: 'offizielle Liste, Brackets', icon: Zap, run: go('/gamechangers') },
+      { id: 'bans', label: 'Bannliste', icon: Ban, run: go('/gamechangers?tab=banned') },
       { id: 'play', label: 'Spiel starten', hint: 'gegen KI-Gegner', icon: Swords, run: go('/play') },
       { id: 'settings', label: 'Einstellungen & Profil', icon: Settings, run: go('/settings') },
       { id: 'ai-key', label: 'Claude API-Key', hint: 'Einstellungen', icon: KeyRound, run: go('/settings#ai') },

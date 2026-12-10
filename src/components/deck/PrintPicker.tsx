@@ -333,7 +333,7 @@ function PickerBody({ target, onClose }: { target: PrintPickerTarget; onClose: (
                 <div className="font-semibold">{fmtPrice({ priceEur: priceEur(highlighted), priceUsd: priceUsd(highlighted) }, currency)}</div>
               </div>
               <div className="mt-auto flex gap-2">
-                <button onClick={() => apply(highlighted)} className="flex h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-gold-2 to-gold text-sm font-semibold text-[#1b1206]">
+                <button onClick={() => apply(highlighted)} className="flex h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-gold-2 to-gold text-sm font-semibold text-on-gold">
                   {browse ? <Star size={16} /> : <Check size={16} />} {browse ? (favIds.has(highlighted.id) ? 'Favorit entfernen' : 'Als Favorit') : selected === 'new' ? 'Hinzufügen' : 'Übernehmen'} <kbd className="rounded bg-black/15 px-1 text-[10px]">↵</kbd>
                 </button>
                 <button
@@ -434,7 +434,7 @@ function PrintTile({
         >
           <Star size={15} className={fav ? 'fill-gold text-gold' : 'text-white'} />
         </button>
-        {inDeck && <span className="absolute left-1.5 top-1.5 rounded-full bg-gold px-2 py-0.5 text-[10px] font-bold text-[#1b1206] shadow">Im Deck</span>}
+        {inDeck && <span className="absolute left-1.5 top-1.5 rounded-full bg-gold px-2 py-0.5 text-[10px] font-bold text-on-gold shadow">Im Deck</span>}
       </div>
       <div className="px-0.5 text-[11px] leading-tight">
         <div className="flex items-center gap-1.5">
