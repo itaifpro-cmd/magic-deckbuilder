@@ -473,3 +473,71 @@ describe('state-based actions & misc', () => {
     expect(names(s, s.players[0].hand).length).toBe(8)
   })
 })
+
+describe('more effects and trigger modes', () => {
+  it('overload affects every legal object without targeting', () => {
+    let s = newGame({ p1: { ...lands(28, 'Mountain'), 'Mizzium Test': 1 }, p2: { ...lands(28), 'Grizzly Bears': 2 } })
+    for (let i = 0; i < 4; i++) s = place(s, 'p1', 'Mountain', 'battlefield')
+    s = place(s, 'p2', 'Grizzly Bears', 'battlefield')
+    s = place(s, 'p2', 'Grizzly Bears', 'battlefield')
+    s = place(s, 'p1', 'Mizzium Test', 'hand')
+    const opts = getPlayable(s, 'p1')[find(s, 'p1', 'Mizzium Test', 'hand')] ?? []
+    expect(opts.some((o) => o.kind === 'cast' && o.alternative === 'overload')).toBe(true)
+    s = act(s, { type: 'cast', playerId: 'p1', cardId: find(s, 'p1', 'Mizzium Test', 'hand'), alternative: 'overload' })
+    s = run(s)
+    expect(s.pending).toBeNull()
+    expect(names(s, s.players[1].graveyard).filter((n) => n === 'Grizzly Bears').length).toBe(2)
+  })
+
+  it('cycling draws and fires the self "Cycled" trigger', () => {
+    let s = newGame({ p1: { ...lands(28, 'Mountain'), 'Gempalm Test': 1 }, p2: { ...lands(28), 'Grizzly Bears': 1 } })
+    for (let i = 0; i < 2; i++) s = place(s, 'p1', 'Mountain', 'battlefield')
+    s = place(s, 'p2', 'Grizzly Bears', 'battlefield')
+    s = place(s, 'p1', 'Gempalm Test', 'hand')
+    const gem = find(s, 'p1', 'Gempalm Test', 'hand')
+    const cyc = (getPlayable(s, 'p1')[gem] ?? []).find((o) => o.kind === 'activate')
+    expect(cyc).toBeTruthy()
+    const hand = s.players[0].hand.length
+    s = act(s, { type: 'activate', playerId: 'p1', cardId: gem, abilityIndex: (cyc as { abilityIndex: number }).abilityIndex })
+    s = run(s)
+    // Gempalm Test itself is in the graveyard, so the bear may be the only legal target (auto-chosen)
+    if (s.pending?.kind === 'chooseTargets') {
+      s = act(s, { type: 'answer', playerId: 'p1', decisionId: s.pending.id, answer: { kind: 'targets', targets: [{ kind: 'card', id: find(s, 'p2', 'Grizzly Bears') }] } })
+      s = run(s)
+    }
+    expect(s.players[0].hand.length).toBe(hand) // -1 cycled, +1 drawn
+    expect(names(s, s.players[1].graveyard)).toContain('Grizzly Bears')
+  })
+
+  it('"becomes the target" trigger', () => {
+    let s = newGame({ p1: { ...lands(28, 'Mountain'), 'Lightning Bolt': 1 }, p2: { ...lands(28), 'Target Watcher': 1 } })
+    s = place(s, 'p1', 'Mountain', 'battlefield')
+    s = place(s, 'p2', 'Target Watcher', 'battlefield')
+    s = place(s, 'p1', 'Lightning Bolt', 'hand')
+    const hand = s.players[1].hand.length
+    s = act(s, { type: 'cast', playerId: 'p1', cardId: find(s, 'p1', 'Lightning Bolt', 'hand'), targets: [{ kind: 'card', id: find(s, 'p2', 'Target Watcher') }] })
+    s = run(s)
+    expect(s.players[1].hand.length).toBe(hand + 1)
+  })
+
+  it('RepeatEach over players with Defined$ Remembered', () => {
+    let s = newGame({ p1: { ...lands(28, 'Swamp'), 'Repeat Test': 1 }, p2: lands(28) })
+    s = place(s, 'p1', 'Swamp', 'battlefield')
+    s = place(s, 'p1', 'Repeat Test', 'hand')
+    s = act(s, { type: 'cast', playerId: 'p1', cardId: find(s, 'p1', 'Repeat Test', 'hand') })
+    s = run(s)
+    expect(s.players.map((p) => p.life)).toEqual([38, 38])
+  })
+
+  it('MultiplyCounter doubles +1/+1 counters', () => {
+    let s = newGame({ p1: { ...lands(28), 'Counter Doubler': 1, 'Grizzly Bears': 1 }, p2: lands(28) })
+    s = place(s, 'p1', 'Forest', 'battlefield')
+    s = place(s, 'p1', 'Grizzly Bears', 'battlefield')
+    const bear = find(s, 'p1', 'Grizzly Bears')
+    s = act(s, { type: 'adjustCounter', playerId: 'p1', cardId: bear, counter: '+1/+1', delta: 3 })
+    s = place(s, 'p1', 'Counter Doubler', 'hand')
+    s = act(s, { type: 'cast', playerId: 'p1', cardId: find(s, 'p1', 'Counter Doubler', 'hand'), targets: [{ kind: 'card', id: bear }] })
+    s = run(s)
+    expect(s.cards[bear].counters['+1/+1']).toBe(6)
+  })
+})

@@ -140,6 +140,29 @@ add(defFromScript(S([
   'T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Battlefield | Execute$ TrigGain | TriggerDescription$ At the beginning of your upkeep, you gain 1 life.',
   'SVar:TrigGain:DB$ GainLife | Defined$ You | LifeAmount$ 1',
 ])))
+add(defFromScript(S([
+  'Name:Mizzium Test', 'ManaCost:R', 'Types:Sorcery', 'K:Overload:3 R',
+  'A:SP$ DealDamage | ValidTgts$ Creature.OppCtrl | TgtPrompt$ Select target creature you don\'t control | NumDmg$ 4 | SpellDescription$ CARDNAME deals 4 damage to target creature you don\'t control.',
+])))
+add(defFromScript(S([
+  'Name:Gempalm Test', 'ManaCost:1 R', 'Types:Creature Goblin', 'PT:2/1', 'K:Cycling:1 R',
+  'T:Mode$ Cycled | ValidCard$ Card.Self | Execute$ TrigDamage | TriggerDescription$ When you cycle CARDNAME, it deals 2 damage to target creature.',
+  'SVar:TrigDamage:DB$ DealDamage | ValidTgts$ Creature | NumDmg$ 2',
+])))
+add(defFromScript(S([
+  'Name:Target Watcher', 'ManaCost:1 G', 'Types:Creature Elf', 'PT:1/4',
+  'T:Mode$ BecomesTarget | ValidTarget$ Card.Self | ValidSource$ Spell | TriggerZones$ Battlefield | Execute$ TrigDraw | TriggerDescription$ Whenever CARDNAME becomes the target of a spell, draw a card.',
+  'SVar:TrigDraw:DB$ Draw | Defined$ You | NumCards$ 1',
+])))
+add(defFromScript(S([
+  'Name:Repeat Test', 'ManaCost:B', 'Types:Sorcery',
+  'A:SP$ RepeatEach | RepeatPlayers$ Player | RepeatSubAbility$ DBLose | SpellDescription$ Each player loses 2 life.',
+  'SVar:DBLose:DB$ LoseLife | Defined$ Remembered | LifeAmount$ 2',
+])))
+add(defFromScript(S([
+  'Name:Counter Doubler', 'ManaCost:G', 'Types:Instant',
+  'A:SP$ MultiplyCounter | ValidTgts$ Creature | CounterType$ P1P1 | SpellDescription$ Double the number of +1/+1 counters on target creature.',
+])))
 
 export const ALL_DEFS: Record<string, CardDef> = FIXTURES
 

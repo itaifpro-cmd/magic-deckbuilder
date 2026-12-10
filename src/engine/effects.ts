@@ -6,10 +6,10 @@
 import type { CardId, Decision, DecisionAnswer, ForgeAbility, GameState, ManaColor, Modifier, ParsedScript, PlayerId, StackItem, TargetRef, ZoneName } from './types'
 import type { Resolution } from './internal'
 import {
-  addCounters, attach, createTokens, dealDamage, destroy, drawCards, gainLife, loseLife, millCards, moveCard, sacrifice, setTapped, shuffleLibrary,
+  addCounters, attach, createTokens, dealDamage, destroy, drawCards, eliminate, gainLife, loseLife, millCards, moveCard, sacrifice, setTapped, shuffleLibrary,
 } from './core'
 import { cardName, defOf, emitUi, internal, log, nextId, opponents, player, playerName, randInt, warnUnsupported } from './util'
-import { abilityByKey, describeTarget, stillLegal } from './targets'
+import { abilityByKey, describeTarget, legalTargets, stillLegal } from './targets'
 import { amountBase, type AmountCtx } from './amounts'
 import { matchCard, matchPlayer } from './filters'
 import { characteristics, compare, faceData, isCreature, isPermanentCard, powerOf } from './views'
@@ -18,6 +18,7 @@ import { scriptOf } from './scripts'
 import { tokenDefFromText, copyTokenDef } from './tokens'
 import { aiAnswer } from './ai'
 import { svarAbility } from './forge/parse'
+import { fireEvent } from './triggers'
 
 type Result = 'done' | 'wait'
 
@@ -63,6 +64,8 @@ function amt(e: Env, v: string | undefined, dflt = 1): number {
 
 /** Targets chosen for this ability (still legal ones). */
 function abilityTargets(e: Env): TargetRef[] {
+  // Overload: "target" becomes "each" – every legal object is affected (nothing is targeted)
+  if (itemCtx(e.r).overload && e.ab.params.ValidTgts) return legalTargets(e.s, e.ab, e.controller, e.sourceId)
   const map = (itemCtx(e.r).targetMap ?? {}) as Record<string, TargetRef[]>
   const list = map[e.key] ?? []
   return list.filter((t) => stillLegal(e.s, t, e.ab, e.controller, e.sourceId))
@@ -77,6 +80,8 @@ function controllerOfRef(s: GameState, t: TargetRef): PlayerId | undefined {
   if (t.kind === 'card') return s.cards[t.id]?.controller
   return s.stack.find((x) => x.id === t.id)?.controller
 }
+
+const purposeOf = (zones: string[], dest: string): 'putBack' | 'search' => (zones.includes('hand') && dest === 'library' ? 'putBack' : 'search')
 
 function definedCards(e: Env, spec: string | undefined, dflt: 'Self' | 'none' = 'none'): CardId[] {
   const s = e.s
@@ -172,6 +177,10 @@ function definedPlayers(e: Env, spec: string | undefined, dflt: string = 'You'):
         } else if (ev.playerId) out.push(ev.playerId)
         break
       }
+      case 'Remembered':
+      case 'RememberedPlayer':
+        if (e.r.rememberedPlayer) out.push(e.r.rememberedPlayer)
+        break
       case 'RememberedController':
       case 'RememberedOwner':
         for (const id of e.r.remembered) if (s.cards[id]) out.push(p === 'RememberedOwner' ? s.cards[id].owner : s.cards[id].controller)
@@ -479,7 +488,7 @@ const H: Record<string, (e: Env) => Result> = {
           choices[pid] = []
           continue
         }
-        const purpose = zones.includes('hand') && dest === 'library' ? 'putBack' : 'search'
+        const purpose = purposeOf(zones, dest)
         const a = ask(e, `search_${pid}`, {
           kind: 'chooseCards',
           playerId: pid,
@@ -506,6 +515,7 @@ const H: Record<string, (e: Env) => Result> = {
         if (p.RememberChanged === 'True' || sameZone) remember(e, chosen)
         if (chosen.length && !sameZone) log(s, `${playerName(s, pid)}: ${chosen.map((id) => cardName(s, id)).join(', ')} → ${dest === 'battlefield' ? 'Schlachtfeld' : dest === 'hand' ? 'Hand' : dest === 'library' ? 'Bibliothek' : dest}.`, 'zone', pid, chosen)
         if (zones.includes('library') && p.Shuffle !== 'False') shuffleLibrary(s, pid)
+        if (zones.includes('library') && purposeOf(zones, dest) === 'search') fireEvent(s, { mode: 'SearchedLibrary', playerId: pid })
       }
       return 'done'
     }
@@ -689,6 +699,7 @@ const H: Record<string, (e: Env) => Result> = {
       for (const k of Object.keys(p.counters)) if (p.id === me) p.counters[k]++
     }
     log(s, `${playerName(s, me)} vermehrt Marken.`, 'info', me)
+    fireEvent(s, { mode: 'Proliferate', playerId: me })
     return 'done'
   },
 
@@ -1027,6 +1038,71 @@ const H: Record<string, (e: Env) => Result> = {
     return H.Mana({ ...e, ab: { ...e.ab, params: { ...e.ab.params, Produced: 'Any' } } })
   },
 
+  MultiplyCounter(e) {
+    const { s, ab } = e
+    const mult = amt(e, ab.params.Multiplier, 2)
+    const cards = affectedCards(e, 'Self')
+    for (const id of cards) {
+      const c = s.cards[id]
+      if (!c || c.zone !== 'battlefield') continue
+      const keys = ab.params.CounterType ? [counterKey(ab.params.CounterType)] : Object.keys(c.counters)
+      for (const k of keys) {
+        const have = c.counters[k] ?? 0
+        if (have > 0) addCounters(s, id, k, have * (mult - 1))
+      }
+    }
+    if (cards.length) log(s, `Marken auf ${cards.map((id) => cardName(s, id)).join(', ')} werden ver${mult === 2 ? 'doppelt' : `${mult}facht`}.`, 'info', e.controller, cards)
+    return 'done'
+  },
+
+  ExchangeControl(e) {
+    const { s, ab } = e
+    let ids = abilityTargets(e).filter((t) => t.kind === 'card').map((t) => t.id)
+    if (ab.params.Defined) ids = [...definedCards(e, ab.params.Defined), ...ids]
+    ids = ids.filter((id) => s.cards[id]?.zone === 'battlefield').slice(0, 2)
+    if (ids.length !== 2) return 'done'
+    const [a, b] = ids.map((id) => s.cards[id])
+    if (a.controller === b.controller) return 'done'
+    ;[a.controller, b.controller] = [b.controller, a.controller]
+    a.summoningSick = true
+    b.summoningSick = true
+    log(s, `${cardName(s, a.id)} und ${cardName(s, b.id)} tauschen die Kontrolle.`, 'info', e.controller, [a.id, b.id])
+    return 'done'
+  },
+
+  LosesGame(e) {
+    const { s, ab } = e
+    for (const pid of definedPlayers(e, ab.params.Defined, 'You')) eliminate(s, pid, `verliert durch ${cardName(s, e.sourceId)}`)
+    return 'done'
+  },
+
+  WinsGame(e) {
+    const { s, ab } = e
+    const winners = definedPlayers(e, ab.params.Defined, 'You')
+    for (const p of s.players) if (!p.eliminated && !winners.includes(p.id)) eliminate(s, p.id, `${cardName(s, e.sourceId)}: ein anderer Spieler gewinnt`)
+    return 'done'
+  },
+
+  RepeatEach(e) {
+    const { s, ab, r } = e
+    const sub = ab.params.RepeatSubAbility
+    if (!sub) return 'done'
+    const keys: string[] = []
+    if (ab.params.RepeatPlayers) {
+      for (const pid of definedPlayers(e, ab.params.RepeatPlayers, 'Player')) keys.push(`P:${pid}`, `S:${sub}`)
+    } else if (ab.params.RepeatCards || ab.params.DefinedCards) {
+      const ids = ab.params.DefinedCards
+        ? definedCards(e, ab.params.DefinedCards)
+        : s.battlefield.filter((id) => matchCard(s, id, ab.params.RepeatCards, amountCtx(e)))
+      for (const id of ids) keys.push(`C:${id}`, `S:${sub}`)
+    } else {
+      const n = amt(e, ab.params.RepeatCount, 1)
+      for (let i = 0; i < Math.min(n, 30); i++) keys.push(`S:${sub}`)
+    }
+    r.scratch.insert = keys.slice(0, 80)
+    return 'done'
+  },
+
   Cleanup(e) {
     if (e.ab.params.ClearRemembered === 'True') e.r.remembered = []
     return 'done'
@@ -1034,7 +1110,7 @@ const H: Record<string, (e: Env) => Result> = {
 }
 
 // APIs that are fine to skip silently (no visible game effect in our model)
-const NOOP = new Set(['Effect', 'StoreSVar', 'PeekAndReveal', 'RearrangeTopOfLibrary', 'Reveal', 'RevealHand', 'Regenerate', 'ChooseType', 'ChooseCard', 'ChooseNumber', 'ChoosePlayer', 'NameCard', 'Pump.Nothing', 'Protection', 'ProtectionAll', 'AlterAttribute', 'Clone', 'ClearChosen', 'ImmediateTrigger', 'Unattach', 'ReorderZone', 'LookAt', 'Phases', 'Goad', 'Branch'])
+const NOOP = new Set(['Effect', 'TargetOnly', 'StoreSVar', 'PeekAndReveal', 'RearrangeTopOfLibrary', 'Reveal', 'RevealHand', 'Regenerate', 'ChooseType', 'ChooseCard', 'ChooseNumber', 'ChoosePlayer', 'NameCard', 'Pump.Nothing', 'Protection', 'ProtectionAll', 'AlterAttribute', 'Clone', 'ClearChosen', 'ImmediateTrigger', 'Unattach', 'ReorderZone', 'LookAt', 'Phases', 'Goad', 'Branch'])
 
 function scryLike(e: Env, n: number, surveil: boolean): Result {
   const { s } = e
@@ -1092,8 +1168,15 @@ export function runResolution(s: GameState): void {
   if (!r) return
   const script = sourceScript(s, r.item)
   let guard = 0
-  while (r.queue.length && guard++ < 60) {
+  while (r.queue.length && guard++ < 200) {
     const key = r.queue[0]
+    if (key.startsWith('P:') || key.startsWith('C:')) {
+      // RepeatEach markers: set the remembered object for the following sub ability
+      if (key.startsWith('P:')) r.rememberedPlayer = key.slice(2)
+      else r.remembered = [key.slice(2)]
+      r.queue.shift()
+      continue
+    }
     const ab = abilityByKey(script, key)
     if (!ab) {
       r.queue.shift()
@@ -1146,9 +1229,11 @@ export function runResolution(s: GameState): void {
     if (res === 'wait') return
     const targetsHere = abilityTargets(e)
     if (targetsHere.length) r.lastTargets = targetsHere
+    const insert = r.scratch.insert as string[] | undefined
     r.scratch = {}
     r.queue.shift()
     if (ab.params.SubAbility && ab.api !== 'Charm') r.queue.unshift(`S:${ab.params.SubAbility}`)
+    if (insert?.length) r.queue.unshift(...insert)
   }
   finishResolution(s, r)
 }

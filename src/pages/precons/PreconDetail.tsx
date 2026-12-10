@@ -153,8 +153,8 @@ export default function PreconDetail() {
             </div>
             {d.description && <Description text={d.description} />}
             <div className="mt-4 flex flex-wrap gap-2">
-              <Button variant="primary" icon={<Plus size={16} />} disabled={!r} loading={resolved.loading} onClick={adopt}>
-                Als Deck übernehmen
+              <Button variant={existing ? undefined : 'primary'} icon={<Plus size={16} />} disabled={!r} loading={resolved.loading} onClick={adopt}>
+                {existing ? 'Weitere Kopie anlegen' : 'Als Deck übernehmen'}
               </Button>
               <Button icon={<Printer size={16} />} disabled={!r} onClick={print}>
                 Drucken

@@ -10,7 +10,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { clsx } from 'clsx'
 import { motion } from 'motion/react'
-import { ArrowRight, Crown, Download, Info, LayoutGrid, ListTree, Printer, Search, Sparkles, Wand2, X } from 'lucide-react'
+import { ArrowRight, Crown, Download, Info, LayoutGrid, ListTree, Package, Printer, Search, Sparkles, Wand2, X } from 'lucide-react'
 import { Page, PageTitle } from '@/components/layout/AppShell'
 import { Button } from '@/components/ui/Button'
 import { Chip, Segmented, Spinner } from '@/components/ui/controls'
@@ -61,9 +61,14 @@ export default function DiscoverPage() {
         title="Entdecken"
         subtitle="Finde deinen nächsten Commander, schau dir Durchschnittsdecks an und übernimm sie mit einem Klick – zum Bauen oder direkt zum Drucken."
         action={
-          <Link to="/advisor" className="group flex items-center gap-2 rounded-2xl bg-gradient-to-r from-gold/20 to-gold/5 px-4 py-2.5 text-sm font-medium text-gold-2 ring-1 ring-gold/30 transition hover:ring-gold/60">
-            <Wand2 size={17} /> KI-Deckberater <ArrowRight size={15} className="transition group-hover:translate-x-0.5" />
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link to="/precons" className="group flex items-center gap-2 rounded-2xl bg-surface-2 px-4 py-2.5 text-sm font-medium text-ink-2 ring-1 ring-line transition hover:text-ink hover:ring-line-strong">
+              <Package size={17} className="text-gold" /> Precons <ArrowRight size={15} className="transition group-hover:translate-x-0.5" />
+            </Link>
+            <Link to="/advisor" className="group flex items-center gap-2 rounded-2xl bg-gradient-to-r from-gold/20 to-gold/5 px-4 py-2.5 text-sm font-medium text-gold-2 ring-1 ring-gold/30 transition hover:ring-gold/60">
+              <Wand2 size={17} /> KI-Deckberater <ArrowRight size={15} className="transition group-hover:translate-x-0.5" />
+            </Link>
+          </div>
         }
       />
       <div className="mb-6 flex flex-wrap items-center gap-3">

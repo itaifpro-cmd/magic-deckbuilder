@@ -246,6 +246,7 @@ export function castSpell(s: GameState, pid: PlayerId, cid: CardId, opts: PlayOp
   const st = s.stats[pid]
   if (st) st.spellsCast++
   fireEvent(s, { mode: 'SpellCast', cardId: cid, playerId: pid, activator: pid })
+  fireTargeted(s, item)
   s.priorityPlayerId = pid
   s.passed = []
   return {}
@@ -456,9 +457,22 @@ export function activateAbility(s: GameState, pid: PlayerId, cid: CardId, idx: n
   s.stack.push(item)
   log(s, `${playerName(s, pid)} aktiviert ${cardName(s, cid)}: ${desc}${flat.length ? ` → ${flat.map((t) => describeTarget(s, t)).join(', ')}` : ''}`, 'ability', pid, [cid])
   fireEvent(s, { mode: 'AbilityCast', cardId: cid, playerId: pid, activator: pid })
+  if (ab.raw.startsWith('synthetic:cycling')) fireEvent(s, { mode: 'Cycled', cardId: cid, playerId: pid })
+  fireTargeted(s, item)
   s.priorityPlayerId = pid
   s.passed = []
   return {}
+}
+
+/** "Becomes the target" events for every object and player a new stack item targets. */
+function fireTargeted(s: GameState, item: StackItem): void {
+  const seen = new Set<string>()
+  for (const t of item.targets ?? []) {
+    if (seen.has(`${t.kind}:${t.id}`)) continue
+    seen.add(`${t.kind}:${t.id}`)
+    if (t.kind === 'card') fireEvent(s, { mode: 'BecomesTarget', cardId: t.id, sourceId: item.sourceId, activator: item.controller, spell: item.kind === 'spell' })
+    else if (t.kind === 'player') fireEvent(s, { mode: 'BecomesTarget', playerId: t.id, sourceId: item.sourceId, activator: item.controller, spell: item.kind === 'spell' })
+  }
 }
 
 // ------------------------------------------------------------------ triggers
@@ -535,6 +549,7 @@ export function putTriggerOnStack(s: GameState, pt: PendingTrigger, chosen?: { t
     },
   }
   s.stack.push(item)
+  fireTargeted(s, item)
   log(s, `Ausgelöst: ${cardName(s, pt.sourceId)}${desc && desc !== cardName(s, pt.sourceId) ? ` – ${desc}` : ''}${flat.length ? ` → ${flat.map((x) => describeTarget(s, x)).join(', ')}` : ''}`, 'ability', pt.controller, [pt.sourceId])
   return 'done'
 }

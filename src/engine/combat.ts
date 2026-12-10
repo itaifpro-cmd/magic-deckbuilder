@@ -256,6 +256,7 @@ export function combatDamage(s: GameState, first: boolean): void {
     if (h.target.kind === 'player') summary.set(h.target.id, (summary.get(h.target.id) ?? 0) + h.amount)
   }
   for (const [pid, n] of summary) log(s, `${playerName(s, pid)} erleidet ${n} Kampfschaden (Leben: ${player(s, pid).life}).`, 'damage', pid)
+  fireEvent(s, { mode: 'DamageBatch', combat: true, hits: hits.map((h) => ({ sourceId: h.source, target: h.target, amount: h.amount })) })
   void nextId
 }
 

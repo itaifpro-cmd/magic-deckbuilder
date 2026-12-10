@@ -262,7 +262,7 @@ export function dealDamage(s: GameState, sourceId: CardId | undefined, target: T
       emitUi(s, { kind: 'life', playerId: p.id, delta: -amount })
     }
     if (combat && src?.isCommander && sourceId) p.commanderDamage[sourceId] = (p.commanderDamage[sourceId] ?? 0) + amount
-    fireEvent(s, { mode: 'LifeLost', playerId: p.id, amount })
+    if (!infect) fireEvent(s, { mode: 'LifeLost', playerId: p.id, amount })
   } else if (target.kind === 'card') {
     const t = s.cards[target.id]
     if (!t || t.zone !== 'battlefield') return 0
@@ -282,6 +282,7 @@ export function dealDamage(s: GameState, sourceId: CardId | undefined, target: T
   if (src && s.stats[src.controller]) s.stats[src.controller].damageDealt += amount
   if (lifelink && src) gainLife(s, src.controller, amount)
   fireEvent(s, { mode: 'DamageDone', sourceId, target, amount, combat })
+  if (!combat) fireEvent(s, { mode: 'DamageBatch', combat: false, hits: [{ sourceId, target, amount }] })
   return amount
 }
 

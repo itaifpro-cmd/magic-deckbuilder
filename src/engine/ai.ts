@@ -25,8 +25,13 @@ function profile(s: GameState, pid: PlayerId): AIProfile {
 }
 
 let salt = 0
-/** Pseudo random number that does not mutate the (possibly frozen) state. */
+let saltState: object | null = null
+/** Pseudo random number that does not mutate the (possibly frozen) state; deterministic per state. */
 function rand(s: GameState): number {
+  if (saltState !== s) {
+    saltState = s
+    salt = 0
+  }
   salt = (salt + 1) | 0
   let t = (s.rng ^ Math.imul(salt, 0x9e3779b9) ^ Math.imul(s.nextId, 0x85ebca6b)) | 0
   t = (t + 0x6d2b79f5) | 0
