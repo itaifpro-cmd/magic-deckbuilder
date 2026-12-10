@@ -24,11 +24,11 @@ function TopNav() {
     <header className="glass safe-top sticky top-0 z-50 hidden border-b border-line md:block">
       <div className="mx-auto flex h-16 max-w-[1400px] items-center gap-6 px-6">
         <Logo />
-        <nav className="flex items-center gap-1">
+        <nav className="flex items-center gap-0.5">
           {NAV.map((n) => {
             const active = n.match(pathname)
             return (
-              <NavLink key={n.to} to={n.to} className={clsx('relative flex h-10 items-center gap-2 rounded-xl px-3.5 text-sm font-medium transition-colors', active ? 'text-ink' : 'text-muted hover:text-ink-2')}>
+              <NavLink key={n.to} to={n.to} className={clsx('relative flex h-10 items-center gap-2 rounded-xl px-3 text-sm font-medium transition-colors', active ? 'text-ink' : 'text-muted hover:text-ink-2')}>
                 {active && <motion.span layoutId="topnav-active" className="absolute inset-0 rounded-xl bg-white/[.07] ring-1 ring-white/10" transition={{ type: 'spring', stiffness: 500, damping: 40 }} />}
                 <n.icon size={17} className={clsx('relative', active && 'text-gold')} />
                 <span className="relative">{n.label}</span>
@@ -39,11 +39,11 @@ function TopNav() {
         <div className="ml-auto flex items-center gap-2">
           <button
             onClick={() => setPalette(true)}
-            className="flex h-10 w-64 items-center gap-2.5 rounded-xl bg-surface-2 px-3.5 text-sm text-muted ring-1 ring-line transition hover:text-ink-2 hover:ring-line-strong lg:w-80"
+            className="flex h-10 items-center gap-2.5 rounded-xl bg-surface-2 px-3.5 text-sm text-muted ring-1 ring-line transition hover:text-ink-2 hover:ring-line-strong xl:w-72"
           >
             <Search size={16} />
-            <span className="flex-1 text-left">Karten, Commander suchen…</span>
-            <kbd className="rounded-md bg-white/5 px-1.5 py-0.5 text-[11px] text-muted ring-1 ring-line">Strg K</kbd>
+            <span className="hidden flex-1 text-left xl:inline">Karten, Commander suchen…</span>
+            <kbd className="hidden rounded-md xl:inline bg-white/5 px-1.5 py-0.5 text-[11px] text-muted ring-1 ring-line">Strg K</kbd>
           </button>
           <Link to="/settings" title="Profil & Einstellungen" className="flex h-10 items-center gap-2 rounded-xl px-2 text-ink-2 hover:bg-white/6 hover:text-ink">
             {me.avatar ? (
@@ -83,13 +83,13 @@ function BottomNav() {
   return (
     <nav className="glass safe-bottom fixed inset-x-0 bottom-0 z-50 border-t border-line md:hidden" aria-label="Hauptnavigation">
       <div className="grid h-16 grid-cols-5">
-        {NAV.map((n) => {
+        {NAV.filter((n) => n.mobile).map((n) => {
           const active = n.match(pathname)
           return (
             <NavLink key={n.to} to={n.to} className="relative flex flex-col items-center justify-center gap-1">
               {active && <motion.span layoutId="bottomnav-active" className="absolute top-0 h-0.5 w-10 rounded-full bg-gold shadow-[0_0_12px_2px_rgba(240,181,74,.6)]" transition={{ type: 'spring', stiffness: 500, damping: 40 }} />}
               <n.icon size={21} className={clsx('transition', active ? 'text-gold' : 'text-muted')} strokeWidth={active ? 2.3 : 1.9} />
-              <span className={clsx('text-[10.5px] font-medium', active ? 'text-ink' : 'text-muted')}>{n.label === 'News & Sets' ? 'News' : n.label}</span>
+              <span className={clsx('text-[10.5px] font-medium', active ? 'text-ink' : 'text-muted')}>{n.label}</span>
             </NavLink>
           )
         })}

@@ -14,6 +14,11 @@ const DecksPage = lazy(() => import('@/pages/decks/DecksPage'))
 const DeckEditor = lazy(() => import('@/pages/decks/DeckEditor'))
 const NewsPage = lazy(() => import('@/pages/news/NewsPage'))
 const SetDetail = lazy(() => import('@/pages/news/SetDetail'))
+const CardsPage = lazy(() => import('@/pages/cards/CardsPage'))
+const SetsPage = lazy(() => import('@/pages/sets/SetsPage'))
+const DiscoverPage = lazy(() => import('@/pages/discover/DiscoverPage'))
+const AdvisorPage = lazy(() => import('@/pages/advisor/AdvisorPage'))
+const DeckPrint = lazy(() => import('@/pages/decks/DeckPrint'))
 const SettingsPage = lazy(() => import('@/pages/Settings'))
 const PlayHub = lazy(() => import('@/pages/play/PlayHub'))
 const GamePage = lazy(() => import('@/pages/play/GamePage'))
@@ -43,10 +48,15 @@ function ShellRoutes() {
       <Suspense fallback={<Fallback />}>
         <Routes>
           <Route path="/" element={<Home />} />
+          <Route path="/cards" element={<CardsPage />} />
+          <Route path="/sets" element={<SetsPage />} />
+          <Route path="/discover" element={<DiscoverPage />} />
+          <Route path="/advisor" element={<AdvisorPage />} />
           <Route path="/commander" element={<CommanderBrowse />} />
           <Route path="/commander/:slug" element={<CommanderDetail />} />
           <Route path="/decks" element={<DecksPage />} />
           <Route path="/decks/:id" element={<DeckEditor />} />
+          <Route path="/decks/:id/print" element={<DeckPrint />} />
           <Route path="/play" element={<PlayHub />} />
           <Route path="/news" element={<NewsPage />} />
           <Route path="/sets/:code" element={<SetDetail />} />
