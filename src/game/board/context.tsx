@@ -79,7 +79,9 @@ interface BoardCtxValue {
   setFocusOpponent: (id: PlayerId) => void
 }
 
-const Ctx = createContext<BoardCtxValue | null>(null)
+// kept on globalThis so the context identity survives dev hot-reloads of this module
+const g = globalThis as unknown as { __mfBoardCtx?: React.Context<BoardCtxValue | null> }
+const Ctx = (g.__mfBoardCtx ??= createContext<BoardCtxValue | null>(null))
 
 export function useBoard() {
   const v = useContext(Ctx)

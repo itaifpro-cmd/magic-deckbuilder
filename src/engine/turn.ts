@@ -10,7 +10,7 @@ import { drawCards, eliminate, moveCard, setTapped } from './core'
 import { emptyManaPools } from './mana'
 import { hasKeyword } from './views'
 import { fireEvent, FORGE_PHASE } from './triggers'
-import { checkSBA } from './sba'
+import { checkSBA, sbaPending } from './sba'
 import { activateAbility, castSpell, continuePendingPlay, flushTriggers, isMainPhase, playLand, resolveTop } from './play'
 import { answerResolution, runResolution } from './effects'
 import {
@@ -125,7 +125,7 @@ function phaseEvent(s: GameState) {
   if (ph) fireEvent(s, { mode: 'Phase', phase: ph, playerId: s.activePlayerId })
 }
 
-function beginStep(s: GameState): UnitResult {
+function beginStep(s: GameState, ro: GameState = s): UnitResult {
   const ii = internal(s)
   const ap = s.activePlayerId
   emitUi(s, { kind: 'step', step: s.step })
@@ -153,7 +153,7 @@ function beginStep(s: GameState): UnitResult {
       return SILENT
     }
     case 'declareAttackers': {
-      const cands = attackCandidates(s)
+      const cands = attackCandidates(ro)
       if (!cands.length) {
         s.combat = { attackers: [], blockers: [], blocksDeclared: [] }
         return SILENT
@@ -168,8 +168,8 @@ function beginStep(s: GameState): UnitResult {
         ask(s, 'attackers', { kind: 'declareAttackers', playerId: ap, prompt: 'Angreifer wählen (ziehe Kreaturen auf einen Gegner).', candidates: cands } as Omit<Decision, 'id'>)
         return SILENT
       }
-      const list = aiAttackers(s, ap)
-      commitAttackers(s, list)
+      const list = aiAttackers(ro, ap)
+      commitAttackers(s, list, ro)
       return list.length ? visible(650) : SILENT
     }
     case 'declareBlockers': {
@@ -296,7 +296,9 @@ export function passPriority(s: GameState, pid: PlayerId): void {
     s.passed = []
     if (s.stack.length) {
       resolveTop(s)
-      s.priorityPlayerId = null
+      // the active player receives priority after a resolution
+      s.priorityPlayerId = s.activePlayerId
+      s.passed = []
     } else advanceStep(s)
     return
   }
@@ -400,7 +402,7 @@ export function answerDecision(s: GameState, pid: PlayerId, decisionId: string, 
 
 // ------------------------------------------------------------------ automatic unit
 
-function blockUnit(s: GameState): UnitResult {
+function blockUnit(s: GameState, ro: GameState = s): UnitResult {
   const ii = internal(s)
   const pid = ii.blockQueue[0]
   const p = player(s, pid)
@@ -408,26 +410,32 @@ function blockUnit(s: GameState): UnitResult {
     ii.blockQueue.shift()
     return SILENT
   }
-  if (!blockCandidates(s, pid).length) {
-    commitBlockers(s, pid, [])
+  const cands = blockCandidates(ro, pid)
+  if (!cands.length) {
+    commitBlockers(s, pid, [], ro)
     ii.blockQueue.shift()
     return SILENT
   }
   if (p.isHuman) {
-    ask(s, 'blockers', { kind: 'declareBlockers', playerId: pid, prompt: 'Blocker wählen (ziehe deine Kreaturen auf Angreifer).', candidates: blockCandidates(s, pid), attackers: attackersAgainst(s, pid) } as Omit<Decision, 'id'>)
+    ask(s, 'blockers', { kind: 'declareBlockers', playerId: pid, prompt: 'Blocker wählen (ziehe deine Kreaturen auf Angreifer).', candidates: cands, attackers: attackersAgainst(ro, pid) } as Omit<Decision, 'id'>)
     return SILENT
   }
-  const blocks = aiBlockers(s, pid)
-  const err = commitBlockers(s, pid, blocks)
+  const blocks = aiBlockers(ro, pid)
+  const err = commitBlockers(s, pid, blocks, ro)
   if (err) commitBlockers(s, pid, [])
   ii.blockQueue.shift()
   return blocks.length && !err ? visible(500) : SILENT
 }
 
-/** One automatic unit of progress. */
-export function unit(s: GameState): UnitResult {
+/**
+ * One automatic unit of progress. `base` is the (frozen) state the draft was created from; read-only
+ * questions (state-based actions needed? AI choice) are answered on it because characteristics are
+ * cached for frozen states only.
+ */
+export function unit(s: GameState, base?: GameState): UnitResult {
   if (s.finished) return NO
   const ii = internal(s)
+  const ro = base ?? s
   ii.units++
   if (s.pending) {
     const pl = s.players.find((p) => p.id === s.pending!.playerId)
@@ -468,14 +476,18 @@ export function unit(s: GameState): UnitResult {
   }
   if (!ii.stepStarted) {
     ii.stepStarted = true
-    return beginStep(s)
+    return beginStep(s, ro)
   }
-  if (checkSBA(s)) return visible(250)
+  if (sbaPending(ro)) {
+    checkSBA(s)
+    return visible(250)
+  }
+  if (ii.lkiLeft.length) ii.lkiLeft = []
   if (ii.pendingTriggers.length) {
     flushTriggers(s)
     return SILENT
   }
-  if (s.step === 'declareBlockers' && ii.blockQueue.length) return blockUnit(s)
+  if (s.step === 'declareBlockers' && ii.blockQueue.length) return blockUnit(s, ro)
   if (s.step === 'declareBlockers' && s.combat && (ii as unknown as { blocksFinished?: number }).blocksFinished !== s.turn) {
     ;(ii as unknown as { blocksFinished?: number }).blocksFinished = s.turn
     finishBlocks(s)
@@ -485,10 +497,13 @@ export function unit(s: GameState): UnitResult {
     advanceStep(s)
     return SILENT
   }
+  let assigned = false
   if (s.priorityPlayerId === null) {
     s.priorityPlayerId = s.activePlayerId
     s.passed = []
+    assigned = true
   }
+  const view = assigned ? s : ro
   const pid = s.priorityPlayerId
   const pl = player(s, pid)
   if (pl.eliminated) {
@@ -496,15 +511,15 @@ export function unit(s: GameState): UnitResult {
     return SILENT
   }
   if (pl.isHuman) {
-    if (shouldAutoPass(s, pid)) {
+    if (shouldAutoPass(view, pid)) {
       const hadStack = s.stack.length
       passPriority(s, pid)
       return hadStack && s.stack.length < hadStack ? visible(350) : SILENT
     }
-    return NO
+    return assigned ? SILENT : NO
   }
   // AI with priority
-  const act = aiPriorityAction(s, pid)
+  const act = aiPriorityAction(view, pid)
   if (!act) {
     const hadStack = s.stack.length
     passPriority(s, pid)

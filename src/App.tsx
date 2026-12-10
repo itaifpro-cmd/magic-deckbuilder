@@ -21,6 +21,8 @@ const SetsPage = lazy(() => import('@/pages/sets/SetsPage'))
 const DiscoverPage = lazy(() => import('@/pages/discover/DiscoverPage'))
 const AdvisorPage = lazy(() => import('@/pages/advisor/AdvisorPage'))
 const DeckPrint = lazy(() => import('@/pages/decks/DeckPrint'))
+const PreconsPage = lazy(() => import('@/pages/precons/PreconsPage'))
+const PreconDetail = lazy(() => import('@/pages/precons/PreconDetail'))
 const SettingsPage = lazy(() => import('@/pages/Settings'))
 const PlayHub = lazy(() => import('@/pages/play/PlayHub'))
 const GamePage = lazy(() => import('@/pages/play/GamePage'))
@@ -56,6 +58,8 @@ function ShellRoutes() {
           <Route path="/advisor" element={<AdvisorPage />} />
           <Route path="/commander" element={<CommanderBrowse />} />
           <Route path="/commander/:slug" element={<CommanderDetail />} />
+          <Route path="/precons" element={<PreconsPage />} />
+          <Route path="/precons/:slug" element={<PreconDetail />} />
           <Route path="/decks" element={<DecksPage />} />
           <Route path="/decks/:id" element={<DeckEditor />} />
           <Route path="/decks/:id/print" element={<DeckPrint />} />

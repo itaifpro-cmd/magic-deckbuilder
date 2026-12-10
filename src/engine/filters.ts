@@ -133,10 +133,24 @@ function cardProp(s: GameState, cid: CardId, prop: string, ctx: FilterCtx): bool
   return true
 }
 
-function matchCardAlt(s: GameState, cid: CardId, alt: string, ctx: FilterCtx): boolean {
-  const dot = alt.indexOf('.')
-  const baseType = dot >= 0 ? alt.slice(0, dot) : alt
-  const props = dot >= 0 ? alt.slice(dot + 1).split('+').filter(Boolean) : []
+type ParsedAlt = { baseType: string; props: string[] }
+const filterCache = new Map<string, ParsedAlt[]>()
+
+function parseFilter(filter: string): ParsedAlt[] {
+  let hit = filterCache.get(filter)
+  if (!hit) {
+    hit = filter.split(',').map((x) => x.trim()).filter(Boolean).map((alt) => {
+      const dot = alt.indexOf('.')
+      return { baseType: dot >= 0 ? alt.slice(0, dot) : alt, props: dot >= 0 ? alt.slice(dot + 1).split('+').filter(Boolean) : [] }
+    })
+    if (filterCache.size > 5000) filterCache.clear()
+    filterCache.set(filter, hit)
+  }
+  return hit
+}
+
+function matchCardAlt(s: GameState, cid: CardId, alt: ParsedAlt, ctx: FilterCtx): boolean {
+  const { baseType, props } = alt
   if (PLAYER_BASES.has(baseType)) return false
   if (baseType === 'Any') {
     if (!(hasType(s, cid, 'Creature', !!ctx.base) || hasType(s, cid, 'Planeswalker', !!ctx.base) || hasType(s, cid, 'Battle', !!ctx.base))) return false
@@ -151,10 +165,7 @@ function matchCardAlt(s: GameState, cid: CardId, alt: string, ctx: FilterCtx): b
 export function matchCard(s: GameState, cid: CardId, filter: string | undefined, ctx: FilterCtx): boolean {
   if (!filter) return true
   if (!s.cards[cid]) return false
-  for (const alt of filter.split(',')) {
-    const a = alt.trim()
-    if (a && matchCardAlt(s, cid, a, ctx)) return true
-  }
+  for (const alt of parseFilter(filter)) if (matchCardAlt(s, cid, alt, ctx)) return true
   return false
 }
 

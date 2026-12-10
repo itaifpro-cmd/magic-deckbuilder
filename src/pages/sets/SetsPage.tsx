@@ -13,6 +13,7 @@ import { Chip, SearchInput, Segmented, Toggle } from '@/components/ui/controls'
 import { Carousel } from '@/components/ui/Carousel'
 import { ErrorState } from '@/components/ui/ErrorState'
 import { SetIcon } from '@/components/cards/SetIcon'
+import { SetBanner } from '@/components/illustrations/SetArt'
 import { useAsync } from '@/hooks/useAsync'
 import { getSets, type ScryfallSet } from '@/lib/scryfall'
 import { FRANCHISES, franchiseForSet, type Franchise } from '@/lib/franchises'
@@ -160,9 +161,9 @@ export default function SetsPage() {
       {error ? (
         <ErrorState error={error} onRetry={reload} />
       ) : loading || !sets ? (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {Array.from({ length: 16 }, (_, i) => (
-            <div key={i} className="skeleton h-[84px] rounded-2xl" />
+        <div className={SET_GRID}>
+          {Array.from({ length: 15 }, (_, i) => (
+            <div key={i} className="skeleton aspect-[4/3] rounded-2xl" />
           ))}
         </div>
       ) : groups.length === 0 ? (
@@ -170,7 +171,7 @@ export default function SetsPage() {
       ) : (
         <div className="space-y-10">
           {groups.map((g) => (
-            <section key={g.key} className="[contain-intrinsic-size:auto_480px] [content-visibility:auto]">
+            <section key={g.key} className="[contain-intrinsic-size:auto_640px] [content-visibility:auto]">
               <div className="mb-3 flex items-center gap-2.5">
                 {g.icon && <SetIcon code={g.icon} rarity="mythic" size={22} />}
                 <h2 className="text-lg font-semibold tracking-tight">{g.label}</h2>
@@ -181,7 +182,7 @@ export default function SetsPage() {
                   </span>
                 )}
               </div>
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              <div className={SET_GRID}>
                 {g.sets.map((s, i) => (
                   <SetTile key={s.code} set={s} index={i} showFranchise={group !== 'franchise'} />
                 ))}
@@ -238,44 +239,40 @@ function groupSets(sets: ScryfallSet[], by: GroupBy): SetGroup[] {
   return groups
 }
 
+const SET_GRID = 'grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4 xl:grid-cols-5'
+
 function SetTile({ set, index, showFranchise }: { set: ScryfallSet; index: number; showFranchise: boolean }) {
   const f = showFranchise ? franchiseForSet(set.code, set.parent_set_code) : undefined
   const future = isFuture(set.released_at)
   return (
-    <motion.div initial={index < 24 ? { opacity: 0, y: 6 } : false} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2, delay: Math.min(index, 12) * 0.015 }}>
+    <motion.div initial={index < 20 ? { opacity: 0, y: 6 } : false} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2, delay: Math.min(index, 12) * 0.015 }}>
       <Link
         to={`/sets/${set.code}`}
-        className="group flex items-center gap-3 rounded-2xl border border-line bg-surface p-3 transition hover:-translate-y-0.5 hover:border-line-strong hover:bg-surface-2"
+        className="group block h-full overflow-hidden rounded-2xl border border-line bg-surface transition hover:-translate-y-0.5 hover:border-line-strong hover:bg-surface-2 hover:shadow-[0_16px_40px_-18px_rgba(0,0,0,.9)]"
+        title={set.name}
       >
-        <div className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-surface-3 to-surface-2 ring-1 ring-line transition group-hover:ring-gold/40">
-          <SetIcon code={set.code} src={set.icon_svg_uri} rarity={future ? 'rare' : 'common'} size={32} title={set.name} />
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-[15px] font-medium leading-snug" title={set.name}>
-            {set.name}
-          </div>
-          <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-muted">
+        <SetBanner code={set.code} iconSrc={set.icon_svg_uri} rarity={future ? 'mythic' : 'rare'} className="aspect-[16/9]" imgClassName="group-hover:scale-[1.05]" iconSize={20}>
+          {(future || set.set_type === 'commander') && (
+            <div className="absolute right-1.5 top-1.5 flex gap-1">
+              {future && <span className="rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-semibold text-gold-2 ring-1 ring-gold/40 backdrop-blur">Demnächst</span>}
+              {set.set_type === 'commander' && (
+                <span className="flex items-center gap-1 rounded-full bg-black/60 px-1.5 py-0.5 text-[10px] text-white/85 ring-1 ring-white/15 backdrop-blur" title="Commander-Set">
+                  <Crown size={10} />
+                  <span className="max-sm:hidden">Commander</span>
+                </span>
+              )}
+            </div>
+          )}
+        </SetBanner>
+        <div className="p-2.5 sm:p-3">
+          <div className="line-clamp-2 text-[13px] font-medium leading-snug sm:text-sm">{set.name}</div>
+          <div className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[11px] text-muted sm:text-xs">
             <span className="font-mono uppercase text-ink-2">{set.code}</span>
             <span>·</span>
             <span>{formatDate(set.released_at)}</span>
-            {set.card_count > 0 && (
-              <>
-                <span>·</span>
-                <span>{set.card_count} Karten</span>
-              </>
-            )}
+            {set.card_count > 0 && <span className="max-sm:hidden">· {set.card_count} Karten</span>}
           </div>
-          {(f || future || set.set_type === 'commander') && (
-            <div className="mt-1.5 flex flex-wrap gap-1">
-              {future && <span className="rounded-full bg-gold/15 px-2 py-0.5 text-[10px] font-semibold text-gold-2 ring-1 ring-gold/30">Demnächst</span>}
-              {set.set_type === 'commander' && (
-                <span className="flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-[10px] text-ink-2 ring-1 ring-line">
-                  <Crown size={10} /> Commander
-                </span>
-              )}
-              {f && <span className="truncate rounded-full bg-surface-2 px-2 py-0.5 text-[10px] text-ink-2 ring-1 ring-line">{f.name}</span>}
-            </div>
-          )}
+          {f && <div className="mt-1.5 truncate text-[11px] text-gold-2/90">{f.name}</div>}
         </div>
       </Link>
     </motion.div>
@@ -284,34 +281,34 @@ function SetTile({ set, index, showFranchise }: { set: ScryfallSet; index: numbe
 
 function UpcomingTile({ set, info, date, name, code }: { set?: ScryfallSet; info?: Announced; date: string; name: string; code: string }) {
   const body = (
-    <div className="relative flex h-full flex-col overflow-hidden rounded-2xl border border-line bg-gradient-to-br from-surface-2 via-surface to-surface p-4 transition hover:border-gold/40">
-      <div className="pointer-events-none absolute -right-6 -top-6 opacity-[0.07]">{code ? <SetIcon code={code} src={set?.icon_svg_uri} rarity="common" size={150} /> : <Layers3 size={150} />}</div>
-      <div className="flex items-center gap-3">
-        <div className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-surface-3 ring-1 ring-gold/30">
-          {code ? <SetIcon code={code} src={set?.icon_svg_uri} rarity="rare" size={32} /> : <Layers3 size={26} className="text-gold" />}
-        </div>
-        <div className="min-w-0">
-          <div className="line-clamp-2 font-semibold leading-snug">{name}</div>
-          <div className="mt-0.5 text-xs text-muted">
-            {formatDate(date, 'long')} · <span className="text-gold-2">{relativeDays(date)}</span>
+    <div className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-line bg-surface transition hover:border-gold/40">
+      <SetBanner code={code || undefined} iconSrc={set?.icon_svg_uri} rarity="mythic" className="aspect-[16/7]" imgClassName="group-hover:scale-[1.04]" iconSize={24} gradient="from-surface via-black/20 to-transparent">
+        {!code && (
+          <div className="absolute inset-0 grid place-items-center">
+            <Layers3 size={44} className="text-gold/40" />
           </div>
+        )}
+        <span className="absolute right-2 top-2 rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-medium text-gold-2 ring-1 ring-gold/40 backdrop-blur">{relativeDays(date)}</span>
+      </SetBanner>
+      <div className="flex flex-1 flex-col p-4 pt-2">
+        <div className="line-clamp-2 font-semibold leading-snug">{name}</div>
+        <div className="mt-0.5 text-xs text-muted">{formatDate(date, 'long')}</div>
+        {info?.description && <p className="mt-2 line-clamp-3 text-[13px] leading-relaxed text-ink-2">{info.description}</p>}
+        <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-3 text-[11px]">
+          {code && <span className="rounded-full bg-surface-2 px-2 py-0.5 font-mono uppercase text-ink-2 ring-1 ring-line">{code}</span>}
+          {(info?.hasCommanderDecks || set?.set_type === 'commander') && (
+            <span className="flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-ink-2 ring-1 ring-line">
+              <Crown size={10} /> Commander-Decks
+            </span>
+          )}
+          {set ? (
+            <span className="rounded-full bg-gold/15 px-2 py-0.5 text-gold-2 ring-1 ring-gold/30">{set.card_count} Karten gespoilert</span>
+          ) : (
+            <span className="flex items-center gap-1 text-muted">
+              <ExternalLink size={11} /> Ankündigung
+            </span>
+          )}
         </div>
-      </div>
-      {info?.description && <p className="mt-3 line-clamp-3 text-[13px] leading-relaxed text-ink-2">{info.description}</p>}
-      <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-3 text-[11px]">
-        {code && <span className="rounded-full bg-surface-2 px-2 py-0.5 font-mono uppercase text-ink-2 ring-1 ring-line">{code}</span>}
-        {(info?.hasCommanderDecks || set?.set_type === 'commander') && (
-          <span className="flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-ink-2 ring-1 ring-line">
-            <Crown size={10} /> Commander-Decks
-          </span>
-        )}
-        {set ? (
-          <span className="rounded-full bg-gold/15 px-2 py-0.5 text-gold-2 ring-1 ring-gold/30">{set.card_count} Karten gespoilert</span>
-        ) : (
-          <span className="flex items-center gap-1 text-muted">
-            <ExternalLink size={11} /> Ankündigung
-          </span>
-        )}
       </div>
     </div>
   )

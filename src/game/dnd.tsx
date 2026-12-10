@@ -52,7 +52,9 @@ interface DndConfig {
   onDrop: (p: DragPayload, targetId: string | null) => void
 }
 
-const DndCtx = createContext<{ cfg: React.MutableRefObject<DndConfig> } | null>(null)
+type DndCtxValue = { cfg: React.MutableRefObject<DndConfig> }
+const gDnd = globalThis as unknown as { __mfDndCtx?: React.Context<DndCtxValue | null> }
+const DndCtx = (gDnd.__mfDndCtx ??= createContext<DndCtxValue | null>(null))
 
 export function DndProvider({ children, getTargets, onDrop }: DndConfig & { children: ReactNode }) {
   const cfg = useRef<DndConfig>({ getTargets, onDrop })

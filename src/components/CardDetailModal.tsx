@@ -18,7 +18,7 @@ import { ExternalLinks } from '@/components/ExternalLinks'
 import { toast } from '@/components/ui/toast'
 import { useAsync } from '@/hooks/useAsync'
 import { cardLinks } from '@/lib/links'
-import { edhrecSlug } from '@/lib/edhrec'
+import { cardsUrl } from '@/lib/searchQuery'
 import {
   cardImage, getCardById, getCardByName, getPrints, isCommanderEligible, priceEur, priceUsd, type ScryfallCard,
 } from '@/lib/scryfall'
@@ -165,13 +165,34 @@ function CardDetailBody({ card, base, onPrint, onClose }: { card: ScryfallCard; 
         </div>
 
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-          <span className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              onClose()
+              navigate(`/sets/${card.set}`)
+            }}
+            className="group flex items-center gap-2 text-left"
+            title="Set ansehen"
+          >
             <SetIcon code={card.set} rarity={card.rarity} size={20} />
             <span>
-              {card.set_name} <span className="text-muted">· {card.set.toUpperCase()} #{card.collector_number} · {RARITY_DE[card.rarity] ?? card.rarity}</span>
+              <span className="group-hover:text-gold-2 group-hover:underline">{card.set_name}</span>{' '}
+              <span className="text-muted">· {card.set.toUpperCase()} #{card.collector_number} · {RARITY_DE[card.rarity] ?? card.rarity}</span>
             </span>
-          </span>
-          {card.artist && <span className="text-muted">Illustration: {card.artist}</span>}
+          </button>
+          {card.artist && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose()
+                navigate(cardsUrl({ artist: card.artist!, unique: 'art' }))
+              }}
+              className="text-muted hover:text-ink hover:underline"
+              title="Weitere Karten dieses Künstlers"
+            >
+              Illustration: {card.artist}
+            </button>
+          )}
           <span className="flex items-center gap-1.5 text-muted">
             Farbidentität <ColorPips colors={card.color_identity} size={15} />
           </span>
@@ -213,16 +234,6 @@ function CardDetailBody({ card, base, onPrint, onClose }: { card: ScryfallCard; 
           <Button variant={fav ? 'outline' : 'secondary'} icon={<Heart size={16} className={fav ? 'fill-[#ff6b8b] text-[#ff6b8b]' : ''} />} onClick={() => toggleFav({ id: card.id, name: card.name, image: cardImage(card), art: cardImage(card, 'art_crop') })}>
             {fav ? 'Favorit' : 'Merken'}
           </Button>
-          {eligible && (
-            <>
-              <Button icon={<Crown size={16} />} onClick={newCommanderDeck}>
-                Neues Deck
-              </Button>
-              <Button variant="ghost" icon={<Layers size={16} />} onClick={() => { onClose(); navigate(`/commander/${edhrecSlug(card.name)}`) }}>
-                Commander-Seite
-              </Button>
-            </>
-          )}
         </div>
         {showDecks && (
           <div className="rounded-xl bg-surface-2 p-2 ring-1 ring-line">
@@ -239,6 +250,29 @@ function CardDetailBody({ card, base, onPrint, onClose }: { card: ScryfallCard; 
                 ))}
               </div>
             )}
+          </div>
+        )}
+
+        {eligible && (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl bg-gold/5 p-2.5 ring-1 ring-gold/20">
+            <span className="flex basis-full items-center gap-1.5 px-0.5 text-sm font-medium text-gold-2">
+              <Crown size={15} /> Als Commander
+            </span>
+            <Button size="sm" icon={<Plus size={14} />} onClick={newCommanderDeck} className="flex-1">
+              Neues Deck bauen
+            </Button>
+            <Button
+              size="sm"
+              icon={<Layers size={14} />}
+              onClick={() => {
+                onClose()
+                navigate(`/discover?commander=${encodeURIComponent(card.name)}`)
+              }}
+              className="flex-1"
+              title="Decks mit diesem Commander (EDHREC)"
+            >
+              Decks ansehen
+            </Button>
           </div>
         )}
 

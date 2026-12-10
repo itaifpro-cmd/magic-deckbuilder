@@ -8,7 +8,8 @@
       "date": "2026-12-08",
       "category": "set",
       "source": "Star City Games",
-      "url": "https://articles.starcitygames.com/magic-the-gathering/star-wars-announced-as-magics-next-universes-beyond-collaboration/"
+      "url": "https://articles.starcitygames.com/magic-the-gathering/star-wars-announced-as-magics-next-universes-beyond-collaboration/",
+      "card": "Sothera, the Supervoid"
     },
     {
       "id": "mtg-arena-social-update-discord",
@@ -17,7 +18,8 @@
       "date": "2026-12-08",
       "category": "other",
       "source": "Wizards of the Coast",
-      "url": "https://magic.wizards.com/en/news/mtg-arena/social-updates-and-discord-integration"
+      "url": "https://magic.wizards.com/en/news/mtg-arena/social-updates-and-discord-integration",
+      "card": "Tamiyo's Journal"
     },
     {
       "id": "secret-lair-doomsdrop-termin",
@@ -26,7 +28,8 @@
       "date": "2026-12-01",
       "category": "product",
       "source": "VICE",
-      "url": "https://www.vice.com/en/article/magic-the-gathering-confirms-release-date-for-doctor-doom-themed-drop/"
+      "url": "https://www.vice.com/en/article/magic-the-gathering-confirms-release-date-for-doctor-doom-themed-drop/",
+      "card": "Doomsday"
     },
     {
       "id": "commander-update-14-dezember",
@@ -35,7 +38,8 @@
       "date": "2026-11-30",
       "category": "banlist",
       "source": "Draftsim",
-      "url": "https://draftsim.com/mtg-surprise-commander-announcement/"
+      "url": "https://draftsim.com/mtg-surprise-commander-announcement/",
+      "card": "Council's Judgment"
     },
     {
       "id": "banned-restricted-30-november-2026",
@@ -44,7 +48,8 @@
       "date": "2026-11-30",
       "category": "banlist",
       "source": "Wizards of the Coast",
-      "url": "https://magic.wizards.com/en/news/announcements/banned-and-restricted-november-30-2026"
+      "url": "https://magic.wizards.com/en/news/announcements/banned-and-restricted-november-30-2026",
+      "card": "Meddling Mage"
     },
     {
       "id": "secret-lair-dune-my-arrakis-superdrop",
@@ -53,7 +58,8 @@
       "date": "2026-11-30",
       "category": "product",
       "source": "Wizards of the Coast",
-      "url": "https://magic.wizards.com/en/news/announcements/secret-lair-my-arrakis-my-superdrop"
+      "url": "https://magic.wizards.com/en/news/announcements/secret-lair-my-arrakis-my-superdrop",
+      "card": "Muad'Dib, Prophet Foretold"
     },
     {
       "id": "secret-lair-extra-life-2026-rise-of-the-polygons",
@@ -62,7 +68,8 @@
       "date": "2026-11-16",
       "category": "product",
       "source": "Wizards of the Coast",
-      "url": "https://magic.wizards.com/en/news/announcements/magic-levels-up-with-extra-life-for-2026"
+      "url": "https://magic.wizards.com/en/news/announcements/magic-levels-up-with-extra-life-for-2026",
+      "card": "Sol Ring"
     },
     {
       "id": "nauctis-commander-decks-details",
@@ -101,7 +108,8 @@
       "date": "2026-11-02",
       "category": "product",
       "source": "Wizards of the Coast",
-      "url": "https://magic.wizards.com/en/news/announcements/secret-lair-countdown-kit-marvels-history-of-heroes"
+      "url": "https://magic.wizards.com/en/news/announcements/secret-lair-countdown-kit-marvels-history-of-heroes",
+      "card": "Secret Rendezvous"
     },
     {
       "id": "star-trek-preview-season",
@@ -120,7 +128,8 @@
       "date": "2026-10-12",
       "category": "banlist",
       "source": "Wizards of the Coast",
-      "url": "https://magic.wizards.com/en/news/announcements/banned-and-restricted-october-12-2026"
+      "url": "https://magic.wizards.com/en/news/announcements/banned-and-restricted-october-12-2026",
+      "card": "Pithing Needle"
     },
     {
       "id": "secret-lair-corn-maze-superdrop",
@@ -129,7 +138,8 @@
       "date": "2026-10-12",
       "category": "product",
       "source": "Wizards of the Coast",
-      "url": "https://magic.wizards.com/en/news/announcements/secret-lair-corn-maze-superdrop"
+      "url": "https://magic.wizards.com/en/news/announcements/secret-lair-corn-maze-superdrop",
+      "card": "Maze of Ith"
     },
     {
       "id": "darkhold-destiny-commander-decks",
@@ -158,7 +168,8 @@
       "date": "2026-10-05",
       "category": "product",
       "source": "Wizards of the Coast",
-      "url": "https://magic.wizards.com/en/news/announcements/secret-lair-heads-south-with-festival-in-a-box-atlanta-2026-and-mystery-booster-commander-edition"
+      "url": "https://magic.wizards.com/en/news/announcements/secret-lair-heads-south-with-festival-in-a-box-atlanta-2026-and-mystery-booster-commander-edition",
+      "card": "Booster Tutor"
     },
     {
       "id": "reality-fracture-release-commander",
@@ -187,7 +198,8 @@
       "date": "2026-08-28",
       "category": "other",
       "source": "Draftsim",
-      "url": "https://draftsim.com/mtg-wizards-confirms-commander-coming-to-arena/"
+      "url": "https://draftsim.com/mtg-wizards-confirms-commander-coming-to-arena/",
+      "card": "Command Tower"
     },
     {
       "id": "2027-vier-commander-decks-pro-set",
@@ -196,7 +208,8 @@
       "date": "2026-07-17",
       "category": "commander",
       "source": "Popverse",
-      "url": "https://www.thepopverse.com/gaming-magic-the-gathering-2027-sets-commander-decks-magiccon-amsterdam"
+      "url": "https://www.thepopverse.com/gaming-magic-the-gathering-2027-sets-commander-decks-magiccon-amsterdam",
+      "card": "Arcane Signet"
     }
   ],
   "upcoming": [
@@ -259,22 +272,46 @@
       {
         "date": "2026-02-09",
         "summary": "Biorhythm entbannt (direkt als Game Changer eingestuft). Lutri, the Spellchaser entbannt, darf aber nicht als Begleiter (Companion) genutzt werden – neue Kategorie „banned as companion“. Keine neuen Bans; Farewell wurde zusätzlich Game Changer.",
-        "url": "https://magic.wizards.com/en/news/announcements/commander-banned-and-restricted-february-9-2026"
+        "url": "https://magic.wizards.com/en/news/announcements/commander-banned-and-restricted-february-9-2026",
+        "cards": [
+          "Biorhythm",
+          "Lutri, the Spellchaser"
+        ]
       },
       {
         "date": "2025-10-21",
         "summary": "Commander-Brackets-Update: Zehn Karten von der Game-Changers-Liste entfernt, u. a. Jin-Gitaxias, Core Augur, Yuriko, the Tiger's Shadow, Kinnan, Bonder Prodigy, Winota, Joiner of Forces, Food Chain, Expropriate, Deflecting Swat und Sway of the Stars. Tutor-Beschränkungen in den Brackets entfallen.",
-        "url": "https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-october-21-2025"
+        "url": "https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-october-21-2025",
+        "cards": [
+          "Jin-Gitaxias, Core Augur",
+          "Yuriko, the Tiger's Shadow",
+          "Kinnan, Bonder Prodigy",
+          "Winota, Joiner of Forces",
+          "Food Chain"
+        ]
       },
       {
         "date": "2025-04-22",
         "summary": "Erste Änderung durch das Commander Format Panel: Gifts Ungiven, Sway of the Stars, Braids, Cabal Minion, Coalition Victory und Panoptic Mirror entbannt; dazu umfangreiche Anpassungen der Game-Changers-Liste.",
-        "url": "https://magic.wizards.com/en/news/announcements/commander-bans-and-restrictions-april-22-2025"
+        "url": "https://magic.wizards.com/en/news/announcements/commander-bans-and-restrictions-april-22-2025",
+        "cards": [
+          "Gifts Ungiven",
+          "Sway of the Stars",
+          "Braids, Cabal Minion",
+          "Coalition Victory",
+          "Panoptic Mirror"
+        ]
       },
       {
         "date": "2024-09-23",
         "summary": "Letzter Ban durch das damalige Rules Committee: Dockside Extortionist, Jeweled Lotus, Mana Crypt und Nadu, Winged Wisdom gebannt. Kurz darauf (30. September 2024) übernahm Wizards of the Coast die Verwaltung des Formats.",
-        "url": "https://magic.wizards.com/en/news/announcements/commander-banned-and-restricted-announcement-september-23-2024"
+        "url": "https://magic.wizards.com/en/news/announcements/commander-banned-and-restricted-announcement-september-23-2024",
+        "cards": [
+          "Dockside Extortionist",
+          "Jeweled Lotus",
+          "Mana Crypt",
+          "Nadu, Winged Wisdom"
+        ]
       }
     ],
     "gameChangers": [

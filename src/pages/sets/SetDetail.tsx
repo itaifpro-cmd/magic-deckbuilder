@@ -2,9 +2,10 @@
  * /sets/:code – set header (icon, dates, counts, franchise, links), related sets,
  * "Commander aus diesem Set" and the full card grid with filters.
  */
-import { useMemo, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
+import { clsx } from 'clsx'
 import { Link, useParams } from 'react-router'
-import { ArrowLeft, CalendarDays, Crown, ExternalLink, Layers3, Newspaper } from 'lucide-react'
+import { ArrowLeft, CalendarDays, Crown, ExternalLink, Layers3, Newspaper, Package, Palette } from 'lucide-react'
 import { Page } from '@/components/layout/AppShell'
 import { Carousel } from '@/components/ui/Carousel'
 import { ErrorState } from '@/components/ui/ErrorState'
@@ -16,6 +17,8 @@ import { useAsync } from '@/hooks/useAsync'
 import { getSet, getSets, searchCards, type ScryfallSet } from '@/lib/scryfall'
 import { franchiseForSet } from '@/lib/franchises'
 import { setLinks } from '@/lib/links'
+import { useSetArt } from '@/lib/artwork'
+import { useUi } from '@/store/ui'
 import { cardsUrl } from '@/lib/searchQuery'
 import { formatDate, isFuture, relativeDays } from '@/lib/dates'
 import news from '@/data/news.json'
@@ -100,6 +103,8 @@ export default function SetDetail() {
   const f = franchiseForSet(set.code, set.parent_set_code)
   const future = isFuture(set.released_at)
   const relatedSets = [...(related.parent ? [related.parent] : []), ...related.children, ...related.siblings].filter((s) => !s.digital)
+  // the set's commander precon product (the set itself, or e.g. TLA → TLE/TLC)
+  const preconSet = set.set_type === 'commander' ? set : [...related.children, ...related.siblings].find((s) => s.set_type === 'commander')
 
   return (
     <Page>
@@ -107,6 +112,7 @@ export default function SetDetail() {
       <Header
         icon={<SetIcon code={set.code} src={set.icon_svg_uri} rarity={future ? 'rare' : 'mythic'} size={64} title={set.name} />}
         title={set.name}
+        artCode={set.card_count > 0 ? set.code : undefined}
         eyebrow={SET_TYPE_LABEL[set.set_type] ?? set.set_type}
         bgIcon={<SetIcon code={set.code} src={set.icon_svg_uri} rarity="common" size={260} />}
         meta={[
@@ -130,6 +136,14 @@ export default function SetDetail() {
         ]}
       >
         {announced?.description && <p className="mt-3 max-w-3xl text-[15px] leading-relaxed text-ink-2">{announced.description}</p>}
+        {preconSet && (
+          <Link
+            to={`/precons?set=${preconSet.code}`}
+            className="mt-4 inline-flex h-10 items-center gap-2 rounded-xl bg-gold/15 px-3.5 text-sm font-medium text-gold-2 ring-1 ring-gold/35 transition hover:bg-gold/25"
+          >
+            <Package size={16} /> Precons aus diesem Set <span className="text-xs font-normal text-gold-2/70 max-sm:hidden">{preconSet.name}</span>
+          </Link>
+        )}
         <ExternalLinks links={setLinks(set.code, set.name)} compact className="mt-4" />
       </Header>
 
@@ -205,15 +219,38 @@ function BackLink() {
   )
 }
 
-function Header({ icon, bgIcon, title, eyebrow, meta, children }: { icon: ReactNode; bgIcon?: ReactNode; title: string; eyebrow?: string; meta: ReactNode[]; children?: ReactNode }) {
+function Header({ icon, bgIcon, title, eyebrow, meta, children, artCode }: { icon: ReactNode; bgIcon?: ReactNode; title: string; eyebrow?: string; meta: ReactNode[]; children?: ReactNode; artCode?: string }) {
+  const art = useSetArt(artCode, !!artCode)
+  const openCard = useUi((s) => s.openCard)
+  const [loaded, setLoaded] = useState(false)
   return (
-    <header className="relative mb-6 overflow-hidden rounded-3xl border border-line bg-gradient-to-br from-surface-2 via-surface to-bg p-5 md:p-8">
-      {bgIcon && <div className="pointer-events-none absolute -right-10 -top-10 opacity-[0.06]">{bgIcon}</div>}
+    <header className={clsx('relative mb-6 overflow-hidden rounded-3xl border border-line bg-gradient-to-br from-surface-2 via-surface to-bg p-5 md:p-8', art && 'max-md:pt-36 md:min-h-[300px]')}>
+      {art && (
+        <>
+          <img
+            src={art.art}
+            alt=""
+            onLoad={() => setLoaded(true)}
+            className={clsx('absolute inset-0 h-full w-full object-cover object-[center_30%] transition-opacity duration-700 max-md:h-64 md:left-[30%] md:w-[70%]', loaded ? 'opacity-100' : 'opacity-0')}
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-surface via-surface/90 to-transparent max-md:top-0 max-md:h-64 md:bg-gradient-to-r md:from-surface md:from-[30%] md:via-surface/80 md:via-[50%] md:to-surface/10" />
+          <div className="absolute inset-x-0 bottom-0 top-64 bg-surface md:hidden" />
+          <button
+            type="button"
+            onClick={() => openCard({ name: art.name, id: art.id })}
+            className="absolute right-3 top-3 z-10 flex max-w-[60%] items-center gap-1.5 truncate rounded-full bg-black/55 px-2.5 py-1 text-[11px] text-white/80 ring-1 ring-white/10 backdrop-blur transition hover:text-white"
+            title={art.artist ? `Illustration: ${art.artist}` : undefined}
+          >
+            <Palette size={12} className="shrink-0" /> <span className="truncate">{art.name}</span>
+          </button>
+        </>
+      )}
+      {bgIcon && !art && <div className="pointer-events-none absolute -right-10 -top-10 opacity-[0.06]">{bgIcon}</div>}
       <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center">
-        <div className="grid h-24 w-24 shrink-0 place-items-center rounded-2xl bg-surface-3/70 ring-1 ring-line">{icon}</div>
+        <div className={clsx('grid h-24 w-24 shrink-0 place-items-center rounded-2xl ring-1', art ? 'bg-black/45 ring-white/15 backdrop-blur-md' : 'bg-surface-3/70 ring-line')}>{icon}</div>
         <div className="min-w-0">
           {eyebrow && <div className="mb-1 text-sm font-medium text-gold">{eyebrow}</div>}
-          <h1 className="text-[26px] font-semibold leading-tight tracking-tight md:text-4xl">{title}</h1>
+          <h1 className="text-[26px] font-semibold leading-tight tracking-tight drop-shadow md:text-4xl">{title}</h1>
           <div className="mt-2.5 flex flex-wrap items-center gap-2">{meta}</div>
         </div>
       </div>

@@ -5,6 +5,7 @@ import type {
   CardDef, CardId, CardInstance, GameEvent, GameState, LogEntry, PlayerId, PlayerState, ZoneName,
 } from './types'
 import type { EngineInternal } from './internal'
+import { isDraft, original } from 'immer'
 
 // ------------------------------------------------------------------ RNG (mulberry32, state kept in GameState.rng)
 
@@ -86,7 +87,12 @@ export function card(s: GameState, id: CardId): CardInstance {
 
 export function defOf(s: GameState, id: CardId): CardDef {
   const c = s.cards[id]
-  return c.tokenDef ?? s.defs[c.defKey]
+  // Definitions are never changed once added, so on drafts they are read from the frozen base state:
+  // reading them through immer proxies is very slow and they are consulted constantly.
+  const td = c.tokenDef
+  if (td) return isDraft(td) ? (original(td) as CardDef) : td
+  if (isDraft(s)) return (original(s) as GameState).defs[c.defKey] ?? s.defs[c.defKey]
+  return s.defs[c.defKey]
 }
 
 export function cardName(s: GameState, id: CardId | undefined): string {
