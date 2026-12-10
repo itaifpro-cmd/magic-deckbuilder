@@ -3,7 +3,7 @@
  *  - offline: 4 AI players with fixture decks (always runs)
  *  - network (NETWORK=1): EDHREC average decks, real Scryfall data + Forge scripts
  */
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import type { CardDef, GameSetup, GameState, Personality } from './types'
 import { createGame, loadDefinitions, step } from './index'
 import { ALL_DEFS, deck } from './testkit'
@@ -95,6 +95,17 @@ describe.skipIf(!NET)('network AI simulation (EDHREC average decks)', () => {
   const COMMANDERS = ["Atraxa, Praetors' Voice", 'Krenko, Mob Boss', 'Edgar Markov', 'Kinnan, Bonder Prodigy']
   let defs: Record<string, CardDef> = {}
   const decks: { commander: string; cards: { name: string; qty: number }[] }[] = []
+
+  beforeAll(() => {
+    // Node's fetch sends a library default User-Agent which the Scryfall API rejects (browsers are fine).
+    const orig = globalThis.fetch
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+      const headers = new Headers(init?.headers)
+      if (!headers.has('User-Agent')) headers.set('User-Agent', 'ManaforgeEngineTest/0.1')
+      if (!headers.has('Accept')) headers.set('Accept', 'application/json;q=0.9,*/*;q=0.8')
+      return orig(input, { ...init, headers })
+    }) as typeof fetch
+  })
 
   it('loads decks and definitions', async () => {
     const { getAverageDeck } = await import('@/lib/edhrec')
