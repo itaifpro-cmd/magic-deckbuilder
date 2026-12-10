@@ -70,6 +70,8 @@ export interface EdhrecCommanderPage {
   cardlists: EdhrecCardList[]
   typeCounts: Record<string, number>
   bracketCounts: Record<string, number>
+  /** colour identity of the commander (WUBRG letters) */
+  colorIdentity?: string[]
 }
 
 export interface EdhrecDeck {
@@ -143,6 +145,7 @@ export async function getCommanderPage(name: string, theme?: string): Promise<Ed
     cardlists: (jd.cardlists ?? []) as EdhrecCardList[],
     typeCounts,
     bracketCounts: parseMaybe<Record<string, number>>(d.bracket_counts, {}),
+    colorIdentity: jd.card?.color_identity,
   }
 }
 
@@ -237,4 +240,145 @@ export async function getTopCommanders(timeframe: Timeframe = 'week'): Promise<T
 
 export function edhrecUrl(name: string) {
   return `https://edhrec.com/commanders/${edhrecSlug(name)}`
+}
+
+// ------------------------------------------------------------------ discovery lists (verified endpoints)
+// Working (Dec 2026): commanders/<week|month|year|colour>[/<bracket>].json, tags/<theme>.json,
+// top/<week|month|year|salt|white|blue|black|red|green|colorless|creatures|lands…>.json, sets/<code>.json,
+// commanders/<slug>/<bracket|theme>.json, average-decks/<slug>/<bracket|theme|budget|expensive>.json.
+// 403: commanders.json, themes.json, top/gamechangers.json, salt.json, tags/value.json, tags/superfriends.json.
+
+export interface EdhrecListCard {
+  id?: string
+  name: string
+  slug: string
+  numDecks: number
+  potentialDecks?: number
+  /** % of potential decks (top lists / commander pages) */
+  inclusion?: number
+  synergy?: number
+  salt?: number
+  trend?: number
+  rank: number
+}
+
+function toListCard(c: Raw, i: number): EdhrecListCard {
+  const num = c.num_decks ?? c.inclusion ?? 0
+  return {
+    id: c.id,
+    name: c.name,
+    slug: c.sanitized ?? edhrecSlug(c.name),
+    numDecks: num,
+    potentialDecks: c.potential_decks || undefined,
+    inclusion: c.potential_decks ? Math.round((100 * num) / c.potential_decks) : undefined,
+    synergy: typeof c.synergy === 'number' ? c.synergy : undefined,
+    salt: typeof c.salt === 'number' ? c.salt : undefined,
+    trend: typeof c.trend_zscore === 'number' ? c.trend_zscore : undefined,
+    rank: i + 1,
+  }
+}
+
+/** EDHREC colour slugs keyed by WUBRG-ordered colour string ('' = colourless). */
+export const EDHREC_COLOR_SLUG: Record<string, string> = {
+  '': 'colorless',
+  W: 'mono-white', U: 'mono-blue', B: 'mono-black', R: 'mono-red', G: 'mono-green',
+  WU: 'azorius', UB: 'dimir', BR: 'rakdos', RG: 'gruul', WG: 'selesnya', WB: 'orzhov', UR: 'izzet', BG: 'golgari', WR: 'boros', UG: 'simic',
+  WUB: 'esper', UBR: 'grixis', BRG: 'jund', WRG: 'naya', WUG: 'bant', WBG: 'abzan', WUR: 'jeskai', UBG: 'sultai', WBR: 'mardu', URG: 'temur',
+  WUBR: 'yore-tiller', UBRG: 'glint-eye', WBRG: 'dune-brood', WURG: 'ink-treader', WUBG: 'witch-maw', WUBRG: 'five-color',
+}
+
+export function colorSlug(colors: string[]): string {
+  const key = 'WUBRG'.split('').filter((c) => colors.includes(c)).join('')
+  return EDHREC_COLOR_SLUG[key]
+}
+
+/** Power brackets as EDHREC slugs (bracket 1–5). */
+export const EDHREC_BRACKETS = [
+  { value: 'exhibition', n: 1, label: 'Exhibition', hint: 'Thema & Spaß' },
+  { value: 'core', n: 2, label: 'Core', hint: 'Precon-Niveau' },
+  { value: 'upgraded', n: 3, label: 'Upgraded', hint: 'Verbessert, ≤3 Game Changer' },
+  { value: 'optimized', n: 4, label: 'Optimized', hint: 'Stark, ohne Limits' },
+  { value: 'cedh', n: 5, label: 'cEDH', hint: 'Turnier' },
+] as const
+export type EdhrecBracket = (typeof EDHREC_BRACKETS)[number]['value']
+
+/** Curated themes that have a working tags/<slug>.json page (German labels). */
+export const EDHREC_THEMES: { slug: string; label: string }[] = [
+  { slug: 'tokens', label: 'Tokens' },
+  { slug: 'aristocrats', label: 'Aristocrats' },
+  { slug: 'voltron', label: 'Voltron' },
+  { slug: 'spellslinger', label: 'Spellslinger' },
+  { slug: 'landfall', label: 'Landfall' },
+  { slug: 'plus-1-plus-1-counters', label: '+1/+1-Marken' },
+  { slug: 'artifacts', label: 'Artefakte' },
+  { slug: 'enchantress', label: 'Verzauberungen' },
+  { slug: 'reanimator', label: 'Reanimator' },
+  { slug: 'graveyard', label: 'Friedhof' },
+  { slug: 'lifegain', label: 'Lebenspunkte' },
+  { slug: 'mill', label: 'Mill' },
+  { slug: 'blink', label: 'Blink' },
+  { slug: 'treasure', label: 'Schätze' },
+  { slug: 'sacrifice', label: 'Opfern' },
+  { slug: 'wheels', label: 'Wheels' },
+  { slug: 'storm', label: 'Storm' },
+  { slug: 'dragons', label: 'Drachen' },
+  { slug: 'elves', label: 'Elfen' },
+  { slug: 'zombies', label: 'Zombies' },
+  { slug: 'control', label: 'Kontrolle' },
+  { slug: 'combo', label: 'Combo' },
+  { slug: 'aggro', label: 'Aggro' },
+  { slug: 'stax', label: 'Stax' },
+  { slug: 'group-hug', label: 'Group Hug' },
+]
+
+/**
+ * Commander list: by colour identity (+ optional bracket), by theme, or the top list of a timeframe.
+ * Theme pages contain "Top Commanders" (24) + "New Commanders".
+ */
+export async function getCommanderList(opts: { colors?: string[]; bracket?: EdhrecBracket; theme?: string; timeframe?: Timeframe }): Promise<EdhrecListCard[]> {
+  let path: string
+  if (opts.theme) path = `tags/${opts.theme}${opts.colors ? `/${colorSlug(opts.colors)}` : ''}.json`
+  else if (opts.colors) path = `commanders/${colorSlug(opts.colors)}${opts.bracket ? `/${opts.bracket}` : ''}.json`
+  else path = `commanders/${opts.timeframe ?? 'week'}.json`
+  const d: Raw = await getJson(path)
+  const lists: Raw[] = d?.container?.json_dict?.cardlists ?? []
+  const pick = opts.theme ? lists.filter((l) => /commanders/i.test(l.tag ?? l.header)) : lists.slice(0, 1)
+  const seen = new Set<string>()
+  const out: EdhrecListCard[] = []
+  for (const l of pick)
+    for (const c of l.cardviews ?? []) {
+      if (seen.has(c.name)) continue
+      seen.add(c.name)
+      out.push(toListCard(c, out.length))
+    }
+  return out.sort((a, b) => b.numDecks - a.numDecks).map((c, i) => ({ ...c, rank: i + 1 }))
+}
+
+export type TopCardList = 'week' | 'month' | 'year' | 'salt' | 'white' | 'blue' | 'black' | 'red' | 'green' | 'colorless' | 'creatures' | 'lands'
+
+/** Top cards (by timeframe, colour or type) or the "saltiest" cards. */
+export async function getTopCards(list: TopCardList): Promise<EdhrecListCard[]> {
+  const d: Raw = await getJson(`top/${list}.json`)
+  const first: Raw[] = d?.container?.json_dict?.cardlists?.[0]?.cardviews ?? []
+  return first.map(toListCard)
+}
+
+/** Commanders of a set (EDHREC set page – includes child sets, with deck counts). */
+export async function getSetCommanders(code: string): Promise<EdhrecListCard[]> {
+  const d: Raw = await getJson(`sets/${code.toLowerCase()}.json`)
+  const lists: Raw[] = d?.container?.json_dict?.cardlists ?? []
+  const out: EdhrecListCard[] = []
+  const seen = new Set<string>()
+  for (const l of lists.filter((x) => /^commanders/i.test(x.tag ?? x.header)))
+    for (const c of l.cardviews ?? []) {
+      if (seen.has(c.name)) continue
+      seen.add(c.name)
+      out.push(toListCard(c, out.length))
+    }
+  return out.sort((a, b) => b.numDecks - a.numDecks).map((c, i) => ({ ...c, rank: i + 1 }))
+}
+
+/** Card lists of a commander page as flat list cards (top cards, high synergy, …). */
+export function commanderCardLists(page: EdhrecCommanderPage): { header: string; tag: string; cards: EdhrecListCard[] }[] {
+  return page.cardlists.map((l) => ({ header: edhrecGroupLabel(l.header), tag: l.tag, cards: (l.cardviews as Raw[]).map(toListCard) }))
 }

@@ -82,7 +82,8 @@ function PickerBody({ target, onClose }: { target: PrintPickerTarget; onClose: (
   const currency = useSettings((s) => s.currency)
   const favIds = useFavPrintIds()
   const toggleFav = usePrints((s) => s.toggle)
-  const variants = useMemo(() => (deck ? variantsOf(deck, target.name, target.board) : []), [deck, target.name, target.board])
+  const browse = !!target.browse || !deck
+  const variants = useMemo(() => (deck && !target.browse ? variantsOf(deck, target.name, target.board) : []), [deck, target.name, target.board, target.browse])
   const [selected, setSelected] = useState<string | 'new'>(target.addMode ? 'new' : target.printId ?? variants[0]?.id ?? 'new')
   const selectedVariant = variants.find((v) => v.id === selected)
   // if the selected variant disappeared (merged/removed) fall back to the first one
@@ -90,7 +91,7 @@ function PickerBody({ target, onClose }: { target: PrintPickerTarget; onClose: (
     if (selected !== 'new' && !variants.some((v) => v.id === selected)) setSelected(variants[0]?.id ?? 'new')
   }, [variants, selected])
 
-  const ref = variants[0] ?? ({ name: target.name } as DeckCard)
+  const ref = variants[0] ?? ({ name: target.name, oracleId: target.oracleId } as DeckCard)
   const [prints, setPrints] = useState<ScryfallCard[] | null>(null)
   const [error, setError] = useState<Error>()
   const [tick, setTick] = useState(0)
@@ -156,7 +157,11 @@ function PickerBody({ target, onClose }: { target: PrintPickerTarget; onClose: (
 
   const apply = useCallback(
     (p: ScryfallCard) => {
-      if (!deck) return
+      if (browse || !deck) {
+        const on = toggleFav(p)
+        toast.success(on ? `★ Favorit: ${p.set_name}` : `Favorit entfernt: ${p.set_name}`)
+        return
+      }
       if (selected === 'new' || !selectedVariant) {
         addCard(deck.id, p, { qty: 1, board: target.board, explicitPrint: true })
         setSelected(p.id)
@@ -171,7 +176,7 @@ function PickerBody({ target, onClose }: { target: PrintPickerTarget; onClose: (
       setSelected(p.id)
       if (variants.length <= 1) onClose()
     },
-    [deck, selected, selectedVariant, variants.length, target.board, addCard, swapPrint, onClose],
+    [browse, deck, selected, selectedVariant, variants.length, target.board, addCard, swapPrint, onClose, toggleFav],
   )
 
   useEffect(() => {
@@ -214,7 +219,7 @@ function PickerBody({ target, onClose }: { target: PrintPickerTarget; onClose: (
       <div className="flex items-center gap-3 border-b border-line px-4 py-3 md:px-5">
         <div className="mx-auto h-1.5 w-10 rounded-full bg-white/15 md:hidden" style={{ position: 'absolute', left: 0, right: 0, top: 6 }} />
         <div className="min-w-0 flex-1">
-          <div className="text-xs text-muted">Version wählen{total > 0 ? ` · ${total}× im Deck` : ''}</div>
+          <div className="text-xs text-muted">{browse ? 'Alle Versionen · Klick = als Favorit merken' : `Version wählen${total > 0 ? ` · ${total}× im Deck` : ''}`}</div>
           <h2 className="truncate text-lg font-semibold">{target.name}</h2>
         </div>
         <button onClick={() => setShowFilters((v) => !v)} className={clsx('grid h-10 w-10 place-items-center rounded-xl text-ink-2 hover:bg-white/8 md:hidden', showFilters && 'bg-white/10 text-ink')} aria-label="Filter">
@@ -226,7 +231,7 @@ function PickerBody({ target, onClose }: { target: PrintPickerTarget; onClose: (
       </div>
 
       {/* your versions */}
-      <div className="border-b border-line px-4 py-2.5 md:px-5">
+      <div className={clsx('border-b border-line px-4 py-2.5 md:px-5', browse && 'hidden')}>
         <div className="mb-1.5 flex items-center gap-2 text-xs font-medium text-muted">
           Deine Versionen
           <span className="hidden text-[11px] font-normal md:inline">– Version anklicken und dann unten eine neue wählen</span>
@@ -329,7 +334,7 @@ function PickerBody({ target, onClose }: { target: PrintPickerTarget; onClose: (
               </div>
               <div className="mt-auto flex gap-2">
                 <button onClick={() => apply(highlighted)} className="flex h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-gold-2 to-gold text-sm font-semibold text-[#1b1206]">
-                  <Check size={16} /> {selected === 'new' ? 'Hinzufügen' : 'Übernehmen'} <kbd className="rounded bg-black/15 px-1 text-[10px]">↵</kbd>
+                  {browse ? <Star size={16} /> : <Check size={16} />} {browse ? (favIds.has(highlighted.id) ? 'Favorit entfernen' : 'Als Favorit') : selected === 'new' ? 'Hinzufügen' : 'Übernehmen'} <kbd className="rounded bg-black/15 px-1 text-[10px]">↵</kbd>
                 </button>
                 <button
                   onClick={() => toggleFav(highlighted)}
@@ -407,7 +412,7 @@ function PrintTile({
   const labels = printLabels(p)
   const hover = useCardHover({ name: p.name, image: cardImage(p, 'normal') })
   return (
-    <div data-idx={idx} className="group/pt flex flex-col gap-1.5" onPointerEnter={onHover}>
+    <div data-idx={idx} className="group/pt flex flex-col gap-1.5" onPointerEnter={(e) => e.pointerType === "mouse" && onHover()}>
       <div
         {...hover}
         role="button"

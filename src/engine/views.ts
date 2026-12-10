@@ -81,7 +81,8 @@ export function faceData(s: GameState, cid: CardId): { def: CardDef; face: 0 | 1
   const c = s.cards[cid]
   const def = defOf(s, cid)
   const useBack = !!c.transformed && !!def.back
-  const face = (useBack ? 1 : c.zone === 'stack' && c.castFace === 1 && def.back ? 1 : 0) as 0 | 1
+  const castBack = c.castFace === 1 && !!def.back && (c.zone === 'stack' || (c.zone === 'battlefield' && def.layout === 'modal_dfc'))
+  const face = (useBack || castBack ? 1 : 0) as 0 | 1
   const f = face === 1 && def.back ? def.back : null
   return {
     def,

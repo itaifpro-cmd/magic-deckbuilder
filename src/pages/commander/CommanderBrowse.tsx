@@ -1,9 +1,7 @@
-import { Page, PageTitle } from '@/components/layout/AppShell'
+import { Navigate, useLocation } from 'react-router'
 
+/** /commander → the commander browser lives on /discover (keeps the query string). */
 export default function CommanderBrowse() {
-  return (
-    <Page>
-      <PageTitle title="Commander" subtitle="Wird gebaut…" />
-    </Page>
-  )
+  const { search } = useLocation()
+  return <Navigate to={`/discover${search}`} replace />
 }

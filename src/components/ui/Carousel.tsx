@@ -29,7 +29,7 @@ export function Carousel({ children, className, itemClassName, gap = 'gap-3 md:g
       <div
         ref={ref}
         onScroll={update}
-        className={clsx('scroll-x -mx-4 px-4 pb-2 md:mx-0 md:px-0', gap)}
+        className={clsx('scroll-x -mx-4 scroll-px-4 px-4 pb-2 md:mx-0 md:scroll-px-0 md:px-0', gap)}
         onKeyDown={(e) => {
           if (e.key === 'ArrowRight') scroll(1)
           if (e.key === 'ArrowLeft') scroll(-1)

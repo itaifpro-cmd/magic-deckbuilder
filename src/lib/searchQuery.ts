@@ -224,3 +224,9 @@ export function filtersFromParam(s: string | null): Partial<SearchFilters> {
     return {}
   }
 }
+
+/** Link to the /cards page with the given filters pre-set, e.g. cardsUrl({ franchise: 'avatar' }). */
+export function cardsUrl(patch: Partial<SearchFilters>): string {
+  const s = filtersToParam({ ...defaultFilters(), ...patch })
+  return s ? `/cards?s=${encodeURIComponent(s)}` : '/cards'
+}

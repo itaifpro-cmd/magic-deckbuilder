@@ -103,7 +103,6 @@ export function Battlefield({ playerId, side, className }: { playerId: PlayerId;
       data-drop-id={playerId === meId ? dropId : undefined}
       className={clsx(
         'relative flex min-h-0 flex-col gap-2 overflow-y-auto overflow-x-hidden rounded-2xl p-1.5 transition md:p-2 no-scrollbar',
-        side === 'opp' ? 'justify-end' : 'justify-start',
         dropClass(dropState),
         className,
       )}
@@ -115,6 +114,8 @@ export function Battlefield({ playerId, side, className }: { playerId: PlayerId;
       )}
       {side === 'opp' ? (
         <>
+          {/* spacer instead of justify-end, so overflowing content stays scrollable */}
+          <div className="min-h-0 flex-1" />
           {landRow}
           {creatureRow}
         </>

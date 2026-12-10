@@ -256,7 +256,7 @@ export function TokenFace({ name, typeLine, pt }: { name: string; typeLine?: str
 export function CardBack({ className, style }: { className?: string; style?: React.CSSProperties }) {
   return (
     <div
-      className={clsx('relative overflow-hidden rounded-[4.75%/3.5%] ring-1 ring-black/50', className)}
+      className={clsx(!/\babsolute\b/.test(className ?? '') && 'relative', 'overflow-hidden rounded-[4.75%/3.5%] ring-1 ring-black/50', className)}
       style={{
         background: 'radial-gradient(circle at 50% 45%, #3a2a12 0%, #1a140c 45%, #0d0b08 100%)',
         boxShadow: 'inset 0 0 0 3px #2b2114, inset 0 0 0 4px rgba(240,181,74,.35), 0 6px 16px -6px rgba(0,0,0,.8)',

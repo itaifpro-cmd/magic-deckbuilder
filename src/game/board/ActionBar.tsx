@@ -111,7 +111,7 @@ const TONE: Record<NonNullable<Primary['tone']>, string> = {
   muted: 'bg-surface-3 text-ink-2 ring-1 ring-line-strong',
 }
 
-export function ActionBar({ className, layout = 'row' }: { className?: string; layout?: 'row' | 'stack' }) {
+export function ActionBar({ className, layout = 'row', compact }: { className?: string; layout?: 'row' | 'stack'; compact?: boolean }) {
   const p = usePrimary()
   const [more, setMore] = useState(false)
   const b = useBoard()
@@ -141,17 +141,22 @@ export function ActionBar({ className, layout = 'row' }: { className?: string; l
           disabled={p.disabled || !p.onClick}
           onClick={p.onClick}
           className={clsx(
-            'flex h-12 min-w-[150px] flex-1 items-center justify-center gap-2 rounded-2xl px-5 text-[15px] font-semibold transition disabled:cursor-default',
+            'flex flex-1 items-center justify-center gap-2 rounded-2xl font-semibold transition disabled:cursor-default',
+            compact ? 'h-11 max-w-[46vw] min-w-[92px] gap-1.5 px-3 text-sm' : 'h-12 min-w-[150px] px-5 text-[15px]',
             TONE[p.tone ?? 'gold'],
             p.disabled && 'opacity-80',
           )}
         >
-          {p.disabled && p.tone === 'muted' && !p.icon ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent" /> : p.icon}
-          {p.label}
+          {p.disabled && p.tone === 'muted' && !p.icon ? (
+            <span className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-current border-r-transparent" />
+          ) : compact && p.label.length > 11 ? null : (
+            p.icon
+          )}
+          <span className="truncate">{p.label}</span>
         </motion.button>
         {p.secondary && p.secondary.length > 0 && (
           <>
-            <button aria-label="Weitere Optionen" onClick={() => setMore((m) => !m)} className="grid h-12 w-10 place-items-center rounded-2xl bg-surface-3 text-ink-2 ring-1 ring-line-strong hover:text-ink">
+            <button aria-label="Weitere Optionen" onClick={() => setMore((m) => !m)} className={clsx('grid place-items-center rounded-2xl bg-surface-3 text-ink-2 ring-1 ring-line-strong hover:text-ink', compact ? 'h-11 w-9' : 'h-12 w-10')}>
               <ChevronDown size={16} className={clsx('transition', more && 'rotate-180')} />
             </button>
             {more && (

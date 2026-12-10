@@ -213,7 +213,7 @@ function DragGhost() {
 }
 
 /** Merge several handler objects (e.g. hover preview + drag) into one props object. */
-export function mergeHandlers<T extends Record<string, unknown>>(...objs: (T | undefined | null | Record<string, never>)[]) {
+export function mergeHandlers(...objs: (object | undefined | null)[]) {
   const out: Record<string, unknown> = {}
   for (const o of objs) {
     if (!o) continue

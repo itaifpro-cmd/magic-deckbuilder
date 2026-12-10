@@ -1,9 +1,602 @@
+/**
+ * /discover – find commanders and decks:
+ *  - Commander: browse EDHREC lists by colours, theme, bracket, franchise or timeframe.
+ *    View toggle "Commander-Bild" ↔ "ganze Deckliste" (average deck per commander) + cards-per-row.
+ *  - Top-Listen: most played commanders/cards, saltiest ("meistgehasst"), by colour, Game Changers.
+ *  - Für dich: suggestions from the saved decks.
+ * `/discover?commander=<name>` jumps straight to that commander's page.
+ */
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
+import { clsx } from 'clsx'
+import { motion } from 'motion/react'
+import { ArrowRight, Crown, Download, Info, LayoutGrid, ListTree, Printer, Search, Sparkles, Wand2, X } from 'lucide-react'
 import { Page, PageTitle } from '@/components/layout/AppShell'
+import { Button } from '@/components/ui/Button'
+import { Chip, Segmented, Spinner } from '@/components/ui/controls'
+import { ErrorState } from '@/components/ui/ErrorState'
+import { Sheet } from '@/components/ui/Sheet'
+import { CardImage } from '@/components/cards/CardImage'
+import { ManaSymbol } from '@/components/cards/ManaCost'
+import { SetIcon } from '@/components/cards/SetIcon'
+import { FranchisePicker } from '@/components/search/FilterPanel'
+import { useAsync, useDebounced } from '@/hooks/useAsync'
+import {
+  EDHREC_BRACKETS, EDHREC_THEMES, edhrecSlug, getAverageDeckDetailed, getCommanderList, getSetCommanders, getTopCards, getTopCommanders,
+  type EdhrecBracket, type EdhrecListCard, type Timeframe, type TopCardList,
+} from '@/lib/edhrec'
+import { getCardsByIds, imageById, searchCards } from '@/lib/scryfall'
+import { getFranchise } from '@/lib/franchises'
+import { listVariants } from '@/components/ui/motion'
+import { ForYou } from './ForYou'
+import { InView, ListCardTile, PerRowSlider, formatDecks, useEdhrecDeckCreate, usePerRow } from './shared'
+
+type Tab = 'commander' | 'top' | 'foryou'
+
+function useIsMobile() {
+  const [m, setM] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 639px)').matches)
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 639px)')
+    const on = () => setM(mq.matches)
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [])
+  return m
+}
 
 export default function DiscoverPage() {
+  const [params, setParams] = useSearchParams()
+  const commander = params.get('commander')
+  if (commander) return <Navigate to={`/commander/${edhrecSlug(commander)}?name=${encodeURIComponent(commander)}`} replace />
+  const tab = (params.get('tab') as Tab) || 'commander'
+  const setTab = (t: Tab) => {
+    const next = new URLSearchParams()
+    if (t !== 'commander') next.set('tab', t)
+    setParams(next, { replace: true })
+  }
   return (
     <Page>
-      <PageTitle title="Entdecken" subtitle="Wird gebaut…" />
+      <PageTitle
+        eyebrow="Commander & Decks"
+        title="Entdecken"
+        subtitle="Finde deinen nächsten Commander, schau dir Durchschnittsdecks an und übernimm sie mit einem Klick – zum Bauen oder direkt zum Drucken."
+        action={
+          <Link to="/advisor" className="group flex items-center gap-2 rounded-2xl bg-gradient-to-r from-gold/20 to-gold/5 px-4 py-2.5 text-sm font-medium text-gold-2 ring-1 ring-gold/30 transition hover:ring-gold/60">
+            <Wand2 size={17} /> KI-Deckberater <ArrowRight size={15} className="transition group-hover:translate-x-0.5" />
+          </Link>
+        }
+      />
+      <div className="mb-6 flex flex-wrap items-center gap-3">
+        <Segmented<Tab>
+          value={tab}
+          onChange={setTab}
+          layoutId="discover-tab"
+          options={[
+            { value: 'commander', label: 'Commander', icon: <Crown size={15} className="shrink-0" /> },
+            { value: 'top', label: 'Top-Listen', icon: <LayoutGrid size={15} className="shrink-0" /> },
+            { value: 'foryou', label: 'Für dich', icon: <Sparkles size={15} className="shrink-0" /> },
+          ]}
+        />
+        <CommanderSearch />
+      </div>
+      {tab === 'commander' && <CommanderBrowser />}
+      {tab === 'top' && <TopLists />}
+      {tab === 'foryou' && <ForYou />}
+      <DeckSitesNote />
     </Page>
   )
 }
+
+// ------------------------------------------------------------------------------------------------ search
+
+function CommanderSearch() {
+  const navigate = useNavigate()
+  const [text, setText] = useState('')
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  const q = useDebounced(text.trim(), 250)
+  const res = useAsync(() => searchCards(`is:commander game:paper ${q}`, { order: 'edhrec' }), [q], q.length >= 2)
+  const items = q.length >= 2 ? (res.data?.data ?? []).slice(0, 8) : []
+  useEffect(() => {
+    const on = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false)
+    document.addEventListener('pointerdown', on)
+    return () => document.removeEventListener('pointerdown', on)
+  }, [])
+  const go = (name: string) => {
+    setOpen(false)
+    navigate(`/commander/${edhrecSlug(name)}?name=${encodeURIComponent(name)}`)
+  }
+  return (
+    <div ref={box} className="relative w-full sm:ml-auto sm:w-80">
+      <Search size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
+      <input
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value)
+          setOpen(true)
+        }}
+        onFocus={() => setOpen(true)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && items[0]) go(items[0].name)
+          if (e.key === 'Escape') setOpen(false)
+        }}
+        placeholder="Commander suchen …"
+        aria-label="Commander suchen"
+        className="h-11 w-full rounded-xl bg-surface-2 pl-10 pr-9 text-[15px] outline-none ring-1 ring-line transition placeholder:text-muted focus:ring-gold/50"
+      />
+      {text && (
+        <button type="button" aria-label="Leeren" onClick={() => setText('')} className="absolute right-2 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-lg text-muted hover:text-ink">
+          <X size={15} />
+        </button>
+      )}
+      {open && q.length >= 2 && (
+        <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} className="glass absolute left-0 right-0 top-12 z-30 overflow-hidden rounded-2xl border border-line-strong shadow-2xl">
+          {res.loading && !items.length && (
+            <div className="flex items-center gap-2 p-3 text-sm text-muted">
+              <Spinner className="h-4 w-4" /> Suche …
+            </div>
+          )}
+          {!res.loading && !items.length && <div className="p-3 text-sm text-muted">Kein Commander gefunden.</div>}
+          {items.map((c) => (
+            <button key={c.id} type="button" onClick={() => go(c.name)} className="flex w-full items-center gap-3 px-3 py-2 text-left transition hover:bg-white/6">
+              <img src={imageById(c.id, 'art_crop')} alt="" className="h-9 w-12 shrink-0 rounded-md object-cover" loading="lazy" />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-sm font-medium">{c.name}</div>
+                <div className="truncate text-xs text-muted">{c.type_line}</div>
+              </div>
+              <div className="flex shrink-0 gap-0.5">
+                {(c.color_identity.length ? c.color_identity : ['C']).map((col) => (
+                  <ManaSymbol key={col} symbol={`{${col}}`} size={14} />
+                ))}
+              </div>
+            </button>
+          ))}
+        </motion.div>
+      )}
+    </div>
+  )
+}
+
+// ------------------------------------------------------------------------------------------------ commander browser
+
+const COLOR_KEYS = ['W', 'U', 'B', 'R', 'G'] as const
+
+function CommanderBrowser() {
+  const [params, setParams] = useSearchParams()
+  const isMobile = useIsMobile()
+  const colors = params.get('c') ?? '' // '' = all, 'C' = colourless, 'WU' …
+  const theme = params.get('theme') ?? ''
+  const bracket = (params.get('b') ?? '') as EdhrecBracket | ''
+  const franchise = params.get('fr') ?? ''
+  const timeframe = (params.get('tf') as Timeframe) || 'week'
+  const view = params.get('view') === 'deck' ? 'deck' : 'img'
+  const [perRow, setPerRow] = usePerRow(view === 'deck' ? 'discover-deck' : 'discover', view === 'deck' ? 10 : 6)
+  const [frSheet, setFrSheet] = useState(false)
+  const [limit, setLimit] = useState(30)
+  const set = (patch: Record<string, string | null>) => {
+    const next = new URLSearchParams(params)
+    for (const [k, v] of Object.entries(patch)) {
+      if (v) next.set(k, v)
+      else next.delete(k)
+    }
+    setParams(next, { replace: true })
+    setLimit(30)
+  }
+  const colorList = colors === 'C' ? [] : colors.split('').filter(Boolean)
+  const toggleColor = (c: string) => {
+    if (c === 'C') return set({ c: colors === 'C' ? null : 'C' })
+    const cur = new Set(colors === 'C' ? [] : colorList)
+    if (cur.has(c)) cur.delete(c)
+    else cur.add(c)
+    set({ c: COLOR_KEYS.filter((k) => cur.has(k)).join('') || null })
+  }
+
+  const list = useAsync(async (): Promise<EdhrecListCard[]> => {
+    if (franchise) {
+      const f = getFranchise(franchise)
+      if (!f) return []
+      const lists = await Promise.allSettled(f.sets.map((s) => getSetCommanders(s)))
+      const merged = new Map<string, EdhrecListCard>()
+      for (const r of lists) if (r.status === 'fulfilled') for (const c of r.value) if (!merged.has(c.name) || merged.get(c.name)!.numDecks < c.numDecks) merged.set(c.name, c)
+      let out = [...merged.values()].sort((a, b) => b.numDecks - a.numDecks)
+      if (colors) {
+        const cards = await getCardsByIds(out.map((c) => c.id!).filter(Boolean))
+        const want = colorList.join('')
+        const ok = new Set(cards.filter((c) => COLOR_KEYS.filter((k) => c.color_identity.includes(k)).join('') === want).map((c) => c.id))
+        out = out.filter((c) => c.id && ok.has(c.id))
+      }
+      return out.map((c, i) => ({ ...c, rank: i + 1 }))
+    }
+    const hasColors = colors !== ''
+    return getCommanderList({ colors: hasColors ? colorList : undefined, theme: theme || undefined, bracket: hasColors && !theme && bracket ? bracket : undefined, timeframe })
+  }, [colors, theme, bracket, franchise, timeframe])
+
+  const bracketDisabled = !colors || !!theme || !!franchise
+  const fr = franchise ? getFranchise(franchise) : undefined
+  const cols = isMobile ? Math.min(perRow, view === 'deck' ? 6 : 3) : perRow
+  const desc = [
+    fr ? `${fr.name}` : null,
+    theme ? EDHREC_THEMES.find((t) => t.slug === theme)?.label : null,
+    !fr && !theme && !colors ? { week: 'diese Woche', month: 'diesen Monat', year: 'dieses Jahr' }[timeframe] : null,
+    bracket && !bracketDisabled ? `Bracket ${EDHREC_BRACKETS.find((b) => b.value === bracket)?.n}` : null,
+  ].filter(Boolean)
+
+  return (
+    <div>
+      {/* filters */}
+      <div className="mb-5 space-y-3 rounded-2xl border border-line bg-surface/60 p-3 md:p-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="w-16 shrink-0 text-xs font-medium uppercase tracking-wider text-muted">Farben</span>
+          <div className="flex gap-1.5">
+            {[...COLOR_KEYS, 'C'].map((c) => {
+              const active = c === 'C' ? colors === 'C' : colorList.includes(c)
+              return (
+                <button
+                  key={c}
+                  type="button"
+                  aria-pressed={active}
+                  title={c === 'C' ? 'Farblos' : c}
+                  onClick={() => toggleColor(c)}
+                  className={clsx('grid h-9 w-9 place-items-center rounded-full transition', active ? 'scale-105 ring-2 ring-gold' : 'opacity-45 grayscale hover:opacity-80 hover:grayscale-0')}
+                >
+                  <ManaSymbol symbol={`{${c}}`} size={26} />
+                </button>
+              )
+            })}
+          </div>
+          {colors && colors !== 'C' && <span className="text-xs text-muted">genau diese Farbidentität</span>}
+          {!fr && !theme && !colors && (
+            <Segmented<Timeframe>
+              size="sm"
+              className="ml-auto"
+              value={timeframe}
+              onChange={(v) => set({ tf: v === 'week' ? null : v })}
+              layoutId="discover-tf"
+              options={[
+                { value: 'week', label: 'Woche' },
+                { value: 'month', label: 'Monat' },
+                { value: 'year', label: 'Jahr' },
+              ]}
+            />
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="w-16 shrink-0 text-xs font-medium uppercase tracking-wider text-muted">Thema</span>
+          <div className="no-scrollbar flex min-w-0 gap-1.5 overflow-x-auto">
+            {EDHREC_THEMES.map((t) => (
+              <Chip key={t.slug} active={theme === t.slug} onClick={() => set({ theme: theme === t.slug ? null : t.slug, fr: null })}>
+                {t.label}
+              </Chip>
+            ))}
+          </div>
+        </div>
+        <div className="no-scrollbar flex items-center gap-2 overflow-x-auto md:flex-wrap">
+          <span className="w-16 shrink-0 text-xs font-medium uppercase tracking-wider text-muted">Bracket</span>
+          {EDHREC_BRACKETS.map((b) => (
+            <Chip key={b.value} active={bracket === b.value && !bracketDisabled} onClick={() => !bracketDisabled && set({ b: bracket === b.value ? null : b.value })} title={bracketDisabled ? 'Bracket-Filter braucht eine Farbkombination (ohne Thema/Franchise)' : b.hint} className={clsx(bracketDisabled && 'cursor-not-allowed opacity-40')}>
+              {b.n} · {b.label}
+            </Chip>
+          ))}
+          <span className="mx-1 hidden h-5 w-px bg-line sm:block" />
+          <Chip active={!!fr} onClick={() => setFrSheet(true)}>
+            {fr ? (
+              <>
+                <SetIcon code={fr.icon} rarity="mythic" size={14} /> {fr.name}
+              </>
+            ) : (
+              'Franchise …'
+            )}
+          </Chip>
+          {fr && (
+            <button type="button" onClick={() => set({ fr: null })} className="text-xs text-muted hover:text-ink">
+              entfernen
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* toolbar */}
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <div className="mr-auto text-sm text-muted">
+          {list.data ? (
+            <>
+              <b className="font-semibold text-ink">{list.data.length}</b> Commander{desc.length ? ` · ${desc.join(' · ')}` : ''}
+            </>
+          ) : (
+            'Lade …'
+          )}
+        </div>
+        <Segmented<'img' | 'deck'>
+          size="sm"
+          value={view}
+          onChange={(v) => set({ view: v === 'deck' ? 'deck' : null })}
+          layoutId="discover-view"
+          options={[
+            { value: 'img', label: 'Commander-Bild', icon: <LayoutGrid size={14} className="shrink-0" /> },
+            { value: 'deck', label: 'Ganze Deckliste', icon: <ListTree size={14} className="shrink-0" /> },
+          ]}
+        />
+        <PerRowSlider value={perRow} onChange={setPerRow} min={view === 'deck' ? 6 : 2} max={view === 'deck' ? 16 : 10} />
+      </div>
+
+      {list.error ? (
+        <ErrorState error={list.error} onRetry={list.reload} />
+      ) : !list.data ? (
+        <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0,1fr))` }}>
+          {Array.from({ length: cols * 2 }, (_, i) => (
+            <div key={i} className="card-frame skeleton rounded-[4.75%/3.5%]" />
+          ))}
+        </div>
+      ) : list.data.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-line-strong px-6 py-12 text-center text-sm text-muted">Keine Commander für diese Filter gefunden.</div>
+      ) : view === 'img' ? (
+        <motion.div variants={listVariants} initial="hidden" animate="show" className="grid gap-3 md:gap-4" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0,1fr))` }}>
+          {list.data.slice(0, limit).map((c, i) => (
+            <CommanderTile key={c.name} c={c} index={i} variant={bracket && !bracketDisabled ? bracket : theme || undefined} />
+          ))}
+        </motion.div>
+      ) : (
+        <div className="space-y-4">
+          {list.data.slice(0, Math.min(limit, 20)).map((c) => (
+            <CommanderDeckRow key={c.name} c={c} perRow={cols} variant={bracket && !bracketDisabled ? bracket : theme || undefined} />
+          ))}
+        </div>
+      )}
+      {list.data && list.data.length > (view === 'deck' ? Math.min(limit, 20) : limit) && (
+        <div className="mt-6 flex justify-center">
+          <Button variant="secondary" onClick={() => setLimit((l) => l + (view === 'deck' ? 10 : 30))}>
+            Mehr anzeigen
+          </Button>
+        </div>
+      )}
+
+      <Sheet open={frSheet} onClose={() => setFrSheet(false)} title="Franchise wählen">
+        <p className="mb-3 text-sm text-muted">Zeigt Commander aus den Sets des Franchise – mit Deckzahlen von EDHREC.</p>
+        <FranchisePicker
+          value={franchise}
+          onChange={(v) => {
+            set({ fr: v || null, theme: null })
+            setFrSheet(false)
+          }}
+        />
+      </Sheet>
+    </div>
+  )
+}
+
+function CommanderTile({ c, index, variant }: { c: EdhrecListCard; index: number; variant?: string }) {
+  const navigate = useNavigate()
+  const href = `/commander/${c.slug}${variant ? `?v=${variant}` : ''}`
+  return (
+    <ListCardTile
+      card={c}
+      rank={c.rank}
+      index={index}
+      onClick={() => navigate(href)}
+      stat={
+        <>
+          {formatDecks(c.numDecks)}
+          {c.trend != null && c.trend > 1.5 && <span className="ml-1.5 text-success">▲ im Trend</span>}
+        </>
+      }
+    />
+  )
+}
+
+/** One commander with its full average deck (loaded when scrolled into view). */
+function CommanderDeckRow({ c, perRow, variant }: { c: EdhrecListCard; perRow: number; variant?: string }) {
+  return (
+    <div className="rounded-2xl border border-line bg-surface p-3 md:p-4">
+      <InView placeholder={<div className="skeleton h-56 rounded-xl" />}>
+        <DeckRowBody c={c} perRow={perRow} variant={variant} />
+      </InView>
+    </div>
+  )
+}
+
+function DeckRowBody({ c, perRow, variant }: { c: EdhrecListCard; perRow: number; variant?: string }) {
+  const navigate = useNavigate()
+  const deck = useAsync(() => getAverageDeckDetailed(c.name, variant).catch(() => getAverageDeckDetailed(c.name)), [c.name, variant])
+  const { create, isBusy } = useEdhrecDeckCreate()
+  const cards = useMemo(() => deck.data?.groups.flatMap((g) => g.cards) ?? [], [deck.data])
+  return (
+    <div className="flex flex-col gap-4 md:flex-row">
+      <div className="flex shrink-0 gap-3 md:w-44 md:flex-col">
+        <div className="w-28 md:w-full">
+          <CardImage card={{ name: c.name, id: c.id, image: c.id ? imageById(c.id) : undefined }} onClick={() => navigate(`/commander/${c.slug}`)} />
+        </div>
+        <div className="min-w-0 flex-1">
+          <Link to={`/commander/${c.slug}`} className="line-clamp-2 text-sm font-semibold hover:text-gold-2">
+            <span className="mr-1 text-gold">#{c.rank}</span>
+            {c.name}
+          </Link>
+          <div className="mt-0.5 text-xs text-muted">
+            {formatDecks(c.numDecks)}
+            {deck.data && ` · ${deck.data.total} Karten`}
+          </div>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            <Button size="sm" variant="primary" icon={<Download size={14} />} loading={isBusy(c.name, variant, 'open')} onClick={() => create(c.name, variant, undefined, 'open')}>
+              Übernehmen
+            </Button>
+            <Button size="sm" variant="secondary" icon={<Printer size={14} />} loading={isBusy(c.name, variant, 'print')} onClick={() => create(c.name, variant, undefined, 'print')}>
+              Drucken
+            </Button>
+          </div>
+        </div>
+      </div>
+      <div className="min-w-0 flex-1">
+        {deck.error ? (
+          <div className="text-sm text-muted">Kein Durchschnittsdeck verfügbar.</div>
+        ) : !deck.data ? (
+          <div className="flex items-center gap-2 text-sm text-muted">
+            <Spinner className="h-4 w-4" /> Lade Deckliste …
+          </div>
+        ) : (
+          <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${perRow}, minmax(0,1fr))` }}>
+            {cards.map((card) => (
+              <CardImage
+                key={card.name}
+                card={{ name: card.name, id: card.id, image: card.id ? imageById(card.id, 'small') : undefined }}
+                badge={card.qty > 1 ? <span className="rounded-full bg-black/75 px-1 text-[10px] font-bold text-gold-2">{card.qty}×</span> : undefined}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ------------------------------------------------------------------------------------------------ top lists
+
+type TopKind = 'commanders' | 'cards' | 'salt' | 'color' | 'creatures' | 'lands' | 'gc'
+const TOP_KINDS: { value: TopKind; label: string; hint: string }[] = [
+  { value: 'commanders', label: 'Beliebteste Commander', hint: 'Meistgebaute Commander auf EDHREC' },
+  { value: 'cards', label: 'Meistgespielte Karten', hint: 'Karten in den meisten Decks' },
+  { value: 'salt', label: 'Meistgehasst (Salt)', hint: 'Die Karten, über die sich Spieler am meisten ärgern – EDHREC-Salt-Umfrage' },
+  { value: 'gc', label: 'Game Changers', hint: 'Offizielle Liste – begrenzt in Bracket 1–3' },
+  { value: 'color', label: 'Nach Farbe', hint: 'Meistgespielte Karten je Farbe' },
+  { value: 'creatures', label: 'Kreaturen', hint: 'Meistgespielte Kreaturen' },
+  { value: 'lands', label: 'Länder', hint: 'Meistgespielte Länder' },
+]
+const COLOR_LISTS: { value: TopCardList; sym: string }[] = [
+  { value: 'white', sym: 'W' },
+  { value: 'blue', sym: 'U' },
+  { value: 'black', sym: 'B' },
+  { value: 'red', sym: 'R' },
+  { value: 'green', sym: 'G' },
+  { value: 'colorless', sym: 'C' },
+]
+
+function TopLists() {
+  const [params, setParams] = useSearchParams()
+  const navigate = useNavigate()
+  const isMobile = useIsMobile()
+  const kind = (params.get('l') as TopKind) || 'commanders'
+  const tf = (params.get('tf') as Timeframe) || 'week'
+  const color = (params.get('col') as TopCardList) || 'white'
+  const [perRow, setPerRow] = usePerRow('top', 6)
+  const set = (patch: Record<string, string | null>) => {
+    const next = new URLSearchParams(params)
+    for (const [k, v] of Object.entries(patch)) {
+      if (v) next.set(k, v)
+      else next.delete(k)
+    }
+    setParams(next, { replace: true })
+  }
+  const data = useAsync(async (): Promise<EdhrecListCard[]> => {
+    if (kind === 'commanders') return (await getTopCommanders(tf)).map((c) => ({ id: c.id, name: c.name, slug: c.sanitized, numDecks: c.numDecks, rank: c.rank }))
+    if (kind === 'cards') return getTopCards(tf)
+    if (kind === 'salt') return getTopCards('salt')
+    if (kind === 'color') return getTopCards(color)
+    if (kind === 'creatures' || kind === 'lands') return getTopCards(kind)
+    const res = await searchCards('is:gamechanger', { order: 'edhrec' })
+    return res.data.map((c, i) => ({ id: c.id, name: c.name, slug: edhrecSlug(c.name), numDecks: 0, rank: i + 1 }))
+  }, [kind, tf, color])
+  const info = TOP_KINDS.find((k) => k.value === kind)!
+  const cols = isMobile ? Math.min(perRow, 3) : perRow
+  return (
+    <div>
+      <div className="no-scrollbar -mx-4 mb-4 flex gap-1.5 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
+        {TOP_KINDS.map((k) => (
+          <Chip key={k.value} active={kind === k.value} onClick={() => set({ l: k.value === 'commanders' ? null : k.value })}>
+            {k.label}
+          </Chip>
+        ))}
+      </div>
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <p className="mr-auto flex items-center gap-1.5 text-sm text-muted">
+          <Info size={14} /> {info.hint}
+        </p>
+        {(kind === 'commanders' || kind === 'cards') && (
+          <Segmented<Timeframe>
+            size="sm"
+            value={tf}
+            onChange={(v) => set({ tf: v === 'week' ? null : v })}
+            layoutId="top-tf"
+            options={[
+              { value: 'week', label: 'Woche' },
+              { value: 'month', label: 'Monat' },
+              { value: 'year', label: 'Jahr' },
+            ]}
+          />
+        )}
+        {kind === 'color' && (
+          <div className="flex gap-1">
+            {COLOR_LISTS.map((c) => (
+              <button key={c.value} type="button" onClick={() => set({ col: c.value })} aria-pressed={color === c.value} className={clsx('grid h-9 w-9 place-items-center rounded-full transition', color === c.value ? 'ring-2 ring-gold' : 'opacity-45 hover:opacity-90')}>
+                <ManaSymbol symbol={`{${c.sym}}`} size={24} />
+              </button>
+            ))}
+          </div>
+        )}
+        <PerRowSlider value={perRow} onChange={setPerRow} min={2} max={10} />
+      </div>
+      {data.error ? (
+        <ErrorState error={data.error} onRetry={data.reload} />
+      ) : !data.data ? (
+        <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0,1fr))` }}>
+          {Array.from({ length: cols * 2 }, (_, i) => (
+            <div key={i} className="card-frame skeleton rounded-[4.75%/3.5%]" />
+          ))}
+        </div>
+      ) : (
+        <motion.div key={`${kind}-${tf}-${color}`} variants={listVariants} initial="hidden" animate="show" className="grid gap-3 md:gap-4" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0,1fr))` }}>
+          {data.data.slice(0, 100).map((c, i) => (
+            <ListCardTile
+              key={c.name}
+              card={c}
+              rank={c.rank}
+              index={i}
+              onClick={kind === 'commanders' ? () => navigate(`/commander/${c.slug}`) : undefined}
+              stat={
+                kind === 'salt' && c.salt != null ? (
+                  <span>
+                    Salt <b className="text-danger">{c.salt.toFixed(2)}</b> · {formatDecks(c.numDecks)}
+                  </span>
+                ) : kind === 'gc' ? (
+                  'Game Changer'
+                ) : c.inclusion != null ? (
+                  `${c.inclusion} % · ${formatDecks(c.numDecks)}`
+                ) : (
+                  formatDecks(c.numDecks)
+                )
+              }
+            />
+          ))}
+        </motion.div>
+      )}
+    </div>
+  )
+}
+
+// ------------------------------------------------------------------------------------------------ note
+
+function DeckSitesNote() {
+  return (
+    <aside className="mt-14 rounded-2xl border border-line bg-surface/60 p-4 text-sm text-ink-2 md:p-5">
+      <div className="mb-1 flex items-center gap-2 font-semibold text-ink">
+        <Info size={16} className="text-gold" /> Warum keine Suche in Moxfield- oder Archidekt-Decks?
+      </div>
+      <p className="text-muted">
+        Moxfield hat keine öffentliche Schnittstelle und Archidekt erlaubt keine Abfragen von anderen Webseiten. Die Decklisten hier kommen deshalb von EDHREC (Durchschnitt aus vielen tausend Decks). Einzelne Decks
+        findest du direkt auf den Seiten – und mit <b className="text-ink">Kopieren → Importieren</b> landen sie samt Drucken hier.
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <a className="rounded-full bg-surface-2 px-3 py-1.5 text-xs ring-1 ring-line hover:ring-line-strong" href="https://moxfield.com/decks/public" target="_blank" rel="noreferrer">
+          Moxfield: öffentliche Decks ↗
+        </a>
+        <a className="rounded-full bg-surface-2 px-3 py-1.5 text-xs ring-1 ring-line hover:ring-line-strong" href="https://archidekt.com/search/decks" target="_blank" rel="noreferrer">
+          Archidekt: Deck-Suche ↗
+        </a>
+        <a className="rounded-full bg-surface-2 px-3 py-1.5 text-xs ring-1 ring-line hover:ring-line-strong" href="https://edhrec.com/commanders" target="_blank" rel="noreferrer">
+          EDHREC ↗
+        </a>
+        <Link className="rounded-full bg-gold/15 px-3 py-1.5 text-xs text-gold-2 ring-1 ring-gold/30 hover:ring-gold/60" to="/decks?import=1">
+          Deck importieren
+        </Link>
+      </div>
+    </aside>
+  )
+}
+

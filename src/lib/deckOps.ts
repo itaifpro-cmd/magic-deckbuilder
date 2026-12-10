@@ -37,6 +37,14 @@ export interface BuildOptions {
   onProgress?: (done: number, total: number) => void
 }
 
+const norm = (n: string) => n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
+
+/** Does a resolved card fit the name written in the list (front face / split names count)? */
+function nameMatches(c: ScryfallCard, name: string): boolean {
+  const n = norm(name)
+  return [c.name, c.name.split(' // ')[0], ...(c.card_faces ?? []).map((f) => f.name)].some((x) => norm(x) === n || norm(x) === n.split(' // ')[0])
+}
+
 function lineText(e: BuildEntry) {
   return e.line ?? `${e.qty} ${e.name}${e.set ? ` (${e.set.toUpperCase()})${e.collector ? ` ${e.collector}` : ''}` : ''}`
 }
@@ -61,19 +69,29 @@ export async function buildDeckFromEntries(entries: BuildEntry[], opts: BuildOpt
   })
   if (idents.length) {
     const { cards } = await getCardsByIdentifiers(idents, opts.onProgress)
-    // 3) fallback by name for prints that were not found
+    // 3) a set + number that points to a different card (typo, renumbered set) is not trusted
     const retry: number[] = []
     cards.forEach((c, k) => {
       const i = need[k]
-      if (c) resolved[i] = toDeckCard(c, entries[i].qty, { foil: entries[i].foil, category: entries[i].category })
+      if (c && nameMatches(c, entries[i].name)) resolved[i] = toDeckCard(c, entries[i].qty, { foil: entries[i].foil, category: entries[i].category })
       else if (entries[i].set) retry.push(i)
     })
+    // 4) fallback: same name in that set, then any printing by name
     if (retry.length) {
-      const res = await getCardsByIdentifiers(retry.map((i) => ({ name: entries[i].name })))
+      const res = await getCardsByIdentifiers(retry.map((i) => (entries[i].collector ? { name: entries[i].name, set: entries[i].set! } : { name: entries[i].name })))
+      const last: number[] = []
       res.cards.forEach((c, k) => {
         const i = retry[k]
         if (c) resolved[i] = toDeckCard(c, entries[i].qty, { foil: entries[i].foil, category: entries[i].category })
+        else last.push(i)
       })
+      if (last.length) {
+        const res2 = await getCardsByIdentifiers(last.map((i) => ({ name: entries[i].name })))
+        res2.cards.forEach((c, k) => {
+          const i = last[k]
+          if (c) resolved[i] = toDeckCard(c, entries[i].qty, { foil: entries[i].foil, category: entries[i].category })
+        })
+      }
     }
   }
 
@@ -126,7 +144,7 @@ export async function buildDeck(opts: {
 export async function createDeckFromEdhrec(commanderName: string, variant?: string, variantLabel?: string): Promise<BuildResult> {
   const avg = await getAverageDeck(commanderName, variant)
   const cards = Object.values(avg.cards).flat().map(([name, qty]) => ({ name, qty }))
-  const short = commanderName.split(',')[0].split(' // ')[0]
+  const short = (avg.commanders[0] ?? commanderName).split(',')[0].split(' // ')[0]
   return buildDeck({
     name: variantLabel ? `${short} – ${variantLabel}` : `${short} – EDHREC Durchschnitt`,
     commanders: avg.commanders.length ? avg.commanders : [commanderName],

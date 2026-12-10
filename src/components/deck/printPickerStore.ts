@@ -10,6 +10,10 @@ export interface PrintPickerTarget {
   printId?: string
   /** start in "add another version" mode */
   addMode?: boolean
+  /** Browse only (no deck): clicking a print toggles it as favourite */
+  browse?: boolean
+  /** oracle id when browsing without a deck entry */
+  oracleId?: string
 }
 
 interface PickerState {

@@ -55,7 +55,7 @@ export interface DelayedTrigger {
 
 /** A human (or AI) cast/activation interrupted to ask for targets / modes / X. */
 export interface PendingPlay {
-  kind: 'cast' | 'activate'
+  kind: 'cast' | 'activate' | 'trigger'
   playerId: PlayerId
   cardId: CardId
   abilityIndex?: number
@@ -64,8 +64,12 @@ export interface PendingPlay {
   xValue?: number
   alternative?: string
   face?: 0 | 1
+  /** cards chosen for additional costs */
+  costCards?: CardId[]
+  /** for kind 'trigger' */
+  trigger?: PendingTrigger
   /** which decision we wait for */
-  waitingFor: 'modes' | 'targets' | 'x'
+  waitingFor: 'modes' | 'targets' | 'x' | 'cost'
 }
 
 /** Continuation of a resolving stack item (multi-step effects waiting for a decision). */
@@ -126,6 +130,12 @@ export interface EngineInternal {
   units: number
   /** turn on which each player last took a turn (for "nextTurn" modifiers) */
   lastTurnOf: Record<PlayerId, number>
+  /** attackers that were blocked this combat (stay blocked even if the blockers die) */
+  blockedAttackers?: CardId[]
+  /** AI actions taken this turn per player (loop guard) */
+  aiActionsThisTurn?: Record<PlayerId, number>
+  /** turn the game was set up with (2-player first draw skip) */
+  firstPlayer?: PlayerId
 }
 
 export function newInternal(): EngineInternal {

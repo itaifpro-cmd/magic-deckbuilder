@@ -3,6 +3,7 @@
  * Drop target for manual "return to hand". Tapping a card on touch devices selects it
  * and shows its actions.
  */
+import { useLayoutEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { clsx } from 'clsx'
 import { MoreHorizontal, Sparkles } from 'lucide-react'
@@ -19,13 +20,32 @@ export function Hand({ className }: { className?: string }) {
   const dropId = `zone:hand:${me.id}`
   const dropState = useDropState(dropId)
   const mid = (n - 1) / 2
-  const overlap = metrics.isMobile ? 0.28 : n <= 4 ? 0.04 : Math.min(0.62, 0.1 + (n - 4) * 0.07)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const [fit, setFit] = useState<{ w: number; cw: number }>({ w: 0, cw: 0 })
+  useLayoutEffect(() => {
+    const el = rootRef.current
+    if (!el) return
+    const measure = () => {
+      const cw = parseFloat(getComputedStyle(el).getPropertyValue('--cw-hand')) || 120
+      setFit({ w: el.clientWidth - 24, cw })
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  // overlap so that the whole fan fits the available width (desktop); phones scroll instead
+  const base = n <= 4 ? 0.04 : Math.min(0.5, 0.06 + (n - 4) * 0.06)
+  const needed = n > 1 && fit.w > 0 ? 1 - (fit.w - fit.cw) / ((n - 1) * fit.cw) : 0
+  const strip = metrics.isMobile && metrics.width <= metrics.height
+  const overlap = strip ? 0.28 : Math.min(0.86, Math.max(base, needed))
 
   const selected = b.selected && ids.includes(b.selected) ? b.selected : null
   const selOpts = selected ? (b.playable[selected] ?? []).filter((o) => o.kind !== 'mana') : []
 
   return (
     <div
+      ref={rootRef}
       data-drop-id={dropId}
       className={clsx('relative flex h-full items-end justify-center rounded-2xl transition', dropClass(dropState), className)}
       onClick={() => b.setSelected(null)}
@@ -33,21 +53,21 @@ export function Hand({ className }: { className?: string }) {
       <div
         className={clsx(
           'flex items-end px-3',
-          metrics.isMobile ? 'no-scrollbar w-full overflow-x-auto overflow-y-visible pb-1 pt-6' : 'justify-center pb-1',
+          metrics.isMobile && metrics.width <= metrics.height ? 'no-scrollbar w-full self-end overflow-x-auto overflow-y-visible pb-1 pt-4' : 'self-start justify-center pt-1',
         )}
       >
         {n === 0 && <span className="pb-6 text-xs text-muted">Keine Karten auf der Hand</span>}
         {ids.map((id, i) => {
           const off = i - mid
-          const rot = metrics.isMobile ? 0 : off * Math.min(3.2, 24 / Math.max(n, 1))
-          const dy = metrics.isMobile ? 0 : Math.abs(off) ** 1.6 * 2.4
+          const rot = strip ? 0 : off * Math.min(3.2, 24 / Math.max(n, 1))
+          const dy = strip ? 0 : Math.abs(off) ** 1.6 * 2.4
           const isSel = selected === id
           return (
             <div
               key={id}
               className={clsx(
                 'relative shrink-0 origin-bottom transition-[translate,rotate,scale] duration-150',
-                !metrics.isMobile && 'hover:z-40! hover:[translate:0_-30%]! hover:[rotate:0deg]! hover:scale-[1.12]',
+                !strip && !metrics.isMobile && 'hover:z-40! hover:[translate:0_-30%]! hover:[rotate:0deg]! hover:scale-[1.12]',
               )}
               style={{
                 marginLeft: i === 0 ? 0 : `calc(var(--cw-hand) * -${overlap})`,

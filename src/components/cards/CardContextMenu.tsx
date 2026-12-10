@@ -83,7 +83,13 @@ export function CardMenuProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!state) return
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close()
-    const onScroll = () => !state.touch && close()
+    const openedAt = performance.now()
+    // close on page scroll – but not for scrolls inside the menu or the tail of a smooth scroll
+    const onScroll = (e: Event) => {
+      if (state.touch || performance.now() - openedAt < 350) return
+      if (e.target instanceof Node && ref.current?.contains(e.target)) return
+      close()
+    }
     window.addEventListener('keydown', onKey)
     window.addEventListener('scroll', onScroll, true)
     return () => {
@@ -118,7 +124,7 @@ export function CardMenuProvider({ children }: { children: ReactNode }) {
         ...(spec.items ?? []),
         ...(spec.deck
           ? [{ id: 'prints', label: 'Versionen wählen', icon: <Images size={16} />, onSelect: run(() => openPicker({ deckId: spec.deck!.deckId, board: spec.deck!.board, name: card.name, printId: spec.deck!.printId })) }]
-          : []),
+          : [{ id: 'prints', label: 'Alle Versionen ansehen', icon: <Images size={16} />, onSelect: run(() => openPicker({ deckId: '', board: 'main', name: card.name, printId: card.id, browse: true, oracleId: card.card?.oracle_id ?? card.deckCard?.oracleId })) }]),
         { id: 'zoom', label: 'Vergrößern', icon: <ZoomIn size={16} />, onSelect: run(() => preview.open({ name: card.name, image: card.image ?? card.deckCard?.image, backImage: card.backImage ?? card.deckCard?.backImage })) },
         { id: 'page', label: 'Kartenseite', icon: <FileText size={16} />, onSelect: run(() => openCard(card.card ?? { name: card.name, id: card.id })) },
         ...(canCommand

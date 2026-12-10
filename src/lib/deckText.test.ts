@@ -71,3 +71,14 @@ describe('detectDeckUrl', () => {
     expect(detectDeckUrl('https://edhrec.com/average-decks/krenko-mob-boss/budget')?.edhrec).toEqual({ slug: 'krenko-mob-boss', variant: 'budget' })
   })
 })
+
+describe('exportDeck round trip', () => {
+  it('keeps printings and commanders', async () => {
+    const { exportDeck } = await import('./deckText')
+    const txt = exportDeck({ commanders: [{ name: 'Krenko, Mob Boss', qty: 1, set: 'ddt', collector: '52' }], cards: [{ name: 'Forest', qty: 2, set: 'unf', collector: '239' }, { name: 'Forest', qty: 2, set: 'neo', collector: '292', foil: true }] })
+    const l = parseDeckText(txt)
+    expect(l[0]).toMatchObject({ name: 'Krenko, Mob Boss', section: 'commander', set: 'ddt', collector: '52' })
+    expect(l.filter((x) => x.name === 'Forest')).toHaveLength(2)
+    expect(l[2]).toMatchObject({ set: 'neo', foil: true })
+  })
+})

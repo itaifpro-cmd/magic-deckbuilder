@@ -1,0 +1,232 @@
+/**
+ * /sets/:code – set header (icon, dates, counts, franchise, links), related sets,
+ * "Commander aus diesem Set" and the full card grid with filters.
+ */
+import { useMemo, type ReactNode } from 'react'
+import { Link, useParams } from 'react-router'
+import { ArrowLeft, CalendarDays, Crown, ExternalLink, Layers3, Newspaper } from 'lucide-react'
+import { Page } from '@/components/layout/AppShell'
+import { Carousel } from '@/components/ui/Carousel'
+import { ErrorState } from '@/components/ui/ErrorState'
+import { SetIcon } from '@/components/cards/SetIcon'
+import { CardTile } from '@/components/cards/CardTile'
+import { ExternalLinks } from '@/components/ExternalLinks'
+import { CardSearch } from '@/components/search/CardSearch'
+import { useAsync } from '@/hooks/useAsync'
+import { getSet, getSets, searchCards, type ScryfallSet } from '@/lib/scryfall'
+import { franchiseForSet } from '@/lib/franchises'
+import { setLinks } from '@/lib/links'
+import { cardsUrl } from '@/lib/searchQuery'
+import { formatDate, isFuture, relativeDays } from '@/lib/dates'
+import news from '@/data/news.json'
+import { SET_TYPE_LABEL } from './SetsPage'
+
+const CARD_SET_TYPES = new Set(['expansion', 'core', 'commander', 'masters', 'draft_innovation', 'funny', 'eternal', 'box', 'spellbook', 'masterpiece', 'starter'])
+
+export default function SetDetail() {
+  const { code = '' } = useParams()
+  const lc = code.toLowerCase()
+  const setQ = useAsync(() => getSet(lc), [lc])
+  const allQ = useAsync(() => getSets(), [])
+  const set = setQ.data
+  const announced = (news.upcoming as { name: string; code: string; releaseDate: string; description: string; url: string; hasCommanderDecks: boolean }[]).find((u) => u.code === lc)
+  const setNews = news.news.filter((n) => (n as { setCode?: string }).setCode?.toLowerCase() === lc)
+
+  const related = useMemo(() => {
+    if (!set || !allQ.data) return { parent: undefined as ScryfallSet | undefined, children: [] as ScryfallSet[], siblings: [] as ScryfallSet[] }
+    const parent = set.parent_set_code ? allQ.data.find((s) => s.code === set.parent_set_code) : undefined
+    const children = allQ.data.filter((s) => s.parent_set_code === set.code)
+    const siblings = parent ? allQ.data.filter((s) => s.parent_set_code === parent.code && s.code !== set.code) : []
+    return { parent, children, siblings }
+  }, [set, allQ.data])
+
+  // commanders from this set and its card-bearing child/parent sets (e.g. the precon set of an expansion)
+  const commanderCodes = useMemo(() => {
+    if (!set) return []
+    const codes = new Set([set.code])
+    for (const s of [...related.children, ...(related.parent ? [related.parent] : []), ...related.siblings]) if (CARD_SET_TYPES.has(s.set_type)) codes.add(s.code)
+    return [...codes]
+  }, [set, related])
+  const commanders = useAsync(
+    () => searchCards(`(${commanderCodes.map((c) => `e:${c}`).join(' or ')}) is:commander game:paper`, { order: 'edhrec' }),
+    [commanderCodes.join(',')],
+    commanderCodes.length > 0,
+  )
+
+  if (setQ.error && !set) {
+    if (announced)
+      return (
+        <Page>
+          <BackLink />
+          <Header
+            icon={<Layers3 size={40} className="text-gold" />}
+            title={announced.name}
+            eyebrow="Angekündigt"
+            meta={[
+              <Meta key="d" icon={<CalendarDays size={14} />}>
+                {formatDate(announced.releaseDate, 'long')} · <span className="text-gold-2">{relativeDays(announced.releaseDate)}</span>
+              </Meta>,
+            ]}
+          >
+            <p className="mt-3 max-w-3xl text-[15px] leading-relaxed text-ink-2">{announced.description}</p>
+            <a href={announced.url} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1.5 text-sm text-gold hover:underline">
+              Offizielle Ankündigung <ExternalLink size={13} />
+            </a>
+          </Header>
+          <p className="text-sm text-muted">Für dieses Set gibt es bei Scryfall noch keine Karten.</p>
+        </Page>
+      )
+    return (
+      <Page>
+        <BackLink />
+        <ErrorState error={setQ.error} onRetry={setQ.reload} />
+      </Page>
+    )
+  }
+
+  if (!set)
+    return (
+      <Page>
+        <BackLink />
+        <div className="skeleton mb-8 h-44 rounded-3xl" />
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-4">
+          {Array.from({ length: 10 }, (_, i) => (
+            <div key={i} className="card-frame skeleton rounded-[4.75%/3.5%]" />
+          ))}
+        </div>
+      </Page>
+    )
+
+  const f = franchiseForSet(set.code, set.parent_set_code)
+  const future = isFuture(set.released_at)
+  const relatedSets = [...(related.parent ? [related.parent] : []), ...related.children, ...related.siblings].filter((s) => !s.digital)
+
+  return (
+    <Page>
+      <BackLink />
+      <Header
+        icon={<SetIcon code={set.code} src={set.icon_svg_uri} rarity={future ? 'rare' : 'mythic'} size={64} title={set.name} />}
+        title={set.name}
+        eyebrow={SET_TYPE_LABEL[set.set_type] ?? set.set_type}
+        bgIcon={<SetIcon code={set.code} src={set.icon_svg_uri} rarity="common" size={260} />}
+        meta={[
+          <Meta key="code">
+            <span className="font-mono uppercase">{set.code}</span>
+          </Meta>,
+          <Meta key="d" icon={<CalendarDays size={14} />}>
+            {formatDate(set.released_at, 'long')}
+            {future && set.released_at && <span className="text-gold-2"> · {relativeDays(set.released_at)}</span>}
+          </Meta>,
+          <Meta key="n" icon={<Layers3 size={14} />}>
+            {set.card_count} Karten{future ? ' bisher gespoilert' : ''}
+          </Meta>,
+          ...(f
+            ? [
+                <Link key="f" to={cardsUrl({ franchise: f.id })} className="flex items-center gap-1.5 rounded-full bg-gold/12 px-2.5 py-1 text-xs text-gold-2 ring-1 ring-gold/30 hover:bg-gold/20">
+                  <SetIcon code={f.icon} rarity="rare" size={13} /> {f.name}
+                </Link>,
+              ]
+            : []),
+        ]}
+      >
+        {announced?.description && <p className="mt-3 max-w-3xl text-[15px] leading-relaxed text-ink-2">{announced.description}</p>}
+        <ExternalLinks links={setLinks(set.code, set.name)} compact className="mt-4" />
+      </Header>
+
+      {relatedSets.length > 0 && (
+        <div className="no-scrollbar -mx-4 mb-8 flex gap-2 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
+          {relatedSets.map((s) => (
+            <Link key={s.code} to={`/sets/${s.code}`} className="flex h-9 shrink-0 items-center gap-2 rounded-full bg-surface-2 px-3 text-sm text-ink-2 ring-1 ring-line transition hover:text-ink hover:ring-line-strong">
+              <SetIcon code={s.code} src={s.icon_svg_uri} rarity="common" size={16} />
+              <span className="max-w-[14rem] truncate">{s.name}</span>
+              <span className="text-xs text-muted">{s.card_count}</span>
+            </Link>
+          ))}
+        </div>
+      )}
+
+      {setNews.length > 0 && (
+        <div className="mb-8 grid gap-2 md:grid-cols-2">
+          {setNews.slice(0, 4).map((n) => (
+            <a key={n.id} href={n.url} target="_blank" rel="noreferrer" className="group flex gap-3 rounded-2xl border border-line bg-surface p-3 transition hover:border-line-strong">
+              <Newspaper size={18} className="mt-0.5 shrink-0 text-gold" />
+              <div className="min-w-0">
+                <div className="text-sm font-medium group-hover:text-gold-2">{n.title}</div>
+                <div className="mt-0.5 line-clamp-2 text-xs text-muted">{n.summary}</div>
+              </div>
+            </a>
+          ))}
+        </div>
+      )}
+
+      {(commanders.data?.data.length ?? 0) > 0 && (
+        <section className="mb-10">
+          <div className="mb-3 flex items-end justify-between gap-3">
+            <h2 className="flex items-center gap-2 text-lg font-semibold tracking-tight">
+              <Crown size={18} className="text-gold" /> Commander aus diesem Set
+              <span className="text-sm font-normal text-muted">{commanders.data!.total_cards}</span>
+            </h2>
+            <Link to={cardsUrl({ sets: commanderCodes, isCommander: true })} className="text-sm text-gold hover:underline">
+              Alle ansehen
+            </Link>
+          </div>
+          <Carousel itemClassName="w-[38%] sm:w-[180px]">
+            {commanders.data!.data.slice(0, 24).map((c, i) => (
+              <CardTile
+                key={c.id}
+                card={c}
+                index={i}
+                sub={
+                  <Link to={`/discover?commander=${encodeURIComponent(c.name)}`} className="text-gold hover:underline">
+                    Decks ansehen
+                  </Link>
+                }
+              />
+            ))}
+          </Carousel>
+        </section>
+      )}
+
+      <h2 className="mb-4 text-lg font-semibold tracking-tight">Alle Karten</h2>
+      {set.card_count === 0 ? (
+        <p className="text-sm text-muted">Noch keine Karten bei Scryfall.</p>
+      ) : (
+        <CardSearch key={set.code} initialFilters={{ sets: [set.code], order: 'set', dir: 'asc', unique: 'prints' }} />
+      )}
+    </Page>
+  )
+}
+
+function BackLink() {
+  return (
+    <Link to="/sets" className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted transition hover:text-ink">
+      <ArrowLeft size={15} /> Alle Sets
+    </Link>
+  )
+}
+
+function Header({ icon, bgIcon, title, eyebrow, meta, children }: { icon: ReactNode; bgIcon?: ReactNode; title: string; eyebrow?: string; meta: ReactNode[]; children?: ReactNode }) {
+  return (
+    <header className="relative mb-6 overflow-hidden rounded-3xl border border-line bg-gradient-to-br from-surface-2 via-surface to-bg p-5 md:p-8">
+      {bgIcon && <div className="pointer-events-none absolute -right-10 -top-10 opacity-[0.06]">{bgIcon}</div>}
+      <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center">
+        <div className="grid h-24 w-24 shrink-0 place-items-center rounded-2xl bg-surface-3/70 ring-1 ring-line">{icon}</div>
+        <div className="min-w-0">
+          {eyebrow && <div className="mb-1 text-sm font-medium text-gold">{eyebrow}</div>}
+          <h1 className="text-[26px] font-semibold leading-tight tracking-tight md:text-4xl">{title}</h1>
+          <div className="mt-2.5 flex flex-wrap items-center gap-2">{meta}</div>
+        </div>
+      </div>
+      <div className="relative">{children}</div>
+    </header>
+  )
+}
+
+function Meta({ icon, children }: { icon?: ReactNode; children: ReactNode }) {
+  return (
+    <span className="flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-1 text-xs text-ink-2 ring-1 ring-line">
+      {icon}
+      {children}
+    </span>
+  )
+}

@@ -46,6 +46,8 @@ function resetOnLeave(c: CardInstance) {
   c.abilityUses = undefined
   c.activatedThisTurn = false
   c.controller = c.owner
+  c.castFace = undefined
+  c.exileOnLeave = undefined
 }
 
 /** Move a card to a zone (with commander replacement, triggers and bookkeeping). Returns the zone it ended in. */

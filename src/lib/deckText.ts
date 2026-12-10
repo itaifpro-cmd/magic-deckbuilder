@@ -211,3 +211,39 @@ export function detectDeckUrl(text: string): DeckUrlInfo | null {
   }
   return info
 }
+
+// ------------------------------------------------------------------ export with printings
+
+interface ExportCard {
+  name: string
+  qty: number
+  set?: string
+  collector?: string
+  foil?: boolean
+}
+
+export type ExportFormat = 'moxfield' | 'arena' | 'plain'
+
+/**
+ * Export keeping exact printings:
+ *  - moxfield: `1 Sol Ring (C21) 263 *F*` with Commander / SIDEBOARD / MAYBEBOARD sections
+ *  - arena:    `Commander` / `Deck` sections with `(SET) number`
+ *  - plain:    `1 Sol Ring` (names only)
+ */
+export function exportDeck(deck: { commanders: ExportCard[]; cards: ExportCard[]; side?: ExportCard[]; maybe?: ExportCard[] }, format: ExportFormat = 'moxfield'): string {
+  const line = (c: ExportCard) =>
+    format === 'plain' || !c.set ? `${c.qty} ${c.name}` : `${c.qty} ${c.name} (${c.set.toUpperCase()}) ${c.collector ?? ''}`.trim() + (format === 'moxfield' && c.foil ? ' *F*' : '')
+  const parts: string[] = []
+  if (format === 'arena') {
+    if (deck.commanders.length) parts.push('Commander', ...deck.commanders.map(line), '')
+    parts.push('Deck', ...deck.cards.map(line))
+    if (deck.side?.length) parts.push('', 'Sideboard', ...deck.side.map(line))
+    return parts.join('\n')
+  }
+  if (deck.commanders.length) parts.push('Commander', ...deck.commanders.map(line), '')
+  if (format === 'moxfield') parts.push('Deck')
+  parts.push(...deck.cards.map(line))
+  if (deck.side?.length) parts.push('', 'SIDEBOARD:', ...deck.side.map(line))
+  if (deck.maybe?.length) parts.push('', 'MAYBEBOARD:', ...deck.maybe.map(line))
+  return parts.join('\n')
+}
