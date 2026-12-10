@@ -19,6 +19,7 @@ import { EDHREC_THEMES, getCommanderList, getCommanderPage, type EdhrecCommander
 import { franchiseForSet, franchiseQuery, getFranchise } from '@/lib/franchises'
 import { getCardsByIds, searchCards } from '@/lib/scryfall'
 import type { Deck } from '@/store/decks'
+import { favPrintIds, isChosenPrint } from '@/store/prints'
 
 export const TASTE_VERSION = 4
 const BASIC = /^(snow-covered )?(plains|island|swamp|mountain|forest|wastes)$/i
@@ -221,12 +222,13 @@ export async function computeTaste(allDecks: Deck[], opts: { onProgress?: (p: Ta
   // franchises: commander printing counts strongly, printings you picked yourself (incl. basics) too –
   // automatic default prints (newest printing on import) say nothing about taste
   const frW = new Map<string, { w: number; decks: Set<string> }>()
+  const favIds = favPrintIds()
   decks.forEach((d, i) => {
     const counts = new Map<string, number>()
     let total = 0
     for (const c of d.cards) {
       total += c.qty
-      if (!c.chosen) continue
+      if (!isChosenPrint(c, d.source, favIds)) continue
       const f = franchiseForSet(c.set, undefined, c.collector)
       if (f) counts.set(f.id, (counts.get(f.id) ?? 0) + c.qty)
     }
@@ -470,7 +472,7 @@ function reasonsFor(via: CommanderMatch['via'], themes: string[], franchise: str
 }
 
 // ------------------------------------------------------------------ cache (localStorage, 12 h)
-const CACHE = 'mf-foryou-v3'
+const CACHE = 'mf-foryou-v4'
 const TTL = 12 * 3600_000
 
 export function readTasteCache(key: string): TasteResult | undefined {

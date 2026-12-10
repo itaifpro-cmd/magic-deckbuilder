@@ -67,6 +67,20 @@ export const usePrints = create<PrintsState>()(
   ),
 )
 
+/** Ids of all favourite prints (non-reactive snapshot). */
+export function favPrintIds(): Set<string> {
+  return new Set(Object.values(usePrints.getState().favs).flatMap((l) => l.map((f) => f.id)))
+}
+
+/**
+ * Did the player pick this printing (vs. an automatic default)? True for prints marked when picked,
+ * favourite prints and imported lists (Moxfield, Archidekt … keep the player's printings) – the last
+ * two also cover decks saved before the "chosen" flag existed.
+ */
+export function isChosenPrint(c: { id: string; chosen?: boolean }, deckSource: string | undefined, favIds: Set<string>): boolean {
+  return !!c.chosen || deckSource === 'import' || favIds.has(c.id)
+}
+
 /** Reactive set of favourite print ids (for highlighting). */
 export function useFavPrintIds(): Set<string> {
   const favs = usePrints((s) => s.favs)

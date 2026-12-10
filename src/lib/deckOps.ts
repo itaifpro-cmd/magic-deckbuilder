@@ -60,7 +60,7 @@ export async function buildDeckFromEntries(entries: BuildEntry[], opts: BuildOpt
   const need: number[] = []
   entries.forEach((e, i) => {
     const fav = !e.set || opts.preferFavorites ? prints.preferred(e.name) : undefined
-    if (fav) resolved[i] = { ...fav, qty: e.qty, foil: e.foil, category: e.category }
+    if (fav) resolved[i] = { ...fav, qty: e.qty, foil: e.foil, category: e.category, chosen: true }
     else need.push(i)
   })
 
@@ -117,8 +117,10 @@ export async function buildDeckFromEntries(entries: BuildEntry[], opts: BuildOpt
   const boards: Record<Board, DeckCard[]> = { commander: [], main: [], side: [], maybe: [] }
   const notFound: string[] = []
   entries.forEach((e, i) => {
-    const dc = resolved[i]
-    if (!dc) return void notFound.push(lineText(e))
+    const found = resolved[i]
+    if (!found) return void notFound.push(lineText(e))
+    // a printing named in the list (set code) was picked by the player – not an automatic default
+    const dc = e.set && found.set === e.set.toLowerCase() ? { ...found, chosen: true } : found
     const list = boards[e.board]
     const j = list.findIndex((x) => x.id === dc.id)
     if (j >= 0) list[j] = { ...list[j], qty: list[j].qty + dc.qty }

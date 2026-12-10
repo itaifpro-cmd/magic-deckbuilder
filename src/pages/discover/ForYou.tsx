@@ -20,6 +20,7 @@ import { toast } from '@/components/ui/toast'
 import { useAsync } from '@/hooks/useAsync'
 import { useDecks, type Deck } from '@/store/decks'
 import { useUi } from '@/store/ui'
+import { favPrintIds, usePrints } from '@/store/prints'
 import { EDHREC_BRACKETS, EDHREC_THEMES, edhrecSlug, getTopCommanders } from '@/lib/edhrec'
 import { bracketSignals, effectiveBracket, estimateBracket } from '@/lib/bracket'
 import { getFranchise } from '@/lib/franchises'
@@ -370,7 +371,7 @@ function ProfilePanel({ profile, decks, onRefresh, busy }: { profile: TasteProfi
                   <b className="text-ink">Themen (32 %):</b> Aus allen deinen Commandern entsteht ein Themen-Mix (z. B. Tokens, +1/+1-Marken). Jeder Kandidat wird damit verglichen.
                 </li>
                 <li>
-                  <b className="text-ink">Franchise (16 %):</b> Aus welchen Welten deine Decks stammen – Commander und die Drucke, die du selbst gewählt hast (Druckauswahl, Lieblingsdruck, Franchise-Umwandlung; automatisch gesetzte Drucke zählen nicht) (z. B. Final Fantasy, Warhammer 40K, Innistrad). Beliebte Commander deiner stärksten Franchises kommen als Kandidaten dazu. Ohne Franchise-Decks verteilt sich das Gewicht auf Ähnlichkeit und Themen. Welche Karten du schon hast, zählt nicht – du druckst sie ja ohnehin.
+                  <b className="text-ink">Franchise (16 %):</b> Aus welchen Welten deine Decks stammen – Commander und die Drucke, die du selbst gewählt hast (Druckauswahl, Lieblingsdrucke, Franchise-Umwandlung, importierte Listen; automatisch gesetzte Drucke zählen nicht) (z. B. Final Fantasy, Warhammer 40K, Innistrad). Beliebte Commander deiner stärksten Franchises kommen als Kandidaten dazu. Ohne Franchise-Decks verteilt sich das Gewicht auf Ähnlichkeit und Themen. Welche Karten du schon hast, zählt nicht – du druckst sie ja ohnehin.
                 </li>
                 <li>
                   <b className="text-ink">Gegenseitig ähnlich (9 %), Farben (6 %), Datenmenge (3 %).</b>
@@ -409,7 +410,8 @@ function InsightBox({ title, children, className }: { title: string; children: R
 }
 
 function ProfileInsights({ profile, decks }: { profile: TasteProfile; decks: Deck[] }) {
-  const stats = useMemo(() => profileStats(decks, (d) => effectiveBracket(d, estimateBracket(bracketSignals(d)))), [decks])
+  const favs = usePrints((s) => s.favs)
+  const stats = useMemo(() => profileStats(decks, (d) => effectiveBracket(d, estimateBracket(bracketSignals(d))), favPrintIds()), [decks, favs])
   const themeSlugs = new Set(profile.themes.filter((t) => t.share >= 0.04).map((t) => t.slug))
   const newThemes = EDHREC_THEMES.filter((t) => !themeSlugs.has(t.slug)).slice(0, 8)
   const maxBracket = Math.max(1, ...Object.values(stats.brackets))

@@ -5,6 +5,7 @@
  */
 import { COLORS, colorComboName, type Color } from './scryfall'
 import { isBasicLand, type BracketLevel, type Deck, type DeckCard } from '@/store/decks'
+import { isChosenPrint } from '@/store/prints'
 
 export interface ProfileStats {
   decks: number
@@ -71,7 +72,7 @@ const COMBOS: Color[][] = (() => {
 
 const identityKey = (cs: Color[]) => COLORS.filter((c) => cs.includes(c)).join('')
 
-export function profileStats(allDecks: Deck[], bracketOf: (d: Deck) => BracketLevel | undefined): ProfileStats {
+export function profileStats(allDecks: Deck[], bracketOf: (d: Deck) => BracketLevel | undefined, favIds: Set<string> = new Set()): ProfileStats {
   const decks = allDecks.filter((d) => d.commanders.length)
   const creature = new Map<string, { cards: number; decks: Set<string> }>()
   const types = new Map<TypeKey, number>()
@@ -87,11 +88,11 @@ export function profileStats(allDecks: Deck[], bracketOf: (d: Deck) => BracketLe
   let foils = 0
   let partnerDecks = 0
 
-  const countPrint = (c: DeckCard) => {
+  const countPrint = (c: DeckCard, d: Deck) => {
     if (c.custom) ownArtworks += c.qty
     if (c.set === 'sld' || c.set === 'slc' || c.set === 'slu') secretLair += c.qty
     if (c.foil) foils += c.qty
-    for (const agg of c.chosen ? [allPrints, chosen] : [allPrints]) {
+    for (const agg of isChosenPrint(c, d.source, favIds) ? [allPrints, chosen] : [allPrints]) {
       agg.n += c.qty
       const y = parseInt(c.releasedAt ?? '', 10)
       if (!Number.isNaN(y)) {
@@ -112,7 +113,7 @@ export function profileStats(allDecks: Deck[], bracketOf: (d: Deck) => BracketLe
     const b = bracketOf(d)
     if (b) brackets[b]++
     for (const c of [...d.commanders, ...d.cards]) {
-      countPrint(c)
+      countPrint(c, d)
       for (const t of creatureTypesOf(c.typeLine)) {
         const e = creature.get(t) ?? { cards: 0, decks: new Set<string>() }
         e.cards += c.qty
