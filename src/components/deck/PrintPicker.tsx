@@ -7,7 +7,7 @@
  *   "+ Version" to split e.g. lands into several artworks.
  * - Keyboard: ←/→ (↑/↓ by row) moves the highlight, Enter applies, Esc closes. Click outside closes.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import { clsx } from 'clsx'
@@ -146,7 +146,7 @@ function PickerBody({ target, onClose }: { target: PrintPickerTarget; onClose: (
 
   // ---- highlight + keyboard
   const [hi, setHi] = useState(0)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const cur = selectedVariant ? list.findIndex((p) => p.id === selectedVariant.id) : -1
     setHi(cur >= 0 ? cur : 0)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -194,15 +194,19 @@ function PickerBody({ target, onClose }: { target: PrintPickerTarget; onClose: (
         onClose()
       } else if (e.key === 'ArrowRight') {
         e.preventDefault()
+        keyNav.current = true
         setHi((h) => Math.min(list.length - 1, h + 1))
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault()
+        keyNav.current = true
         setHi((h) => Math.max(0, h - 1))
       } else if (e.key === 'ArrowDown') {
         e.preventDefault()
+        keyNav.current = true
         setHi((h) => Math.min(list.length - 1, h + cols()))
       } else if (e.key === 'ArrowUp') {
         e.preventDefault()
+        keyNav.current = true
         setHi((h) => Math.max(0, h - cols()))
       } else if (e.key === 'Enter' && highlighted) {
         e.preventDefault()
@@ -213,8 +217,11 @@ function PickerBody({ target, onClose }: { target: PrintPickerTarget; onClose: (
     return () => window.removeEventListener('keydown', onKey)
   }, [list.length, highlighted, apply, onClose])
 
-  useEffect(() => {
-    gridRef.current?.querySelector(`[data-idx="${hi}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  // the picker opens right at the selected print (no visible scrolling); only keyboard moves animate
+  const keyNav = useRef(false)
+  useLayoutEffect(() => {
+    gridRef.current?.querySelector(`[data-idx="${hi}"]`)?.scrollIntoView({ block: 'nearest', behavior: keyNav.current ? 'smooth' : 'instant' })
+    keyNav.current = false
   }, [hi])
 
   const usedIds = new Set(variants.map((v) => v.id))
