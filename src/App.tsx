@@ -1,0 +1,72 @@
+import { lazy, Suspense } from 'react'
+import { HashRouter, Route, Routes, useLocation } from 'react-router'
+import { AppShell } from '@/components/layout/AppShell'
+import { CardPreviewProvider } from '@/components/cards/CardPreview'
+import { Toaster } from '@/components/ui/toast'
+import { CardDetailModal } from '@/components/CardDetailModal'
+import { CommandPalette } from '@/components/CommandPalette'
+import { Spinner } from '@/components/ui/controls'
+
+const Home = lazy(() => import('@/pages/Home'))
+const CommanderBrowse = lazy(() => import('@/pages/commander/CommanderBrowse'))
+const CommanderDetail = lazy(() => import('@/pages/commander/CommanderDetail'))
+const DecksPage = lazy(() => import('@/pages/decks/DecksPage'))
+const DeckEditor = lazy(() => import('@/pages/decks/DeckEditor'))
+const NewsPage = lazy(() => import('@/pages/news/NewsPage'))
+const SetDetail = lazy(() => import('@/pages/news/SetDetail'))
+const SettingsPage = lazy(() => import('@/pages/Settings'))
+const PlayHub = lazy(() => import('@/pages/play/PlayHub'))
+const GamePage = lazy(() => import('@/pages/play/GamePage'))
+
+function Fallback() {
+  return (
+    <div className="grid min-h-[50dvh] place-items-center">
+      <Spinner />
+    </div>
+  )
+}
+
+function ShellRoutes() {
+  const { pathname } = useLocation()
+  // The game board is a full-screen experience without the navigation chrome.
+  if (pathname.startsWith('/play/game/')) {
+    return (
+      <Suspense fallback={<Fallback />}>
+        <Routes>
+          <Route path="/play/game/:id" element={<GamePage />} />
+        </Routes>
+      </Suspense>
+    )
+  }
+  return (
+    <AppShell>
+      <Suspense fallback={<Fallback />}>
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/commander" element={<CommanderBrowse />} />
+          <Route path="/commander/:slug" element={<CommanderDetail />} />
+          <Route path="/decks" element={<DecksPage />} />
+          <Route path="/decks/:id" element={<DeckEditor />} />
+          <Route path="/play" element={<PlayHub />} />
+          <Route path="/news" element={<NewsPage />} />
+          <Route path="/sets/:code" element={<SetDetail />} />
+          <Route path="/settings" element={<SettingsPage />} />
+          <Route path="*" element={<Home />} />
+        </Routes>
+      </Suspense>
+    </AppShell>
+  )
+}
+
+export default function App() {
+  return (
+    <HashRouter>
+      <CardPreviewProvider>
+        <ShellRoutes />
+        <CardDetailModal />
+        <CommandPalette />
+        <Toaster />
+      </CardPreviewProvider>
+    </HashRouter>
+  )
+}

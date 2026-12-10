@@ -1,0 +1,337 @@
+{
+  "updatedAt": "2026-12-10",
+  "news": [
+    {
+      "id": "star-wars-universes-beyond-2027",
+      "title": "Star Wars kommt 2027 zu Magic: The Gathering",
+      "summary": "Wizards of the Coast und Lucasfilm haben am 8. Dezember eine mehrjährige Star-Wars-Kooperation im Rahmen von Universes Beyond angekündigt. Das erste Set erscheint 2027 für Tabletop und MTG Arena, passend zum 50. Jubiläum der Filmreihe. Name, Termin und Inhalte sollen Anfang 2027 folgen.",
+      "date": "2026-12-08",
+      "category": "set",
+      "source": "Star City Games",
+      "url": "https://articles.starcitygames.com/magic-the-gathering/star-wars-announced-as-magics-next-universes-beyond-collaboration/"
+    },
+    {
+      "id": "mtg-arena-social-update-discord",
+      "title": "MTG Arena: Neues Social-Update mit Discord-Integration",
+      "summary": "Seit dem 8. Dezember können Spieler ihren Discord-Account mit MTG Arena verknüpfen, Discord-Freunde im Client sehen und Unterhaltungen in beiden Apps fortsetzen. Für die Verknüpfung gibt es 2.000 Gold. Dazu kommen neue Online-Status, eine überarbeitete Freundesliste und neue Einschränkungen für minderjährige Accounts.",
+      "date": "2026-12-08",
+      "category": "other",
+      "source": "Wizards of the Coast",
+      "url": "https://magic.wizards.com/en/news/mtg-arena/social-updates-and-discord-integration"
+    },
+    {
+      "id": "secret-lair-doomsdrop-termin",
+      "title": "Secret Lair x Marvel: Doomsdrop erscheint am 16. Dezember",
+      "summary": "Per Teaser auf dem offiziellen Secret-Lair-Account hat Wizards bestätigt, dass der Doctor-Doom-Superdrop am 16. Dezember erscheint, zwei Tage vor dem US-Kinostart von Avengers: Doomsday. Kartenliste und Preise waren zum Zeitpunkt der Meldung noch nicht veröffentlicht.",
+      "date": "2026-12-01",
+      "category": "product",
+      "source": "VICE",
+      "url": "https://www.vice.com/en/article/magic-the-gathering-confirms-release-date-for-doctor-doom-themed-drop/"
+    },
+    {
+      "id": "commander-update-14-dezember",
+      "title": "Eigenes Commander-Update am 14. Dezember angekündigt",
+      "summary": "Commander war nicht Teil der Banned-&-Restricted-Ankündigung vom 30. November. Gavin Verhey kündigte stattdessen ein eigenes Commander-Update für Montag, den 14. Dezember an, da Commander-Updates mehr als nur Bannlisten umfassen (z. B. Brackets und Format-Philosophie). Ob es Bans, Unbans oder Änderungen an Brackets und Game Changers gibt, ist noch offen.",
+      "date": "2026-11-30",
+      "category": "banlist",
+      "source": "Draftsim",
+      "url": "https://draftsim.com/mtg-surprise-commander-announcement/"
+    },
+    {
+      "id": "banned-restricted-30-november-2026",
+      "title": "Banned & Restricted vom 30. November: Keine Commander-Änderungen",
+      "summary": "Die Ankündigung vom 30. November betrifft Commander nicht. In Pioneer wurde Amalia Benavides Aguirre entbannt, Wildgrowth Walker, Badgermole Cub, Academic Dispute und Monstrous Rage wurden gebannt; in Modern traf es Basking Broodscale und Malevolent Rumble. In Competitive Brawl ist Minc & Boo, Timeless Heroes nun als Commander gebannt.",
+      "date": "2026-11-30",
+      "category": "banlist",
+      "source": "Wizards of the Coast",
+      "url": "https://magic.wizards.com/en/news/announcements/banned-and-restricted-november-30-2026"
+    },
+    {
+      "id": "secret-lair-dune-my-arrakis-superdrop",
+      "title": "Secret Lair x Dune: My Arrakis, My Superdrop",
+      "summary": "Am 30. November startete der Dune-Superdrop auf der Secret-Lair-Seite, passend zum Kinostart von Dune: Part Three. Balance of Power enthält acht neue legendäre Kreaturen, Deserts of Arrakis die neue Karte Shai-Hulud, dazu kommt der Halo-Foil-Drop Spice. Die neuen Karten sind in Commander, Legacy und Vintage legal.",
+      "date": "2026-11-30",
+      "category": "product",
+      "source": "Wizards of the Coast",
+      "url": "https://magic.wizards.com/en/news/announcements/secret-lair-my-arrakis-my-superdrop"
+    },
+    {
+      "id": "secret-lair-extra-life-2026-rise-of-the-polygons",
+      "title": "Extra Life 2026: Secret Lair „Rise of the Polygons“",
+      "summary": "Vom 16. bis 30. November gab es den Charity-Drop im Retro-Low-Poly-Look mit Balefire Dragon, Big Score, Young Pyromancer, Sword of Truth and Justice und einem Elemental-Token. Erlöse gehen an Extra Life bzw. das Seattle Children's Hospital. Passende Bundles gab es auch im MTG-Arena-Store.",
+      "date": "2026-11-16",
+      "category": "product",
+      "source": "Wizards of the Coast",
+      "url": "https://magic.wizards.com/en/news/announcements/magic-levels-up-with-extra-life-for-2026"
+    },
+    {
+      "id": "nauctis-commander-decks-details",
+      "title": "Nauctis: Erste Details zu den vier Commander-Decks",
+      "summary": "Zu Nauctis: The Sunken Realm erscheinen vier Commander-Decks: Merfolk Regiment (Bant, Merfolk mit Tappen und Convoke), Blood in the Water (Izzet, Haie), Terrors of the Abyss (Sultai, Seemonster-Reanimation) und Seal the Deal (Boros, Robben). Die Decks kosten 49,99 USD, Premium-Editionen 79,99 USD; vollständige Decklisten stehen noch aus.",
+      "date": "2026-11-16",
+      "category": "commander",
+      "setCode": "nac",
+      "source": "Draftsim",
+      "url": "https://draftsim.com/mtg-nauctis-commander-precon-impressions/"
+    },
+    {
+      "id": "magiccon-atlanta-2026-nauctis-first-look",
+      "title": "MagicCon Atlanta: Erster Blick auf Nauctis: The Sunken Realm",
+      "summary": "Auf der MagicCon Atlanta (13.–15. November) zeigte Wizards die ersten Karten des Unterwasser-Sets Nauctis mit den Regionen The Shallows, The Grand Marine und The Abyss. Headliner ist das Artefakt Abyssal Lotus, außerdem gibt es einen Zyklus von Walgöttern. Es war zugleich die letzte MagicCon in Atlanta.",
+      "date": "2026-11-13",
+      "category": "event",
+      "setCode": "nau",
+      "source": "EDHREC",
+      "url": "https://edhrec.com/articles/magiccon-atlanta-2026-preview-panel-recap"
+    },
+    {
+      "id": "star-trek-release",
+      "title": "Magic: The Gathering | Star Trek ist erschienen",
+      "summary": "Das Star-Trek-Set (TRK) erschien am 13. November im Handel, auf MTG Arena bereits am 10. November. Dazu gibt es vier Commander-Decks: Federation Fleet (Picard), Landing Party (Spock), Klingon Fury (Worf) und We Are the Borg. Jedes Deck enthält 30 neue Karten, zusätzlich gibt es Collector's Editions in Surge Foil.",
+      "date": "2026-11-13",
+      "category": "set",
+      "setCode": "trk",
+      "source": "Wizards of the Coast",
+      "url": "https://magic.wizards.com/en/news/announcements/star-trek-commander-decklists"
+    },
+    {
+      "id": "secret-lair-countdown-kit-history-of-heroes",
+      "title": "Secret Lair Countdown Kit: Marvel's History of Heroes",
+      "summary": "Seit dem 2. November ist das Countdown Kit exklusiv auf MagicSecretLair.com erhältlich. Es enthält 30 Karten mit Artworks von 30 verschiedenen Marvel-Künstlern und kostet 199,99 USD.",
+      "date": "2026-11-02",
+      "category": "product",
+      "source": "Wizards of the Coast",
+      "url": "https://magic.wizards.com/en/news/announcements/secret-lair-countdown-kit-marvels-history-of-heroes"
+    },
+    {
+      "id": "star-trek-preview-season",
+      "title": "Star-Trek-Previews gestartet",
+      "summary": "Am 20. Oktober begann im WeeklyMTG-Stream die Preview-Saison für Magic: The Gathering | Star Trek. Die vollständige Kartengalerie folgte am 30. Oktober. Zu den Mechaniken gehören Spacecraft/Station, Modal-Choice-Karten und Dilemma.",
+      "date": "2026-10-20",
+      "category": "set",
+      "setCode": "trk",
+      "source": "Wizards of the Coast",
+      "url": "https://magic.wizards.com/en/news/announcements/where-to-find-star-trek-previews"
+    },
+    {
+      "id": "banned-restricted-12-oktober-2026",
+      "title": "Banned & Restricted vom 12. Oktober: Commander unverändert",
+      "summary": "Auch das Update vom 12. Oktober brachte keine Änderungen für Commander und keine für Standard vor der Rotation. Betroffen war vor allem Competitive Brawl auf MTG Arena, wo u. a. Yuriko, the Tiger's Shadow als Commander gebannt wurde; außerdem wurde Nashi, Illusion Gadgeteer rebalanced.",
+      "date": "2026-10-12",
+      "category": "banlist",
+      "source": "Wizards of the Coast",
+      "url": "https://magic.wizards.com/en/news/announcements/banned-and-restricted-october-12-2026"
+    },
+    {
+      "id": "secret-lair-corn-maze-superdrop",
+      "title": "Secret Lair: Corn Maze Superdrop",
+      "summary": "Der im September angekündigte Corn Maze Superdrop erschien am 12. Oktober in acht Teilen auf MagicSecretLair.com. Für je 199 USD Einkaufswert gab es als Bonus eine Maze of Ith im Labyrinth-Stil.",
+      "date": "2026-10-12",
+      "category": "product",
+      "source": "Wizards of the Coast",
+      "url": "https://magic.wizards.com/en/news/announcements/secret-lair-corn-maze-superdrop"
+    },
+    {
+      "id": "darkhold-destiny-commander-decks",
+      "title": "Marvel: Darkhold Destiny – vier Commander-Decks enthüllt",
+      "summary": "Zum Marvel-Set Darkhold Destiny erscheinen am 9. April 2027 vier Commander-Decks: Lords of Hel, Midnight Sons, Gods of Asgard und Strange Academy. Laut Berichten werden sie u. a. von Hela, Blade, Thor und Doctor Strange angeführt; die Decklisten sind noch nicht veröffentlicht.",
+      "date": "2026-10-10",
+      "category": "commander",
+      "setCode": "mdc",
+      "source": "Wargamer",
+      "url": "https://www.wargamer.com/magic-the-gathering/darkhold-destiny-commander-decks"
+    },
+    {
+      "id": "marvel-darkhold-destiny-enthuellt",
+      "title": "NYCC: Marvel: Darkhold Destiny als nächstes Universes-Beyond-Set enthüllt",
+      "summary": "Auf der New York Comic Con stellten Wizards und Marvel das dritte Marvel-Set vor, das erstmals eine eigens geschriebene Originalgeschichte erzählt. Doctor Strange und Thor kämpfen gegen Hela und Dormammu um das Darkhold; neue Schlüsselwörter sind Dimension und Vengeance, Arcane kehrt zurück. Release ist am 9. April 2027.",
+      "date": "2026-10-09",
+      "category": "set",
+      "setCode": "mdd",
+      "source": "Star City Games",
+      "url": "https://articles.starcitygames.com/magic-the-gathering/magic-the-gathering-marvel-darkhold-destiny-revealed-as-next-universes-beyond-set/"
+    },
+    {
+      "id": "mystery-booster-commander-edition-festival-in-a-box",
+      "title": "Mystery Booster: Commander Edition über Festival in a Box erhältlich",
+      "summary": "Die Mystery Booster: Commander Edition wurde breiter verfügbar: Ab dem 19. Oktober gab es sie im Festival in a Box: Atlanta 2026 für 249,99 USD auf MagicSecretLair.com. Die neuen Karten sind ab der MagicCon Atlanta (13. November) in Commander legal, in Legacy und Vintage erst ab dem 1. Januar 2027.",
+      "date": "2026-10-05",
+      "category": "product",
+      "source": "Wizards of the Coast",
+      "url": "https://magic.wizards.com/en/news/announcements/secret-lair-heads-south-with-festival-in-a-box-atlanta-2026-and-mystery-booster-commander-edition"
+    },
+    {
+      "id": "reality-fracture-release-commander",
+      "title": "Reality Fracture erschienen – mit fünf neuen Foundations-Commander-Decks",
+      "summary": "Am 2. Oktober erschien Reality Fracture (FRA), das Jace-Set zum Abschluss des dreijährigen Story-Arcs. Dazu gibt es das vierfarbige Commander-Deck Multiverse Reforged sowie fünf einfarbige, einsteigerfreundliche Foundations-Commander-Decks (Calling All Angels, Keen Engineering, Wretched Ranks, Reign of Dragons, Tramplesaurus Rex) für je 29,99 USD.",
+      "date": "2026-10-02",
+      "category": "set",
+      "setCode": "fra",
+      "source": "Wizards of the Coast",
+      "url": "https://magic.wizards.com/en/news/feature/reality-fracture-buyers-guide-for-commander"
+    },
+    {
+      "id": "reality-fracture-preview-season",
+      "title": "Reality-Fracture-Previews: Jace und das Echoverse",
+      "summary": "Am 8. September startete die Preview-Saison zu Reality Fracture. Jace hat mit dem Echoverse eine gespiegelte Realität erschaffen, die das Multiversum zu verschlingen droht. Die Leitmechanik „empower Jace“ holt Versionen von Jace ins Spiel, Amass erzeugt hier Jace-Planeswalker-Tokens.",
+      "date": "2026-09-08",
+      "category": "set",
+      "setCode": "fra",
+      "source": "Cool Stuff Inc.",
+      "url": "https://www.coolstuffinc.com/a/reality-fracture-debut-previews-09082026"
+    },
+    {
+      "id": "commander-auf-mtg-arena-in-arbeit",
+      "title": "Commander auf MTG Arena: In Arbeit, aber noch Jahre entfernt",
+      "summary": "In einem Interview bestätigte Digital-Produktmanager Dave Finseth, dass an Commander für MTG Arena gearbeitet wird. Partien mit drei oder vier Spielern seien jedoch frühestens in drei Jahren realistisch; Hürden sind u. a. Matchmaking für vier Clients und die Kommunikation zwischen Spielern.",
+      "date": "2026-08-28",
+      "category": "other",
+      "source": "Draftsim",
+      "url": "https://draftsim.com/mtg-wizards-confirms-commander-coming-to-arena/"
+    },
+    {
+      "id": "2027-vier-commander-decks-pro-set",
+      "title": "2027: Jedes Set bekommt vier Commander-Decks",
+      "summary": "Auf der MagicCon Amsterdam kündigte Wizards an, dass jedes der sechs Magic-Sets 2027 vier Commander-Decks erhält – insgesamt 24 Precons. Gleichzeitig wurden die In-Universe-Sets Nauctis: The Sunken Realm, Kamigawa: Titanbreach und Zhalfir vorgestellt.",
+      "date": "2026-07-17",
+      "category": "commander",
+      "source": "Popverse",
+      "url": "https://www.thepopverse.com/gaming-magic-the-gathering-2027-sets-commander-decks-magiccon-amsterdam"
+    }
+  ],
+  "upcoming": [
+    {
+      "name": "Nauctis: The Sunken Realm",
+      "code": "nau",
+      "releaseDate": "2027-02-05",
+      "description": "Unterwasser-Ebene mit Merfolk, Haien, Seemonstern und Walgöttern; Headliner ist Abyssal Lotus. Prerelease vom 29. Januar bis 4. Februar, auf Arena und MTGO ab 2. Februar; vier Commander-Decks (NAC).",
+      "hasCommanderDecks": true,
+      "url": "https://magic.wizards.com/en/products/nauctis-the-sunken-realm"
+    },
+    {
+      "name": "Marvel: Darkhold Destiny",
+      "code": "mdd",
+      "releaseDate": "2027-04-09",
+      "description": "Drittes Marvel-Set von Universes Beyond mit eigener Originalgeschichte rund um das Darkhold, Doctor Strange, Thor, Hela und Dormammu. Vier Commander-Decks (MDC): Lords of Hel, Midnight Sons, Gods of Asgard, Strange Academy.",
+      "hasCommanderDecks": true,
+      "url": "https://magic.wizards.com/en/products/marvel/marvel-darkhold-destiny"
+    },
+    {
+      "name": "Kamigawa: Titanbreach",
+      "code": "",
+      "releaseDate": "2027-06-04",
+      "description": "Rückkehr nach Kamigawa: Die Riesenmonster aus Ikoria stürzen auf die Ebene – Mechs gegen Monster. Wie alle 2027er-Sets mit vier Commander-Decks angekündigt.",
+      "hasCommanderDecks": true,
+      "url": "https://magic.wizards.com/en/news/announcements/everything-announced-for-the-magic-multiverse-in-2027"
+    },
+    {
+      "name": "Universes-Beyond-Set (noch nicht angekündigt)",
+      "code": "",
+      "releaseDate": "2027-08-06",
+      "description": "Termin bestätigt, Franchise noch nicht enthüllt. Das am 8. Dezember angekündigte Star-Wars-Set erscheint 2027 – welchem Slot es zugeordnet ist, hat Wizards noch nicht bestätigt.",
+      "hasCommanderDecks": true,
+      "url": "https://articles.starcitygames.com/magic-the-gathering/magic-the-gathering-set-release-schedule-for-2027/"
+    },
+    {
+      "name": "Zhalfir",
+      "code": "",
+      "releaseDate": "2027-10-01",
+      "description": "Erstes Set, das komplett auf der zurückgekehrten Ebene Zhalfir spielt; Teferi soll eine Schlüsselrolle übernehmen. Wie alle 2027er-Sets mit vier Commander-Decks angekündigt.",
+      "hasCommanderDecks": true,
+      "url": "https://magic.wizards.com/en/news/announcements/everything-announced-for-the-magic-multiverse-in-2027"
+    },
+    {
+      "name": "Universes-Beyond-Set (noch nicht angekündigt)",
+      "code": "",
+      "releaseDate": "2027-11-19",
+      "description": "Drittes Universes-Beyond-Set des Jahres, Termin bestätigt, Franchise noch offen. Wie alle 2027er-Sets mit vier Commander-Decks angekündigt.",
+      "hasCommanderDecks": true,
+      "url": "https://articles.starcitygames.com/magic-the-gathering/magic-the-gathering-set-release-schedule-for-2027/"
+    }
+  ],
+  "banlist": {
+    "changes": [
+      {
+        "date": "2026-11-30",
+        "summary": "Keine Änderungen an der Commander-Bannliste in der B&R-Ankündigung vom 30. November (wie schon am 12. Oktober). Ein eigenes Commander-Update ist für den 14. Dezember 2026 angekündigt.",
+        "url": "https://draftsim.com/mtg-surprise-commander-announcement/"
+      },
+      {
+        "date": "2026-02-09",
+        "summary": "Biorhythm entbannt (direkt als Game Changer eingestuft). Lutri, the Spellchaser entbannt, darf aber nicht als Begleiter (Companion) genutzt werden – neue Kategorie „banned as companion“. Keine neuen Bans; Farewell wurde zusätzlich Game Changer.",
+        "url": "https://magic.wizards.com/en/news/announcements/commander-banned-and-restricted-february-9-2026"
+      },
+      {
+        "date": "2025-10-21",
+        "summary": "Commander-Brackets-Update: Zehn Karten von der Game-Changers-Liste entfernt, u. a. Jin-Gitaxias, Core Augur, Yuriko, the Tiger's Shadow, Kinnan, Bonder Prodigy, Winota, Joiner of Forces, Food Chain, Expropriate, Deflecting Swat und Sway of the Stars. Tutor-Beschränkungen in den Brackets entfallen.",
+        "url": "https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-october-21-2025"
+      },
+      {
+        "date": "2025-04-22",
+        "summary": "Erste Änderung durch das Commander Format Panel: Gifts Ungiven, Sway of the Stars, Braids, Cabal Minion, Coalition Victory und Panoptic Mirror entbannt; dazu umfangreiche Anpassungen der Game-Changers-Liste.",
+        "url": "https://magic.wizards.com/en/news/announcements/commander-bans-and-restrictions-april-22-2025"
+      },
+      {
+        "date": "2024-09-23",
+        "summary": "Letzter Ban durch das damalige Rules Committee: Dockside Extortionist, Jeweled Lotus, Mana Crypt und Nadu, Winged Wisdom gebannt. Kurz darauf (30. September 2024) übernahm Wizards of the Coast die Verwaltung des Formats.",
+        "url": "https://magic.wizards.com/en/news/announcements/commander-banned-and-restricted-announcement-september-23-2024"
+      }
+    ],
+    "gameChangers": [
+      "Drannith Magistrate",
+      "Enlightened Tutor",
+      "Farewell",
+      "Humility",
+      "Serra's Sanctum",
+      "Smothering Tithe",
+      "Teferi's Protection",
+      "Consecrated Sphinx",
+      "Cyclonic Rift",
+      "Fierce Guardianship",
+      "Force of Will",
+      "Gifts Ungiven",
+      "Intuition",
+      "Mystical Tutor",
+      "Narset, Parter of Veils",
+      "Rhystic Study",
+      "Thassa's Oracle",
+      "Ad Nauseam",
+      "Bolas's Citadel",
+      "Braids, Cabal Minion",
+      "Demonic Tutor",
+      "Imperial Seal",
+      "Necropotence",
+      "Opposition Agent",
+      "Orcish Bowmasters",
+      "Tergrid, God of Fright",
+      "Vampiric Tutor",
+      "Gamble",
+      "Jeska's Will",
+      "Underworld Breach",
+      "Biorhythm",
+      "Crop Rotation",
+      "Gaea's Cradle",
+      "Natural Order",
+      "Seedborn Muse",
+      "Survival of the Fittest",
+      "Worldly Tutor",
+      "Aura Shards",
+      "Coalition Victory",
+      "Grand Arbiter Augustin IV",
+      "Notion Thief",
+      "Ancient Tomb",
+      "Chrome Mox",
+      "Field of the Dead",
+      "Glacial Chasm",
+      "Grim Monolith",
+      "Lion's Eye Diamond",
+      "Mana Vault",
+      "Mishra's Workshop",
+      "Mox Diamond",
+      "Panoptic Mirror",
+      "The One Ring",
+      "The Tabernacle at Pendrell Vale"
+    ],
+    "gameChangersSource": "https://playgroup.gg/commander/game-changers"
+  }
+}
