@@ -20,8 +20,9 @@ Stand: 10.12.2026
 - Scryfall bietet **keine** Account-/OAuth-API (nur Lesezugriff auf Karten). Nicht umsetzbar. Alternative: Export/Import als Text bzw. JSON-Backup (gibt es schon unter Einstellungen).
 
 ### EDHREC-Decklisten einzelner User-Decks
-- `json.edhrec.com/pages/decks/<commander>.json` liefert nur Statistiken. Die Einzeldeck-Vorschau (`deckpreview`) antwortet mit 403.
-- **Aktuell:** Durchschnitts-Decks, Themen, Budget-Varianten und Precons von EDHREC.
+- `json.edhrec.com/pages/decks/<commander>[/<bracket|budget|thema>].json` liefert die Liste der echten Spieler-Decks mit Metadaten (Datum, Preis, Salz, Typ-Mix, Tags, Bracket). Die Kartenliste eines einzelnen Decks (`deckpreview`) ist für fremde Seiten gesperrt (403).
+- **Aktuell:** Commander-Seite → „Echte Decks von Spielern“ (filterbar nach Bracket, Budget, Thema, Tags; sortierbar); die Kartenliste öffnet sich auf EDHREC. Dazu Durchschnitts-Decks, Themen, Budget-Varianten und Precons.
+- **Lösung für Kartenlisten in der App:** nur mit Erlaubnis von EDHREC bzw. über einen eigenen Proxy (siehe Moxfield).
 
 ### Online-Multiplayer
 - Braucht einen Echtzeit-Server für Lobby, Synchronisation und Anti-Cheat bei verdeckten Karten. Optionen:
@@ -74,7 +75,8 @@ Stand: 10.12.2026
 
 - Karten per Drag & Drop umsortieren oder zwischen Boards verschieben (Mainboard ↔ Maybeboard).
 - PDF: Duplex-Rückseiten (Kartenrücken) und optionale „PROXY“-Markierung.
-- Die Bracket-Schätzung zählt bisher nur Game Changers. Fehlen noch: Massen-Landzerstörung, Extra-Turns und 2-Karten-Kombos (Commander-Spellbook-API).
+- Bracket-Schätzung: zählt Game Changers, Massen-Landzerstörung und Extra-Züge (Scryfall-Tagger) sowie 2-Karten-Combos (EDHREC, mit Community-Abstimmung). Grenzen: Combos aus EDHRECs Top 100 je Farbidentität, keine Erkennung von Tutor-Dichte, Absicht oder Turnier-Feinschliff. Commander Spellbook (vollständigere Combo-Datenbank) wäre ein Ausbau, war hier aus der Sandbox nicht erreichbar.
+- Karten-Bibliothek: Listen von EDHREC (Top-Karten, Länder, Salz, Gebannt, Companions, Themen) werden im Browser gefiltert – Set- und Franchise-Filter greifen dort nicht.
 - Franchise-Umwandlung: Promo-Set-Codes (`p…`) mancher Franchises fehlen noch in `src/lib/franchises.ts`.
 - Precon-Boxbilder kommen von `cloudflare.edhrec.com`. Fallback ist die Commander-Art.
 - Precon „Federation Fleet“: 2 Karten sind (noch) nicht auf Scryfall → Import mit 98/100.

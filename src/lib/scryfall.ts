@@ -433,6 +433,12 @@ export async function getCardsByIds(ids: string[]): Promise<ScryfallCard[]> {
   return out
 }
 
+/** Scryfall catalog of all creature types ("Elf", "Wolf", …). */
+export async function getCreatureTypes(): Promise<string[]> {
+  const url = `${SCRYFALL}/catalog/creature-types`
+  return cached(url, async () => (await getJson<{ data: string[] }>(url)).data)
+}
+
 export async function getSets(): Promise<ScryfallSet[]> {
   const url = `${SCRYFALL}/sets`
   return cached(url, async () => (await getJson<ScryfallList<ScryfallSet>>(url)).data)

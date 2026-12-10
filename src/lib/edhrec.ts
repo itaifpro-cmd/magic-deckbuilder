@@ -217,6 +217,14 @@ const GROUP_DE: Record<string, string> = {
   'Utility Lands': 'Utility-Länder',
   'Mana Artifacts': 'Mana-Artefakte',
   'High Lift Cards': 'Hohe Synergie',
+  'Past 2 Years': 'Top-Karten',
+  'Past Month': 'Top-Karten',
+  'Past Week': 'Top-Karten',
+  'Top Lands': 'Top-Länder',
+  'Basic Lands': 'Standardländer',
+  'Top Commanders': 'Top-Commander',
+  'New Commanders': 'Neue Commander',
+  Companions: 'Companions',
 }
 
 export function edhrecGroupLabel(header: string) {
@@ -624,4 +632,78 @@ export async function combosWithCard(name: string, colors: string[]): Promise<Ed
   }
   if (!out.length && res.every((r) => r.status === 'rejected')) throw new Error('Combos konnten nicht geladen werden')
   return out.sort((a, b) => a.cards.length - b.cards.length || b.count - a.count)
+}
+
+// ------------------------------------------------------------------ card library (top lists, land bases, salt, banned, tags)
+
+export interface EdhrecLibList {
+  /** EDHREC header ("Creatures", "Fetch Lands", "September 2024" …) */
+  header: string
+  tag: string
+  cards: EdhrecListCard[]
+}
+
+export interface EdhrecLibPage {
+  header: string
+  lists: EdhrecLibList[]
+}
+
+/**
+ * Any EDHREC page with card lists, e.g. `top/week`, `top/golgari/month`, `top/creatures`, `lands/mono-white`,
+ * `top/salt`, `banned`, `companions`, `tags/tokens/golgari`.
+ */
+export async function getEdhrecLists(path: string): Promise<EdhrecLibPage> {
+  const d: Raw = await getJson(`${path}.json`)
+  const lists: Raw[] = d?.container?.json_dict?.cardlists ?? []
+  return {
+    header: String(d?.header ?? ''),
+    lists: lists
+      .filter((l) => Array.isArray(l.cardviews) && l.cardviews.length > 0)
+      .map((l) => ({ header: String(l.header ?? ''), tag: String(l.tag ?? ''), cards: (l.cardviews as Raw[]).map((c, i) => toListCard(c, i)) })),
+  }
+}
+
+/** Colour slug of the top/<colour> pages – mono colours are plain "white", "blue" … there. */
+export function topColorSlug(colors: string[]): string {
+  const s = colorSlug(colors)
+  return s.startsWith('mono-') ? s.slice(5) : s
+}
+
+export interface EdhrecTagInfo {
+  name: string
+  slug: string
+  numDecks: number
+}
+
+/** All ~400 EDHREC themes (incl. typal ones like "Elves"), most popular first. */
+export async function getEdhrecTags(): Promise<EdhrecTagInfo[]> {
+  const d: Raw = await getJson('tags.json')
+  const lists: Raw[] = d?.container?.json_dict?.cardlists ?? []
+  const out: EdhrecTagInfo[] = []
+  for (const l of lists)
+    for (const c of l.cardviews ?? []) {
+      const m = /^\/tags\/([^/]+)/.exec(String(c.url ?? ''))
+      if (m) out.push({ name: String(c.name), slug: m[1], numDecks: Number(c.num_decks ?? 0) })
+    }
+  return out.sort((a, b) => b.numDecks - a.numDecks)
+}
+
+export interface EdhrecComboIdentity {
+  colors: string[]
+  label: string
+  slug: string
+  count: number
+}
+
+/** Colour identities with the number of known combos (EDHREC combos overview). */
+export async function getComboIdentities(): Promise<EdhrecComboIdentity[]> {
+  const d: Raw = await getJson('combos.json')
+  const out: EdhrecComboIdentity[] = []
+  for (const g of (d?.related_info ?? []) as Raw[])
+    for (const it of g.items ?? []) {
+      const m = /^\/combos\/([^/]+)$/.exec(String(it.url ?? ''))
+      if (!m) continue
+      out.push({ colors: ((it.colors ?? []) as string[]).filter((c) => c !== 'c').map((c) => c.toUpperCase()), label: String(it.textLeft ?? m[1]), slug: m[1], count: Number(it.count ?? 0) })
+    }
+  return out
 }
