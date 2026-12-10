@@ -2,10 +2,8 @@
  * Editor for own artworks ("Eigene Artworks"): take an existing card, swap picture, name and
  * artist, choose an official frame design and colour. Live preview, drag & drop / paste / file /
  * URL / art of another card, pan-zoom-rotate on the preview, print-resolution save.
- * Loaded lazily (bundles the card font).
+ * Loaded lazily (bundles the card fonts).
  */
-import '@fontsource-variable/crimson-pro/wght.css'
-import '@fontsource-variable/crimson-pro/wght-italic.css'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { clsx } from 'clsx'
 import {
@@ -22,6 +20,7 @@ import {
   RotateCcw,
   RotateCw,
   Search,
+  Type,
   Undo2,
   Upload,
   X,
@@ -31,15 +30,16 @@ import { Segmented, Spinner, TextInput, Toggle } from '@/components/ui/controls'
 import { confirmDialog } from '@/components/ui/confirm'
 import { toast } from '@/components/ui/toast'
 import { cardImage, getCardById, getCardByName, searchCards, type ScryfallCard } from '@/lib/scryfall'
-import { artWindow, autoColor, FRAME_SWATCH, faceOf, renderCustomCard, type RenderSpec } from '@/lib/customArt/render'
-import { blobFromUrl, effectiveDpi, findScanPrint, loadCrossOrigin, normaliseSource, pictureFromBlob, pictureSize, scanUrl, type Picture } from '@/lib/customArt/image'
+import { artWindow, autoColor, designOf, FRAME_SWATCH, faceOf, framedSupported, renderCustomCard, type RenderSpec } from '@/lib/customArt/render'
+import { blobFromUrl, effectiveDpi, loadCrossOrigin, normaliseSource, pictureFromBlob, pictureSize, type Picture } from '@/lib/customArt/image'
 import { COLOR_LABEL, DEFAULT_TRANSFORM, FRAME_HINT, FRAME_LABEL, type ArtTransform, type FrameColor, type FrameStyle } from '@/lib/customArt/types'
 import { customSourceBlob, useCustomArts } from '@/store/customArts'
 import { useDecks } from '@/store/decks'
+import { setUserFont, SLOT_LABEL, userFontNames, type UserFontSlot } from '@/lib/customArt/fonts'
 import { hasImageDrag, imageFromDataTransfer, type CustomArtTarget } from './editorStore'
 
 const PREVIEW_W = 760
-const FRAMES: FrameStyle[] = ['original', 'standard', 'extended', 'fullart', 'borderless', 'textless']
+const FRAMES: FrameStyle[] = ['original', 'extended', 'fullart', 'textless']
 const COLORS: FrameColor[] = ['auto', 'W', 'U', 'B', 'R', 'G', 'M', 'A', 'L']
 
 interface Pic {
@@ -77,8 +77,6 @@ export default function CustomArtEditor({ target, onClose }: { target: CustomArt
   const [spec, setSpecState] = useState<RenderSpec | null>(null)
   const [pic, setPic] = useState<Pic | null>(null)
   const [picBusy, setPicBusy] = useState(false)
-  const [scanCard, setScanCard] = useState<ScryfallCard | null | undefined>(undefined)
-  const [scanImg, setScanImg] = useState<HTMLImageElement | null>(null)
   const [saving, setSaving] = useState(false)
   const [compare, setCompare] = useState(false)
   const [dragOver, setDragOver] = useState(false)
@@ -175,35 +173,18 @@ export default function CustomArtEditor({ target, onClose }: { target: CustomArt
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // official scan for the "Original" frame
+  // scan-based frames exist for normal cards (not for planeswalkers, sagas, …)
+  const framedOk = card && spec ? framedSupported(card, spec.face) : true
   useEffect(() => {
-    if (!card) return
-    let alive = true
-    void findScanPrint(card).then(async (sc) => {
-      if (!alive) return
-      setScanCard(sc)
-      if (!sc) {
-        if (!frameTouched.current) setSpecState((s) => (s && s.frame === 'original' ? { ...s, frame: 'standard' } : s))
-        return
-      }
-      try {
-        const img = await loadCrossOrigin(scanUrl(sc))
-        if (alive) setScanImg(img)
-      } catch {
-        if (alive) setScanCard(null)
-      }
-    })
-    return () => {
-      alive = false
-    }
-  }, [card])
+    if (!framedOk && !frameTouched.current) setSpecState((s) => (s && (designOf(s.frame) === 'original' || s.frame === 'extended') ? { ...s, frame: 'fullart' } : s))
+  }, [framedOk])
 
   // ------------------------------------------------------------ preview
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const job = useRef({ running: false, again: false })
-  const latest = useRef({ card, spec, pic, scanImg, scanCard })
-  latest.current = { card, spec, pic, scanImg, scanCard }
-  const artFor = (p: Pic | null, s: RenderSpec) => (p && !(s.frame === 'original' && p.kind === 'default') ? p.picture : undefined)
+  const [fontsVersion, setFontsVersion] = useState(0)
+  const latest = useRef({ card, spec, pic })
+  latest.current = { card, spec, pic }
 
   const draw = useCallback(async () => {
     if (job.current.running) {
@@ -219,9 +200,8 @@ export default function CustomArtEditor({ target, onClose }: { target: CustomArt
         const out = await renderCustomCard({
           card: L.card,
           spec: L.spec,
-          art: artFor(L.pic, L.spec),
-          scan: L.spec.frame === 'original' ? (L.scanImg ?? undefined) : undefined,
-          scanCard: L.scanCard ?? undefined,
+          art: L.pic?.picture,
+          artIsDefault: L.pic?.kind === 'default',
           width: PREVIEW_W,
         })
         const cv = canvasRef.current
@@ -243,16 +223,16 @@ export default function CustomArtEditor({ target, onClose }: { target: CustomArt
   }, [])
   useEffect(() => {
     void draw()
-  }, [card, spec, pic, scanImg, draw])
+  }, [card, spec, pic, fontsVersion, draw])
 
   // ------------------------------------------------------------ gestures
   const pointers = useRef(new Map<number, { x: number; y: number }>())
   const windowPx = () => {
     const r = canvasRef.current?.getBoundingClientRect()
-    const w = artWindow(spec?.frame ?? 'standard')
+    const w = artWindow(spec?.frame ?? 'original')
     return { w: (r?.width ?? 1) * (w.x1 - w.x0), h: (r?.height ?? 1) * (w.y1 - w.y0) }
   }
-  const canTransform = !!pic && !!spec && !(spec.frame === 'original' && pic.kind === 'default')
+  const canTransform = !!pic && !!spec
 
   const onPointerDown = (e: React.PointerEvent) => {
     if (!canTransform) return
@@ -397,10 +377,9 @@ export default function CustomArtEditor({ target, onClose }: { target: CustomArt
 
   const save = async (asCopy = false) => {
     if (!card || !spec) return
-    if (spec.frame === 'original' && !scanImg) return toast.error('Der Original-Scan lädt noch – einen Moment bitte')
     setSaving(true)
     try {
-      const full = await renderCustomCard({ card, spec, art: artFor(pic, spec), scan: spec.frame === 'original' ? scanImg! : undefined, scanCard: scanCard ?? undefined, width: 1500 })
+      const full = await renderCustomCard({ card, spec, art: pic?.picture, artIsDefault: pic?.kind === 'default', width: 1500 })
       const render = await new Promise<Blob>((resolve, reject) => full.toBlob((b) => (b ? resolve(b) : reject(new Error('render'))), 'image/jpeg', 0.92))
       let source: Blob | null | undefined
       if (!pic || pic.kind === 'default') source = null
@@ -437,7 +416,8 @@ export default function CustomArtEditor({ target, onClose }: { target: CustomArt
   const resolvedColor = card && spec ? autoColor(card, spec.face) : 'A'
   const dpi = pic && spec && canTransform ? effectiveDpi(pic.picture, artWindow(spec.frame), spec.transform.scale) : null
   const officialImg = card ? cardImage(card, 'large', spec?.face ?? 0) : undefined
-  const originalDisabled = scanCard === null
+  const design = spec ? designOf(spec.frame) : 'original'
+  const framed = design === 'original' || design === 'extended'
 
   return (
     <div
@@ -510,7 +490,7 @@ export default function CustomArtEditor({ target, onClose }: { target: CustomArt
             >
               <canvas ref={canvasRef} className="h-full w-full rounded-[4.75%/3.5%]" />
               {compare && officialImg && <img src={officialImg} alt="Offizielle Karte" className="absolute inset-0 h-full w-full rounded-[4.75%/3.5%] object-cover" />}
-              {(picBusy || (spec.frame === 'original' && scanCard === undefined)) && (
+              {picBusy && (
                 <div className="absolute inset-0 grid place-items-center rounded-[4.75%/3.5%] bg-black/30">
                   <Spinner />
                 </div>
@@ -673,22 +653,22 @@ export default function CustomArtEditor({ target, onClose }: { target: CustomArt
               )}
 
               <Section title="Rahmen" hint={FRAME_HINT[spec.frame]}>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-4 gap-2">
                   {FRAMES.map((f) => {
-                    const disabled = f === 'original' && originalDisabled
+                    const disabled = (f === 'original' || f === 'extended') && !framedOk
                     return (
                       <button
                         key={f}
                         type="button"
                         disabled={disabled}
-                        title={disabled ? 'Für diese Karte gibt es keinen passenden Standard-Scan (z. B. Planeswalker, doppelseitige oder Sonder-Layouts)' : FRAME_HINT[f]}
+                        title={disabled ? 'Für diesen Kartentyp (z. B. Planeswalker, Saga, Schlacht) gibt es nur Full Art' : FRAME_HINT[f]}
                         onClick={() => {
                           frameTouched.current = true
                           setSpec({ frame: f })
                         }}
                         className={clsx(
                           'flex flex-col items-center gap-1.5 rounded-xl p-2 text-xs transition disabled:opacity-35',
-                          spec.frame === f ? 'bg-gold/15 text-gold-2 ring-1 ring-gold/50' : 'bg-surface-2 text-ink-2 ring-1 ring-line hover:text-ink',
+                          design === f ? 'bg-gold/15 text-gold-2 ring-1 ring-gold/50' : 'bg-surface-2 text-ink-2 ring-1 ring-line hover:text-ink',
                         )}
                       >
                         <FrameIcon frame={f} />
@@ -699,8 +679,17 @@ export default function CustomArtEditor({ target, onClose }: { target: CustomArt
                 </div>
               </Section>
 
-              <Section title="Rahmenfarbe" hint={spec.frame === 'original' ? 'Beim Original-Rahmen bleibt die echte Rahmenfarbe der Karte.' : spec.color === 'auto' ? `Automatisch nach der Karte: ${COLOR_LABEL[resolvedColor]}` : undefined}>
-                <div className={clsx('flex flex-wrap gap-2', spec.frame === 'original' && 'pointer-events-none opacity-40')}>
+              <Section
+                title="Rahmenfarbe"
+                hint={
+                  !framed
+                    ? 'Full Art hat keinen farbigen Rahmen.'
+                    : spec.color === 'auto'
+                      ? `Automatisch: ${COLOR_LABEL[resolvedColor]} – mit dem echten Scan dieser Karte`
+                      : 'Der Rahmen kommt vom Scan einer offiziellen Karte in dieser Farbe; Texte und Symbole werden neu gesetzt.'
+                }
+              >
+                <div className={clsx('flex flex-wrap gap-2', !framed && 'pointer-events-none opacity-40')}>
                   {COLORS.map((c) => {
                     const sw = FRAME_SWATCH[c === 'auto' ? resolvedColor : c]
                     return (
@@ -730,7 +719,7 @@ export default function CustomArtEditor({ target, onClose }: { target: CustomArt
                       onChange={(v) => {
                         const face = Number(v)
                         const d = defaultSpec(card, face)
-                        setSpec({ face, name: d.name, oracleName: d.name, frame: spec.frame === 'original' ? 'standard' : spec.frame })
+                        setSpec({ face, name: d.name, oracleName: d.name })
                         if (!pic || pic.kind === 'default') void loadDefaultArt(card, face)
                       }}
                       options={[
@@ -762,7 +751,7 @@ export default function CustomArtEditor({ target, onClose }: { target: CustomArt
                   <TextInput value={spec.artist} onChange={(e) => setSpec({ artist: e.target.value })} placeholder="Wer hat das Bild gemacht?" maxLength={60} className="h-10" />
                 </Label>
                 <Label text="Flavor-Text">
-                  <div className={clsx(spec.frame === 'original' && 'pointer-events-none opacity-40')}>
+                  <div>
                     <Segmented
                       size="sm"
                       value={flavorMode}
@@ -784,9 +773,10 @@ export default function CustomArtEditor({ target, onClose }: { target: CustomArt
                       />
                     )}
                   </div>
-                  {spec.frame === 'original' && <p className="mt-1 text-xs text-muted">Beim Original-Rahmen bleibt der gedruckte Text der Karte.</p>}
                 </Label>
               </Section>
+
+              <FontsSection onChange={() => setFontsVersion((v) => v + 1)} />
 
               {target.deck && (
                 <Section title="Verwenden">
@@ -878,20 +868,95 @@ function PicThumb({ pic }: { pic: Pic }) {
   return <canvas ref={ref} className="h-14 w-14 shrink-0 rounded-lg ring-1 ring-line" />
 }
 
-/** Tiny schematic of a frame layout. */
+/** Own copies of the official card fonts (optional, stay on this device). */
+function FontsSection({ onChange }: { onChange: () => void }) {
+  const [names, setNames] = useState<Partial<Record<UserFontSlot, string>>>({})
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    void userFontNames().then((n) => {
+      setNames(n)
+      if (Object.keys(n).length) setOpen(true)
+    })
+  }, [])
+  const pick = async (slot: UserFontSlot, file: File | null) => {
+    try {
+      await setUserFont(slot, file)
+      setNames(await userFontNames())
+      onChange()
+      if (file) toast.success(`Schrift „${file.name}“ wird verwendet`)
+    } catch {
+      toast.error('Das ist keine gültige Schriftdatei (TTF, OTF, WOFF oder WOFF2)')
+    }
+  }
+  return (
+    <Section
+      title="Schriften"
+      hint="Die offiziellen Magic-Schriften (Beleren, MPlantin) sind lizenziert und dürfen nicht mitgeliefert werden. Wir setzen die Texte mit sehr ähnlichen freien Schriften in den Original-Größen und -Positionen. Wenn du die Schriftdateien selbst hast, kannst du sie hier hinzufügen – sie bleiben nur auf diesem Gerät."
+    >
+      {!open ? (
+        <Button variant="ghost" icon={<Type size={15} />} onClick={() => setOpen(true)}>
+          Eigene Schriftdateien hinzufügen
+        </Button>
+      ) : (
+        <div className="space-y-2">
+          {(Object.keys(SLOT_LABEL) as UserFontSlot[]).map((slot) => (
+            <div key={slot} className="flex items-center gap-2 rounded-xl bg-surface-2 px-3 py-2 ring-1 ring-line">
+              <div className="min-w-0 flex-1">
+                <div className="text-xs text-ink-2">{SLOT_LABEL[slot]}</div>
+                <div className="truncate text-sm text-ink">{names[slot] ?? <span className="text-muted">Standard (frei)</span>}</div>
+              </div>
+              <label className="cursor-pointer rounded-lg px-2.5 py-1.5 text-xs text-gold-2 ring-1 ring-gold/40 hover:bg-gold/10">
+                Datei wählen
+                <input
+                  type="file"
+                  accept=".ttf,.otf,.woff,.woff2,font/*"
+                  className="sr-only"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0]
+                    e.target.value = ''
+                    if (f) void pick(slot, f)
+                  }}
+                />
+              </label>
+              {names[slot] && (
+                <button type="button" className="grid h-8 w-8 place-items-center rounded-lg text-muted hover:text-ink" aria-label="Schrift entfernen" onClick={() => void pick(slot, null)}>
+                  <X size={15} />
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </Section>
+  )
+}
+
+/** Tiny schematic of a frame design. */
 function FrameIcon({ frame }: { frame: FrameStyle }) {
+  const d = designOf(frame)
   const art = artWindow(frame)
-  const textless = frame === 'textless'
-  const full = frame === 'fullart' || frame === 'borderless' || textless
+  const full = d === 'fullart' || d === 'textless'
   return (
     <svg viewBox="0 0 63 88" className="h-12 w-auto" aria-hidden="true">
-      <rect x="0" y="0" width="63" height="88" rx="3" fill={frame === 'borderless' ? 'currentColor' : '#0c0b0b'} opacity={frame === 'borderless' ? 0.5 : 1} />
-      {!full && <rect x="2" y="2" width="59" height="81" rx="1.5" fill="currentColor" opacity=".35" />}
-      <rect x={art.x0 * 63} y={art.y0 * 88} width={(art.x1 - art.x0) * 63} height={(art.y1 - art.y0) * 88} fill="currentColor" opacity=".55" />
-      <rect x="3.5" y="4" width="56" height="5" rx="2.5" fill="#e9e4d6" />
-      {frame === 'original' && <rect x="5" y="10.5" width="53" height="38.5" fill="url(#mf-fi-o)" opacity=".9" />}
-      <rect x="3.5" y={textless ? 74.5 : 49} width="56" height="4.5" rx="2.2" fill="#e9e4d6" />
-      {!textless && <rect x="5" y="54" width="53" height="27" fill="#e9e4d6" opacity={full ? 0.6 : 0.9} />}
+      <rect x="0" y="0" width="63" height="88" rx="3" fill="#0c0b0b" />
+      {d === 'original' && <rect x="2.4" y="2.4" width="58.2" height="80" rx="1.5" fill="currentColor" opacity=".35" />}
+      {d === 'extended' && <rect x="2.4" y="48" width="58.2" height="34.4" fill="currentColor" opacity=".35" />}
+      <rect x={art.x0 * 63} y={art.y0 * 88} width={(art.x1 - art.x0) * 63} height={(art.y1 - art.y0) * 88} rx={full ? 3 : 0} fill="url(#mf-fi-o)" />
+      {full ? (
+        <>
+          <rect x="5" y="5" width="30" height="3.4" rx="1.2" fill="#fff" />
+          <rect x="5" y="10" width="20" height="2" rx="1" fill="#fff" opacity=".85" />
+          <rect x={5} y={d === 'textless' ? 75 : 56} width="34" height="2.8" rx="1" fill="#fff" />
+          {d === 'fullart' && [61, 65, 69, 73].map((y) => <rect key={y} x="5" y={y} width={y === 73 ? 28 : 50} height="1.8" rx=".9" fill="#fff" opacity=".8" />)}
+          <rect x="0" y="81" width="63" height="7" fill="#0c0b0b" />
+        </>
+      ) : (
+        <>
+          <rect x="3.5" y="4" width="56" height="5" rx="2.5" fill="#e9e4d6" />
+          <rect x="3.5" y="49" width="56" height="4.5" rx="2.2" fill="#e9e4d6" />
+          <rect x="5" y="55" width="53" height="26" fill="#e9e4d6" opacity=".9" />
+        </>
+      )}
       <defs>
         <linearGradient id="mf-fi-o" x1="0" x2="1" y1="0" y2="1">
           <stop offset="0" stopColor="#5b7a8f" />

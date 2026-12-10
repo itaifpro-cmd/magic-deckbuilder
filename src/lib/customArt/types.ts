@@ -1,13 +1,12 @@
 /** Custom artworks ("Eigene Artworks"): an existing card with your own picture, name and artist. */
 
 /**
- * Frame designs – all modelled on official Magic frames (no fantasy frames):
- *  - original:   the card's own official scan (M15 frame); only art, name and artist are replaced
- *  - standard:   M15 standard frame
- *  - extended:   Extended Art (art reaches the black border left/right)
- *  - fullart:    Full Art (art behind the whole card, black border, translucent text box)
- *  - borderless: Randlos (art to the very edge, translucent text box)
- *  - textless:   Textlos (full art, only name and type line – like the textless promos)
+ * Frame designs – only official Magic frames:
+ *  - original:   2015 frame, built from a real scan (the card's own print or one in the chosen colour)
+ *  - extended:   Extended Art frame, built from a real scan
+ *  - fullart:    full-art look (Final Fantasy / Secret Lair): lettering directly on the picture
+ *  - textless:   full art without rules text
+ *  - standard / borderless: older saved designs, shown as original / fullart
  */
 export type FrameStyle = 'original' | 'standard' | 'extended' | 'fullart' | 'borderless' | 'textless'
 
@@ -51,21 +50,21 @@ export interface CustomArt {
 }
 
 export const FRAME_LABEL: Record<FrameStyle, string> = {
-  original: 'Original',
+  original: 'Standard',
   standard: 'Standard',
   extended: 'Extended Art',
   fullart: 'Full Art',
-  borderless: 'Randlos',
+  borderless: 'Full Art',
   textless: 'Textlos',
 }
 
 export const FRAME_HINT: Record<FrameStyle, string> = {
-  original: 'Der offizielle Scan der Karte – nur Bild, Name und Artist werden ersetzt',
-  standard: 'Klassischer Rahmen seit 2015 (M15)',
-  extended: 'Bild reicht links und rechts bis zum schwarzen Rand',
-  fullart: 'Bild hinter der ganzen Karte, Textbox durchscheinend',
-  borderless: 'Ohne schwarzen Rand – das Bild läuft bis an die Kante',
-  textless: 'Nur Name und Typzeile, wie bei textlosen Promos',
+  original: 'Offizieller Rahmen seit 2015 – aus einem echten Kartenscan (in der gewählten Rahmenfarbe)',
+  standard: 'Offizieller Rahmen seit 2015 – aus einem echten Kartenscan (in der gewählten Rahmenfarbe)',
+  extended: 'Offizieller Extended-Art-Rahmen aus einem echten Scan – das Bild reicht bis an den Rand',
+  fullart: 'Wie die Full-Art-Karten (z. B. Final Fantasy, Secret Lair): Bild über die ganze Karte, Schrift direkt auf dem Bild',
+  borderless: 'Wie die Full-Art-Karten (z. B. Final Fantasy, Secret Lair): Bild über die ganze Karte, Schrift direkt auf dem Bild',
+  textless: 'Full Art ohne Regeltext – nur Name, Typzeile und Stärke',
 }
 
 export const COLOR_LABEL: Record<FrameColor, string> = {
