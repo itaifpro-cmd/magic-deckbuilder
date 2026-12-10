@@ -7,7 +7,7 @@
  * Works without any account or API key; the KI-Berater can refine further.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { AnimatePresence, motion } from 'motion/react'
 import { clsx } from 'clsx'
 import { Check, ChevronDown, Info, Layers, Palette, Plus, RefreshCw, Sparkles, Wand2 } from 'lucide-react'
@@ -23,7 +23,8 @@ import { useUi } from '@/store/ui'
 import { edhrecSlug, getTopCommanders } from '@/lib/edhrec'
 import { getCardById, imageById } from '@/lib/scryfall'
 import { computeTaste, readTasteCache, tasteKey, writeTasteCache, type CommanderMatch, type TasteProfile, type TasteProgress, type TasteResult } from '@/lib/taste'
-import { ListCardTile, formatDecks, useEdhrecDeckCreate } from './shared'
+import { ListCardTile, PerRowSlider, formatDecks, useEdhrecDeckCreate, usePerRow } from './shared'
+import { CommanderDeckRow, ViewToggle, parseView } from './views'
 
 // ------------------------------------------------------------------ data hook
 
@@ -91,6 +92,17 @@ export function ForYou({ compact = false }: { compact?: boolean }) {
   const hasDecks = decks.some((d) => d.commanders.length)
   const { result, progress, error, refresh } = useTaste(decks, hasDecks)
   const top = useAsync(() => getTopCommanders('week'), [], !hasDecks)
+  const [params, setParams] = useSearchParams()
+  const view = parseView(params.get('view'), 'spot')
+  const setView = (v: string) => {
+    const next = new URLSearchParams(params)
+    if (v === 'spot') next.delete('view')
+    else next.set('view', v)
+    setParams(next, { replace: true })
+  }
+  const [perRow, setPerRow] = usePerRow('foryou', 6)
+  const [deckPerRow, setDeckPerRow] = usePerRow('discover-deck', 10)
+  const narrow = typeof window !== 'undefined' && window.innerWidth < 768
 
   if (!hasDecks)
     return (
@@ -168,14 +180,53 @@ export function ForYou({ compact = false }: { compact?: boolean }) {
 
       <section>
         <SectionHead title="Commander, die zu dir passen" sub="Sortiert nach Übereinstimmung mit allen deinen Decks" progress={progress} />
-        {result.matches.length ? (
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <ViewToggle value={view} onChange={setView} layoutId="foryou-view" />
+          {view === 'img' && <PerRowSlider value={perRow} onChange={setPerRow} min={2} max={10} />}
+          {view === 'deck' && <PerRowSlider value={deckPerRow} onChange={setDeckPerRow} min={6} max={16} />}
+        </div>
+        {!result.matches.length ? (
+          <p className="text-sm text-muted">Für deine Commander hat EDHREC noch keine Vergleichsdaten.</p>
+        ) : view === 'img' ? (
+          <div className="grid gap-3 md:gap-4" style={{ gridTemplateColumns: `repeat(${narrow ? Math.min(perRow, 3) : perRow}, minmax(0,1fr))` }}>
+            {result.matches.map((m, i) => (
+              <ListCardTile
+                key={m.name}
+                card={m}
+                index={i}
+                onClick={() => navigate(`/commander/${edhrecSlug(m.name)}`)}
+                stat={<span className={clsx('font-semibold', m.rough ? 'text-muted' : 'text-gold-2')}>{m.rough ? '…' : `${m.percent} % Match`}</span>}
+                sub={<span className="line-clamp-2 text-muted">{m.reasons[0] ?? ''}</span>}
+              />
+            ))}
+          </div>
+        ) : view === 'deck' ? (
+          <div className="space-y-4">
+            {result.matches.slice(0, 15).map((m) => (
+              <CommanderDeckRow
+                key={m.name}
+                c={{ name: m.name, id: m.id, slug: edhrecSlug(m.name), numDecks: 0 }}
+                perRow={narrow ? Math.min(deckPerRow, 6) : deckPerRow}
+                badge={m.rough ? '…' : `${m.percent}%`}
+                extra={
+                  <ul className="space-y-1 text-xs text-ink-2">
+                    {m.reasons.slice(0, 2).map((r) => (
+                      <li key={r} className="flex gap-1.5">
+                        <Check size={13} className="mt-px shrink-0 text-success" />
+                        <span className="line-clamp-2">{r}</span>
+                      </li>
+                    ))}
+                  </ul>
+                }
+              />
+            ))}
+          </div>
+        ) : (
           <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
             {result.matches.map((m, i) => (
               <MatchCard key={m.name} m={m} index={i} decks={deckById} />
             ))}
           </div>
-        ) : (
-          <p className="text-sm text-muted">Für deine Commander hat EDHREC noch keine Vergleichsdaten.</p>
         )}
       </section>
 

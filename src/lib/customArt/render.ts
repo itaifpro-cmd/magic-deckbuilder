@@ -1,15 +1,21 @@
 /**
- * Renders a custom card on a canvas: your picture in a frame modelled on the official Magic
- * frames (M15 standard, Extended Art, Full Art, borderless, textless) – or, with "original",
- * inside the card's own official scan. Card text, mana and set symbols come from Scryfall
- * (official symbol SVGs); only picture, name and artist are yours.
+ * Renders a custom card on a canvas.
+ *
+ *  - Standard / Extended Art: built from an official Scryfall scan (the card's own print, or a
+ *    print of another card with that frame and colour). Printed texts are cloned away and
+ *    re-set, so the frame is exactly the official one – see ./template.ts.
+ *  - Full Art / Textless: the modern borderless "full art" look (e.g. Final Fantasy / Secret Lair):
+ *    picture over the whole card, white lettering with a black outline directly on the art.
+ *
+ * Card text, mana and set symbols come from Scryfall; only picture, name and artist are yours.
  */
 import { setIconUrl, symbolUrl, type ScryfallCard } from '@/lib/scryfall'
+import { INFO_FONT, ITALIC_FONT, loadCardFonts, NAME_FONT, RULES_FONT } from './fonts'
+import { barIsDark, cleanBar, cleanBox, findTemplate, GEO, sample, templateSupported, type Template } from './template'
 import type { ArtTransform, CustomArt, FrameColor, FrameStyle } from './types'
 
+export { loadCardFonts }
 export const CARD_RATIO = 88 / 63
-export const FONT = "'Crimson Pro Variable', 'Crimson Pro', Georgia, 'Times New Roman', serif"
-const SANS = "'Inter Variable', Inter, 'Segoe UI', Roboto, Arial, sans-serif"
 
 export type RenderSpec = Pick<CustomArt, 'name' | 'oracleName' | 'showOracleName' | 'artist' | 'frame' | 'color' | 'transform' | 'flavorText' | 'face'>
 
@@ -17,36 +23,37 @@ export interface RenderInput {
   card: ScryfallCard
   spec: RenderSpec
   art?: CanvasImageSource & { width: number; height: number }
-  /** official scan (for frame "original") */
+  /** the picture is the card's own art: on the card's own scan the (sharper) printed art stays */
+  artIsDefault?: boolean
+  /** unused (kept for callers): scans are looked up by the renderer */
   scan?: CanvasImageSource & { width: number; height: number }
-  /** the print the scan belongs to (collector number / set for the info line) */
   scanCard?: ScryfallCard
   width?: number
   /** draw the "drop a picture here" placeholder when there is no art (editor only) */
   placeholder?: boolean
 }
 
-// ------------------------------------------------------------------ palette
+/** The designs offered today; older saved designs map onto them. */
+export type Design = 'original' | 'extended' | 'fullart' | 'textless'
+export function designOf(frame: FrameStyle): Design {
+  if (frame === 'standard') return 'original'
+  if (frame === 'borderless') return 'fullart'
+  return frame
+}
 
-interface Pal {
-  frame: [string, string]
-  bar: string
-  box: string
-  pin: string
-}
-const PAL: Record<Exclude<FrameColor, 'auto'>, Pal> = {
-  W: { frame: ['#f2eedc', '#d6cdae'], bar: '#f5f2e6', box: '#f2eee1', pin: '#b9b092' },
-  U: { frame: ['#1f78bd', '#0b4c82'], bar: '#c9dae9', box: '#d3e1ec', pin: '#6d9bc2' },
-  B: { frame: ['#433c39', '#1b1817'], bar: '#c7c2bf', box: '#d3cecb', pin: '#8a827f' },
-  R: { frame: ['#de4b32', '#a3281a'], bar: '#f0cdb9', box: '#f2dbcd', pin: '#c77b62' },
-  G: { frame: ['#2f8c55', '#135a31'], bar: '#c7d9c8', box: '#d6e3d4', pin: '#73a283' },
-  M: { frame: ['#e9c96f', '#b48d2c'], bar: '#f3de98', box: '#f4e7c2', pin: '#c8a24a' },
-  A: { frame: ['#bcc6cc', '#7b8790'], bar: '#dfe5e9', box: '#e7ebee', pin: '#97a3aa' },
-  L: { frame: ['#b9a688', '#7c6a52'], bar: '#e8ddcc', box: '#efe6d8', pin: '#a59276' },
-}
+// ------------------------------------------------------------------ colours
 
 /** Swatch colour of each frame colour (editor UI). */
-export const FRAME_SWATCH = Object.fromEntries(Object.entries(PAL).map(([k, v]) => [k, v.frame[0]])) as Record<Exclude<FrameColor, 'auto'>, string>
+export const FRAME_SWATCH: Record<Exclude<FrameColor, 'auto'>, string> = {
+  W: '#f2eedc',
+  U: '#1f78bd',
+  B: '#433c39',
+  R: '#de4b32',
+  G: '#2f8c55',
+  M: '#e9c96f',
+  A: '#bcc6cc',
+  L: '#b9a688',
+}
 
 interface Face {
   name: string
@@ -86,15 +93,9 @@ export function autoColor(card: ScryfallCard, face = 0): Exclude<FrameColor, 'au
   return 'A'
 }
 
-/** Text box / bar tint (lands take the colour of the mana they make). */
-function tintFor(card: ScryfallCard, color: Exclude<FrameColor, 'auto'>, face: number): Pal {
-  const base = PAL[color]
-  if (color !== 'L') return base
-  const id = card.color_identity ?? []
-  if (id.length === 1) return { ...base, bar: PAL[id[0] as 'W'].bar, box: PAL[id[0] as 'W'].box, pin: PAL[id[0] as 'W'].pin }
-  if (id.length >= 2) return { ...base, bar: PAL.M.bar, box: PAL.M.box, pin: PAL.M.pin }
-  void face
-  return base
+/** Is a scan-based frame possible for this card (else the full-art design is used)? */
+export function framedSupported(card: ScryfallCard, face = 0) {
+  return templateSupported(card, face)
 }
 
 // ------------------------------------------------------------------ assets
@@ -129,49 +130,7 @@ async function loadSymbols(texts: string[]): Promise<Map<string, HTMLImageElemen
   return out
 }
 
-let fontsReady: Promise<unknown> | undefined
-export function loadCardFonts() {
-  fontsReady ??= Promise.all([
-    document.fonts.load(`700 40px ${FONT}`),
-    document.fonts.load(`400 40px ${FONT}`),
-    document.fonts.load(`italic 400 40px ${FONT}`),
-    document.fonts.load(`600 20px ${SANS}`),
-  ]).catch(() => undefined)
-  return fontsReady
-}
-
 // ------------------------------------------------------------------ helpers
-
-/** Blend two #rrggbb colours (returns #rrggbb so results can be mixed again). */
-function mix(hex: string, other: string, t: number) {
-  const a = parseInt(hex.slice(1), 16)
-  const b = parseInt(other.slice(1), 16)
-  const ch = (v: number, s: number) => (v >> s) & 255
-  const m = (s: number) => Math.round(ch(a, s) * (1 - t) + ch(b, s) * t)
-  return '#' + ((m(16) << 16) | (m(8) << 8) | m(0)).toString(16).padStart(6, '0')
-}
-
-function rrect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  ctx.beginPath()
-  ctx.roundRect(x, y, w, h, r)
-}
-
-let noise: HTMLCanvasElement | undefined
-function noisePattern(ctx: CanvasRenderingContext2D) {
-  if (!noise) {
-    noise = document.createElement('canvas')
-    noise.width = noise.height = 160
-    const n = noise.getContext('2d')!
-    const img = n.createImageData(160, 160)
-    for (let i = 0; i < img.data.length; i += 4) {
-      const v = 128 + (Math.random() - 0.5) * 90
-      img.data[i] = img.data[i + 1] = img.data[i + 2] = v
-      img.data[i + 3] = 255
-    }
-    n.putImageData(img, 0, 0)
-  }
-  return ctx.createPattern(noise, 'repeat')!
-}
 
 interface Rect {
   x: number
@@ -180,7 +139,7 @@ interface Rect {
   h: number
 }
 
-function drawArt(ctx: CanvasRenderingContext2D, art: RenderInput['art'], r: Rect, t: ArtTransform, blur = 0) {
+function drawArt(ctx: CanvasRenderingContext2D, art: RenderInput['art'], r: Rect, t: ArtTransform) {
   if (!art) return
   const iw = art.width
   const ih = art.height
@@ -189,7 +148,6 @@ function drawArt(ctx: CanvasRenderingContext2D, art: RenderInput['art'], r: Rect
   ctx.beginPath()
   ctx.rect(r.x, r.y, r.w, r.h)
   ctx.clip()
-  if (blur) ctx.filter = `blur(${blur}px)`
   ctx.translate(r.x + r.w / 2 + t.x * r.w, r.y + r.h / 2 + t.y * r.h)
   ctx.rotate((t.rotate * Math.PI) / 180)
   ctx.scale(t.flipX ? -1 : 1, 1)
@@ -204,48 +162,52 @@ function placeholder(ctx: CanvasRenderingContext2D, r: Rect, W: number) {
   ctx.fillStyle = g
   ctx.fillRect(r.x, r.y, r.w, r.h)
   ctx.fillStyle = 'rgba(255,255,255,.55)'
-  ctx.font = `600 ${W * 0.042}px ${FONT}`
+  ctx.font = `600 ${W * 0.042}px ${INFO_FONT}`
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.fillText('Bild hierher ziehen', r.x + r.w / 2, r.y + r.h / 2 - W * 0.02)
-  ctx.font = `400 ${W * 0.028}px ${FONT}`
+  ctx.font = `400 ${W * 0.028}px ${INFO_FONT}`
   ctx.fillText('oder einfügen / auswählen', r.x + r.w / 2, r.y + r.h / 2 + W * 0.03)
   ctx.textAlign = 'left'
   ctx.textBaseline = 'alphabetic'
 }
 
-/** M15-style bar (name / type line / P/T): dark rim, bevelled light fill, soft drop shadow. */
-function drawBar(ctx: CanvasRenderingContext2D, r: Rect, fill: string, W: number) {
-  const rad = r.h * 0.3
-  const rim = W * 0.0042
-  ctx.save()
-  ctx.shadowColor = 'rgba(0,0,0,.5)'
-  ctx.shadowBlur = W * 0.008
-  ctx.shadowOffsetY = W * 0.003
-  rrect(ctx, r.x - rim, r.y - rim, r.w + 2 * rim, r.h + 2 * rim, rad + rim)
-  ctx.fillStyle = '#16120f'
-  ctx.fill()
-  ctx.restore()
-  const g = ctx.createLinearGradient(0, r.y, 0, r.y + r.h)
-  g.addColorStop(0, mix(fill, '#ffffff', 0.45))
-  g.addColorStop(0.18, fill)
-  g.addColorStop(0.85, mix(fill, '#000000', 0.06))
-  g.addColorStop(1, mix(fill, '#000000', 0.22))
-  rrect(ctx, r.x, r.y, r.w, r.h, rad)
-  ctx.fillStyle = g
-  ctx.fill()
-  ctx.save()
-  ctx.clip()
-  ctx.globalAlpha = 0.18
-  ctx.globalCompositeOperation = 'multiply'
-  ctx.fillStyle = noisePattern(ctx)
-  ctx.fillRect(r.x, r.y, r.w, r.h)
-  ctx.restore()
+function fitFont(ctx: CanvasRenderingContext2D, text: string, font: (size: number) => string, size: number, maxW: number) {
+  let s = size
+  for (; s > size * 0.5; s *= 0.97) {
+    ctx.font = font(s)
+    if (ctx.measureText(text).width <= maxW) break
+  }
+  ctx.font = font(s)
+  return s
+}
+
+/** Text style: plain ink, or white with a black outline (full-art cards). */
+interface Ink {
+  color: string
+  outline?: number
+}
+
+function putText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, ink: Ink) {
+  if (ink.outline) {
+    ctx.save()
+    ctx.lineJoin = 'round'
+    ctx.miterLimit = 2
+    ctx.strokeStyle = 'rgba(0,0,0,.95)'
+    ctx.lineWidth = ink.outline
+    ctx.shadowColor = 'rgba(0,0,0,.55)'
+    ctx.shadowBlur = ink.outline * 1.2
+    ctx.shadowOffsetY = ink.outline * 0.35
+    ctx.strokeText(text, x, y)
+    ctx.restore()
+  }
+  ctx.fillStyle = ink.color
+  ctx.fillText(text, x, y)
 }
 
 // ------------------------------------------------------------------ rich text (rules / flavor)
 
-type Piece = { kind: 'text'; text: string; italic: boolean } | { kind: 'sym'; sym: string }
+type Piece = { kind: 'text'; text: string; italic: boolean } | { kind: 'sym'; sym: string } | { kind: 'gap'; w: number }
 type Word = Piece[]
 
 function tokenize(text: string, italicAll = false): Word[][] {
@@ -291,16 +253,18 @@ function tokenize(text: string, italicAll = false): Word[][] {
   })
 }
 
-function fontFor(size: number, italic: boolean) {
-  return `${italic ? 'italic ' : ''}400 ${size}px ${FONT}`
-}
+const rulesFont = (size: number, italic: boolean) => (italic ? `italic 400 ${size}px ${ITALIC_FONT}` : `400 ${size}px ${RULES_FONT}`)
+/** inline mana symbols: diameter and spacing relative to the font size (as printed) */
+const SYM_D = 0.74
+const SYM_GAP = 0.06
 
 function wordWidth(ctx: CanvasRenderingContext2D, w: Word, size: number) {
   let x = 0
   for (const p of w) {
-    if (p.kind === 'sym') x += size * 0.82 + size * 0.06
+    if (p.kind === 'sym') x += size * (SYM_D + SYM_GAP)
+    else if (p.kind === 'gap') x += p.w
     else {
-      ctx.font = fontFor(size, p.italic)
+      ctx.font = rulesFont(size, p.italic)
       x += ctx.measureText(p.text).width
     }
   }
@@ -309,11 +273,10 @@ function wordWidth(ctx: CanvasRenderingContext2D, w: Word, size: number) {
 
 interface Laid {
   lines: { words: Word[]; width: number }[]
-  gapAfter: number
 }
 
 function layoutParas(ctx: CanvasRenderingContext2D, paras: Word[][], size: number, maxW: number): Laid[] {
-  ctx.font = fontFor(size, false)
+  ctx.font = rulesFont(size, false)
   const space = ctx.measureText(' ').width
   return paras.map((words) => {
     const lines: { words: Word[]; width: number }[] = []
@@ -331,111 +294,125 @@ function layoutParas(ctx: CanvasRenderingContext2D, paras: Word[][], size: numbe
       }
     }
     if (cur.length) lines.push({ words: cur, width: w })
-    return { lines, gapAfter: size * 0.38 }
+    return { lines }
   })
 }
 
-function drawWords(ctx: CanvasRenderingContext2D, words: Word[], x: number, baseline: number, size: number, syms: Map<string, HTMLImageElement>, color: string) {
-  ctx.font = fontFor(size, false)
+function drawWords(ctx: CanvasRenderingContext2D, words: Word[], x: number, baseline: number, size: number, syms: Map<string, HTMLImageElement>, ink: Ink) {
+  ctx.font = rulesFont(size, false)
   const space = ctx.measureText(' ').width
   let cx = x
   words.forEach((word, wi) => {
     if (wi) cx += space
     for (const p of word) {
-      if (p.kind === 'sym') {
-        const d = size * 0.82
+      if (p.kind === 'gap') {
+        cx += p.w
+      } else if (p.kind === 'sym') {
+        const d = size * SYM_D
         const img = syms.get(p.sym)
-        const top = baseline - d * 0.86
+        const top = baseline - d * 0.93
         if (img) {
-          ctx.save()
-          ctx.beginPath()
-          ctx.arc(cx + d / 2 + size * 0.03, top + d / 2, d / 2, 0, Math.PI * 2)
-          ctx.fillStyle = 'rgba(0,0,0,0)'
-          ctx.restore()
+          if (ink.outline) {
+            ctx.beginPath()
+            ctx.arc(cx + size * 0.03 + d / 2, top + d / 2, d / 2 + ink.outline * 0.45, 0, Math.PI * 2)
+            ctx.fillStyle = '#000'
+            ctx.fill()
+          }
           ctx.drawImage(img, cx + size * 0.03, top, d, d)
         } else {
-          ctx.font = fontFor(size, false)
-          ctx.fillStyle = color
-          ctx.fillText(p.sym, cx, baseline)
+          ctx.font = rulesFont(size, false)
+          putText(ctx, p.sym, cx, baseline, ink)
         }
-        cx += d + size * 0.06
+        cx += size * (SYM_D + SYM_GAP)
       } else {
-        ctx.font = fontFor(size, p.italic)
-        ctx.fillStyle = color
-        ctx.fillText(p.text, cx, baseline)
+        ctx.font = rulesFont(size, p.italic)
+        putText(ctx, p.text, cx, baseline, ink)
         cx += ctx.measureText(p.text).width
       }
     }
   })
 }
 
-/** Rules + flavor text, shrunk until it fits, vertically centred like on printed cards. */
-function drawTextBox(ctx: CanvasRenderingContext2D, r: Rect, oracle: string, flavor: string, syms: Map<string, HTMLImageElement>, H: number, pin: string, color = '#141210') {
-  const padX = r.w * 0.045
-  const padY = r.h * 0.07
-  const maxW = r.w - 2 * padX
-  const maxH = r.h - 2 * padY
-  const rules = oracle ? tokenize(oracle) : []
-  const fl = flavor ? tokenize(flavor, true) : []
-  let size = H * 0.038
-  let laidR: Laid[] = []
-  let laidF: Laid[] = []
-  let total = 0
-  const sep = () => (rules.length && fl.length ? size * 1.0 : 0)
-  for (; size > H * 0.011; size *= 0.965) {
-    laidR = layoutParas(ctx, rules, size, maxW)
-    laidF = layoutParas(ctx, fl, size, maxW)
-    const lh = size * 1.17
-    const hOf = (l: Laid[]) => l.reduce((s, p, i) => s + p.lines.length * lh + (i < l.length - 1 ? p.gapAfter : 0), 0)
-    total = hOf(laidR) + sep() + hOf(laidF)
-    if (total <= maxH) break
-  }
-  const lh = size * 1.17
-  let y = r.y + padY + Math.max(0, (maxH - total) / 2) + size * 0.95
-  // a single short line without flavor text is centred, like "Counter target spell."
-  const centre = !fl.length && laidR.length === 1 && laidR[0].lines.length === 1
-  // single short lines are centred horizontally on real cards only for flavor-less vanilla text – keep left aligned
-  const draw = (laid: Laid[]) =>
-    laid.forEach((p, i) => {
-      for (const line of p.lines) {
-        drawWords(ctx, line.words, centre ? r.x + (r.w - line.width) / 2 : r.x + padX, y, size, syms, color)
-        y += lh
-      }
-      if (i < laid.length - 1) y += p.gapAfter
-    })
-  draw(laidR)
-  if (rules.length && fl.length) {
-    const ly = y - lh + size * 0.55 + sep() / 2 - size * 0.1
-    ctx.save()
-    ctx.strokeStyle = pin
-    ctx.globalAlpha = 0.9
-    ctx.lineWidth = Math.max(1, H * 0.0012)
-    ctx.beginPath()
-    ctx.moveTo(r.x + r.w * 0.06, ly)
-    ctx.lineTo(r.x + r.w * 0.94, ly)
-    ctx.stroke()
-    ctx.restore()
-    y += sep()
-  }
-  draw(laidF)
+interface TextBlock {
+  size: number
+  height: number
+  draw: (x: number, top: number) => void
 }
 
-function drawSymbolsRight(ctx: CanvasRenderingContext2D, cost: string, right: number, cy: number, d: number, syms: Map<string, HTMLImageElement>) {
+/** Lay out rules + flavor text at the largest size (≤ start) that fits maxH. */
+function layoutText(ctx: CanvasRenderingContext2D, oracle: string, flavor: string, maxW: number, maxH: number, start: number, syms: Map<string, HTMLImageElement>, ink: Ink, rule: string | null, paraGap = 0.17, endGap = 0, lead = 0.98): TextBlock {
+  const rules = oracle ? tokenize(oracle) : []
+  const fl = flavor ? tokenize(flavor, true) : []
+  // keep room at the end of the last line (P/T on full-art cards)
+  const lastP = (fl.length ? fl : rules).at(-1)
+  if (endGap && lastP?.length) lastP[lastP.length - 1] = [...lastP[lastP.length - 1], { kind: 'gap', w: endGap }]
+  let size = start
+  let laidR: Laid[] = []
+  let laidF: Laid[] = []
+  let height = 0
+  const metrics = (s: number) => ({ lh: s * lead, para: s * paraGap, sep: rules.length && fl.length ? s * 0.62 : 0 })
+  for (; size > start * 0.35; size *= 0.97) {
+    laidR = layoutParas(ctx, rules, size, maxW)
+    laidF = layoutParas(ctx, fl, size, maxW)
+    const m = metrics(size)
+    const hOf = (l: Laid[]) => l.reduce((s, p, i) => s + p.lines.length * m.lh + (i < l.length - 1 ? m.para : 0), 0)
+    height = hOf(laidR) + m.sep + hOf(laidF)
+    if (height <= maxH) break
+  }
+  const m = metrics(size)
+  return {
+    size,
+    height,
+    draw: (x, top) => {
+      // baseline of the first line: cap height below the top of the line box
+      let y = top + size * 0.8
+      const run = (laid: Laid[]) =>
+        laid.forEach((p, i) => {
+          for (const line of p.lines) {
+            drawWords(ctx, line.words, x, y, size, syms, ink)
+            y += m.lh
+          }
+          if (i < laid.length - 1) y += m.para
+        })
+      run(laidR)
+      if (laidR.length && laidF.length) {
+        if (rule) {
+          const ly = y - m.lh + size * 0.36 + m.sep / 2
+          ctx.save()
+          ctx.strokeStyle = rule
+          ctx.lineWidth = Math.max(1, size * 0.05)
+          ctx.beginPath()
+          ctx.moveTo(x + maxW * 0.03, ly)
+          ctx.lineTo(x + maxW * 0.97, ly)
+          ctx.stroke()
+          ctx.restore()
+        }
+        y += m.sep
+      }
+      run(laidF)
+    },
+  }
+}
+
+// ------------------------------------------------------------------ symbols
+
+/** Mana cost as printed in the title bar: symbols with the small black drop shadow, right aligned. */
+function drawCost(ctx: CanvasRenderingContext2D, cost: string, right: number, cy: number, d: number, syms: Map<string, HTMLImageElement>, outline = 0) {
   const list = cost.match(SYM_RE) ?? []
-  const gap = d * 0.1
+  const gap = d * 0.065
   let x = right - list.length * (d + gap) + gap
   const start = x
   for (const s of list) {
-    // official cost symbols sit on a small dark "shadow" offset down-left
     ctx.beginPath()
-    ctx.arc(x + d / 2 - d * 0.07, cy + d * 0.07, d / 2, 0, Math.PI * 2)
-    ctx.fillStyle = '#0d0b0a'
+    if (outline) ctx.arc(x + d / 2, cy, d / 2 + outline, 0, Math.PI * 2)
+    else ctx.arc(x + d / 2 - d * 0.06, cy + d * 0.06, d / 2, 0, Math.PI * 2)
+    ctx.fillStyle = '#0b0a09'
     ctx.fill()
     const img = syms.get(s)
     if (img) ctx.drawImage(img, x, cy - d / 2, d, d)
     x += d + gap
   }
-  return list.length ? start - d * 0.25 : right
+  return list.length ? start : right
 }
 
 const RARITY_FILL: Record<string, [string, string]> = {
@@ -448,19 +425,15 @@ const RARITY_FILL: Record<string, [string, string]> = {
 async function drawSetSymbol(ctx: CanvasRenderingContext2D, set: string, rarity: string, right: number, cy: number, h: number) {
   const img = await loadImage(setIconUrl(set))
   if (!img || !img.width) return right
-  const w = (img.width / img.height) * h
+  const w = Math.min((img.width / img.height) * h, h * 1.6)
+  const hh = w === h * 1.6 ? (img.height / img.width) * w : h
   const x = right - w
-  const off = document.createElement('canvas')
   const pad = Math.ceil(h * 0.12)
+  const off = document.createElement('canvas')
   off.width = Math.ceil(w + 2 * pad)
-  off.height = Math.ceil(h + 2 * pad)
+  off.height = Math.ceil(hh + 2 * pad)
   const o = off.getContext('2d')!
-  // outline: draw the black shape around
-  for (let a = 0; a < 16; a++) {
-    const dx = Math.cos((a / 16) * Math.PI * 2) * pad * 0.55
-    const dy = Math.sin((a / 16) * Math.PI * 2) * pad * 0.55
-    o.drawImage(img, pad + dx, pad + dy, w, h)
-  }
+  for (let a = 0; a < 16; a++) o.drawImage(img, pad + Math.cos((a / 8) * Math.PI) * pad * 0.5, pad + Math.sin((a / 8) * Math.PI) * pad * 0.5, w, hh)
   o.globalCompositeOperation = 'source-in'
   o.fillStyle = rarity === 'common' ? '#f4f1e8' : '#0d0d0d'
   o.fillRect(0, 0, off.width, off.height)
@@ -468,7 +441,7 @@ async function drawSetSymbol(ctx: CanvasRenderingContext2D, set: string, rarity:
   inner.width = off.width
   inner.height = off.height
   const i = inner.getContext('2d')!
-  i.drawImage(img, pad, pad, w, h)
+  i.drawImage(img, pad, pad, w, hh)
   i.globalCompositeOperation = 'source-in'
   const [c0, c1] = RARITY_FILL[rarity] ?? RARITY_FILL.common
   const g = i.createLinearGradient(pad, 0, pad + w, 0)
@@ -479,21 +452,12 @@ async function drawSetSymbol(ctx: CanvasRenderingContext2D, set: string, rarity:
   i.fillRect(0, 0, inner.width, inner.height)
   o.globalCompositeOperation = 'source-over'
   o.drawImage(inner, 0, 0)
-  ctx.drawImage(off, x - pad, cy - h / 2 - pad)
-  return x - h * 0.25
-}
-
-function fitFont(ctx: CanvasRenderingContext2D, text: string, weight: number, size: number, maxW: number, italic = false, family = FONT) {
-  let s = size
-  for (; s > size * 0.5; s *= 0.97) {
-    ctx.font = `${italic ? 'italic ' : ''}${weight} ${s}px ${family}`
-    if (ctx.measureText(text).width <= maxW) break
-  }
-  return s
+  ctx.drawImage(off, x - pad, cy - hh / 2 - pad)
+  return x
 }
 
 function brush(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, color: string) {
-  // tiny paintbrush (artist credit icon)
+  // the small paintbrush in front of the artist credit
   ctx.save()
   ctx.translate(x, y)
   ctx.rotate(-0.75)
@@ -505,29 +469,23 @@ function brush(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, c
   ctx.restore()
 }
 
-// ------------------------------------------------------------------ layouts
+// ------------------------------------------------------------------ windows
 
-const BORDER = 0.034
-const BORDER_Y = BORDER / CARD_RATIO
-
-/** Picture window of a frame, as fractions of the card (the editor maps drags onto it). */
+/** Picture window of a design, as fractions of the card (the editor maps drags onto it). */
 export function artWindow(frame: FrameStyle): { x0: number; y0: number; x1: number; y1: number } {
-  switch (frame) {
+  switch (designOf(frame)) {
     case 'original':
-      return SCAN.art
-    case 'borderless':
-      return { x0: 0, y0: 0, x1: 1, y1: 1 }
-    case 'fullart':
-    case 'textless':
-      return { x0: BORDER, y0: BORDER_Y, x1: 1 - BORDER, y1: 0.9445 }
+      return GEO.art
     case 'extended':
-      return { x0: BORDER, y0: BORDER_Y, x1: 1 - BORDER, y1: 0.5625 }
+      return GEO.artExtended
     default:
-      return { x0: 0.0765, y0: 0.1115, x1: 0.9235, y1: 0.5625 }
+      return { x0: 0, y0: 0, x1: 1, y1: 1 }
   }
 }
 
 const RARITY_LETTER: Record<string, string> = { common: 'C', uncommon: 'U', rare: 'R', mythic: 'M', special: 'S', bonus: 'B' }
+
+// ------------------------------------------------------------------ entry
 
 export async function renderCustomCard(input: RenderInput): Promise<HTMLCanvasElement> {
   const W = Math.round(input.width ?? 1500)
@@ -538,300 +496,364 @@ export async function renderCustomCard(input: RenderInput): Promise<HTMLCanvasEl
   const ctx = canvas.getContext('2d')!
   const { card, spec } = input
   const f = faceOf(card, spec.face)
-  const flavor = spec.flavorText ?? f.flavor
   await loadCardFonts()
   const syms = await loadSymbols([f.manaCost, f.oracle])
+  let design = designOf(spec.frame)
 
-  if (spec.frame === 'original' && input.scan) {
-    await renderOriginal(ctx, W, H, input, f)
-    return canvas
+  if (design === 'original' || design === 'extended') {
+    const tpl = await findTemplate(card, spec.face, design === 'extended' ? 'extended' : 'standard', spec.color, autoColor(card, spec.face))
+    if (tpl) {
+      await renderFramed(ctx, W, H, input, f, tpl, design === 'extended', syms)
+      return canvas
+    }
+    design = 'fullart'
   }
+  await renderFullArt(ctx, W, H, input, f, design === 'textless', syms)
+  return canvas
+}
 
-  const color = spec.color === 'auto' ? autoColor(card, spec.face) : spec.color
-  const pal = tintFor(card, color, spec.face)
-  const frame: FrameStyle = spec.frame === 'original' ? 'standard' : spec.frame
+// ------------------------------------------------------------------ framed (official scan)
+
+interface Cleaned {
+  canvas: HTMLCanvasElement
+  /** cap top of the printed name / type line (px of the scan) */
+  nameCap: number
+  typeCap: number
+  nameDark: boolean
+  typeDark: boolean
+  frameRgb: readonly [number, number, number]
+}
+const cleanedInfo = new Map<string, Cleaned>()
+
+/** First row (px) with lettering in a column range – where the printed caps start. */
+function capTop(ctx: CanvasRenderingContext2D, W: number, H: number, x0: number, x1: number, y0: number, y1: number) {
+  const X0 = Math.round(x0 * W)
+  const Y0 = Math.round(y0 * H)
+  const w = Math.round((x1 - x0) * W)
+  const h = Math.round((y1 - y0) * H)
+  const d = ctx.getImageData(X0, Y0, w, h).data
+  const L = (i: number) => d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11
+  for (let y = 0; y < h; y++) {
+    const vals: number[] = []
+    for (let x = 0; x < w; x++) vals.push(L((y * w + x) * 4))
+    const s = vals.slice().sort((a, b) => a - b)
+    const m = s[s.length >> 1]
+    if (vals.filter((v) => Math.abs(v - m) > 60).length > 4) return Y0 + y
+  }
+  return null
+}
+
+function prepareFrame(tpl: Template, opts: { name: 'keep' | 'name' | 'all'; type: boolean; box: boolean; pt: boolean }): Cleaned {
+  const key = `${tpl.card.id}|${opts.name}|${opts.type}|${opts.box}|${opts.pt}`
+  const hit = cleanedInfo.get(key)
+  if (hit) return hit
+  const w = tpl.img.naturalWidth
+  const h = tpl.img.naturalHeight
+  const cv = document.createElement('canvas')
+  cv.width = w
+  cv.height = h
+  const c = cv.getContext('2d', { willReadFrequently: true })!
+  c.drawImage(tpl.img, 0, 0)
+  const nameCap = capTop(c, w, h, 0.075, 0.3, GEO.name.ink0, GEO.name.ink1) ?? Math.round(0.0625 * h)
+  const typeCap = capTop(c, w, h, 0.075, 0.3, GEO.type.ink0, GEO.type.ink1) ?? Math.round(0.5805 * h)
+  const nameDark = barIsDark(c, w, h, GEO.name)
+  const typeDark = barIsDark(c, w, h, GEO.type)
+  const frameRgb = sample(c, 0.043 * w, 0.72 * h, 0.012 * w, 0.06 * h)
+  if (opts.name !== 'keep')
+    cleanBar(c, w, h, GEO.name, opts.name === 'all' ? undefined : (ink) => {
+      // keep the mana cost: clean only left of the widest gap between name and cost
+      let best: [number, number] = [0, 0]
+      for (let i = 0, s = -1; i <= ink.length; i++) {
+        if (i < ink.length && !ink[i]) {
+          if (s < 0) s = i
+        } else if (s >= 0) {
+          if (i - s > best[1] - best[0]) best = [s, i]
+          s = -1
+        }
+      }
+      return best[1] - best[0] > 4 ? best[0] + 2 : ink.length
+    })
+  if (opts.type) cleanBar(c, w, h, GEO.type)
+  if (opts.box) {
+    cleanBox(c, w, h, { x0: GEO.box.x0, x1: GEO.box.x1, y0: GEO.box.y0, y1: GEO.ptTop })
+    cleanBox(c, w, h, { x0: GEO.box.x0, x1: GEO.ptLeft, y0: GEO.ptTop, y1: GEO.box.y1 })
+  }
+  if (opts.pt) cleanBar(c, w, h, GEO.pt, undefined, false)
+  const out: Cleaned = { canvas: cv, nameCap: nameCap / h, typeCap: typeCap / h, nameDark, typeDark, frameRgb }
+  if (cleanedInfo.size > 16) cleanedInfo.delete(cleanedInfo.keys().next().value!)
+  cleanedInfo.set(key, out)
+  return out
+}
+
+/** Cap height of a font as a fraction of its size. */
+function capRatio(ctx: CanvasRenderingContext2D, font: (s: number) => string) {
+  ctx.font = font(100)
+  const m = ctx.measureText('H')
+  return (m.actualBoundingBoxAscent || 70) / 100
+}
+
+const nameFont = (s: number) => `640 ${s}px ${NAME_FONT}`
+const typeFont = (s: number) => `640 ${s}px ${NAME_FONT}`
+
+async function renderFramed(ctx: CanvasRenderingContext2D, W: number, H: number, input: RenderInput, f: Face, tpl: Template, extended: boolean, syms: Map<string, HTMLImageElement>) {
+  const { spec, card } = input
+  const own = tpl.own
+  const printed = own ? faceOf(tpl.card, 0) : null
+  const nameText = spec.name || f.name
+  const nameChanged = !own || nameText !== printed!.name
+  const flavor = spec.flavorText ?? f.flavor
+  const boxChanged = !own || (spec.flavorText !== null && spec.flavorText !== printed!.flavor)
+  const stat = f.power != null && f.toughness != null ? `${f.power}/${f.toughness}` : undefined
+  const prep = prepareFrame(tpl, {
+    name: !nameChanged ? 'keep' : own ? 'name' : 'all',
+    type: !own,
+    box: boxChanged,
+    pt: !own && !!stat,
+  })
   const px = (fx: number) => fx * W
   const py = (fy: number) => fy * H
-  const R = (x0: number, y0: number, x1: number, y1: number): Rect => ({ x: px(x0), y: py(y0), w: px(x1 - x0), h: py(y1 - y0) })
 
-  const border = BORDER
-  const borderY = BORDER_Y
-  const bottomY = 0.9405
-  const full = frame === 'fullart' || frame === 'borderless' || frame === 'textless'
-  const name = R(0.055, 0.0455, 0.945, 0.1005)
-  const typeTop = frame === 'textless' ? 0.846 : 0.5585
-  const type = R(0.055, typeTop, 0.945, typeTop + 0.0535)
-  const box = R(0.0765, 0.612, 0.9235, 0.9225)
-  const aw = artWindow(frame)
-  const art: Rect = R(aw.x0, aw.y0, aw.x1, aw.y1)
-
-  // 1) black card
+  // 1) the official frame
   ctx.fillStyle = '#0c0b0b'
   ctx.fillRect(0, 0, W, H)
+  ctx.drawImage(prep.canvas, 0, 0, W, H)
 
-  // 2) art (behind everything for full frames)
-  if (input.art) drawArt(ctx, input.art, art, spec.transform)
-  else if (input.placeholder) placeholder(ctx, art, W)
-
-  // 3) frame body
-  if (!full) {
-    const top = frame === 'extended' ? typeTop - 0.012 : borderY
-    const body = R(border, top, 1 - border, bottomY)
+  // 2) picture
+  const a = extended ? GEO.artExtended : GEO.art
+  const art: Rect = { x: px(a.x0), y: py(a.y0), w: px(a.x1 - a.x0), h: py(a.y1 - a.y0) }
+  const keepScanArt = own && input.artIsDefault && spec.transform.scale === 1 && !spec.transform.x && !spec.transform.y && !spec.transform.rotate && !spec.transform.flipX
+  if (input.art && !keepScanArt) drawArt(ctx, input.art, art, spec.transform)
+  else if (!input.art && input.placeholder && !own) placeholder(ctx, art, W)
+  if (extended && !keepScanArt) {
+    // the floating title bar sits on top of the picture
+    const n = GEO.nameBlock
     ctx.save()
-    rrect(ctx, body.x, body.y, body.w, body.h, frame === 'extended' ? 0 : W * 0.012)
-    if (frame === 'extended') {
-      ctx.beginPath()
-      ctx.rect(body.x, body.y, body.w, body.h)
-    }
-    const g = ctx.createLinearGradient(body.x, body.y, body.x + body.w, body.y + body.h)
-    g.addColorStop(0, pal.frame[0])
-    g.addColorStop(0.55, mix(pal.frame[0], pal.frame[1], 0.5))
-    g.addColorStop(1, pal.frame[1])
-    ctx.fillStyle = g
-    if (frame === 'extended') {
-      ctx.fillRect(body.x, body.y, body.w, body.h)
-    } else {
-      // frame with the art window cut out
-      ctx.beginPath()
-      ctx.roundRect(body.x, body.y, body.w, body.h, W * 0.012)
-      ctx.rect(art.x + art.w, art.y, -art.w, art.h)
-      ctx.fill('evenodd')
-    }
-    ctx.globalCompositeOperation = 'soft-light'
-    ctx.globalAlpha = 0.55
-    ctx.fillStyle = noisePattern(ctx)
-    if (frame === 'extended') ctx.fillRect(body.x, body.y, body.w, body.h)
-    else {
-      ctx.beginPath()
-      ctx.roundRect(body.x, body.y, body.w, body.h, W * 0.012)
-      ctx.rect(art.x + art.w, art.y, -art.w, art.h)
-      ctx.fill('evenodd')
-    }
+    ctx.beginPath()
+    ctx.roundRect(px(n.x0), py(n.y0), px(n.x1 - n.x0), py(n.y1 - n.y0), px(n.r))
+    ctx.clip()
+    ctx.drawImage(prep.canvas, 0, 0, W, H)
     ctx.restore()
-    // inner art border
-    if (frame === 'standard') {
-      ctx.save()
-      ctx.strokeStyle = '#141110'
-      ctx.lineWidth = W * 0.005
-      ctx.strokeRect(art.x, art.y, art.w, art.h)
-      ctx.strokeStyle = 'rgba(255,255,255,.18)'
-      ctx.lineWidth = W * 0.0015
-      ctx.strokeRect(art.x - W * 0.004, art.y - W * 0.004, art.w + W * 0.008, art.h + W * 0.008)
-      ctx.restore()
-    }
-  } else if (frame !== 'borderless') {
-    // thin black edge remains around full art
+  } else if (input.art && !keepScanArt) {
     ctx.save()
-    ctx.strokeStyle = '#0c0b0b'
-    ctx.lineWidth = W * 0.004
+    ctx.strokeStyle = 'rgba(8,7,6,.9)'
+    ctx.lineWidth = W * 0.0028
     ctx.strokeRect(art.x, art.y, art.w, art.h)
     ctx.restore()
   }
 
-  // 4) text box
-  if (frame !== 'textless') {
-    ctx.save()
-    if (full) {
-      // frosted glass over the art
-      drawArt(ctx, input.art, box, spec.transform, W * 0.012)
-      ctx.globalAlpha = 0.8
+  // 3) official name line under the title (flavor-name cards)
+  if (spec.showOracleName && spec.name && spec.name.trim() !== spec.oracleName) drawNamePlate(ctx, W, H, spec.oracleName, prep.frameRgb, extended)
+
+  // 4) title: name + mana cost
+  const nameInk = prep.nameDark ? '#f7f5f0' : '#0f0d0b'
+  let costLeft = px(0.925)
+  if (!own) costLeft = drawCost(ctx, f.manaCost, px(0.9215), py(0.0752), px(0.0435), syms)
+  if (nameChanged) {
+    let limit = costLeft - px(0.015)
+    if (own) {
+      // printed cost still on the bar: stop before it
+      limit = px(0.9215) - (f.manaCost.match(SYM_RE)?.length ?? 0) * px(0.0465) - px(0.012)
     }
-    const g = ctx.createLinearGradient(0, box.y, 0, box.y + box.h)
-    g.addColorStop(0, mix(pal.box, '#ffffff', 0.25))
-    g.addColorStop(1, pal.box)
-    ctx.fillStyle = g
-    ctx.fillRect(box.x, box.y, box.w, box.h)
-    ctx.globalAlpha = 1
-    ctx.globalCompositeOperation = 'multiply'
-    ctx.globalAlpha = 0.14
-    ctx.fillStyle = noisePattern(ctx)
-    ctx.fillRect(box.x, box.y, box.w, box.h)
-    ctx.restore()
-    ctx.save()
-    ctx.strokeStyle = '#191511'
-    ctx.lineWidth = W * 0.004
-    ctx.strokeRect(box.x, box.y, box.w, box.h)
-    ctx.strokeStyle = pal.pin
-    ctx.lineWidth = W * 0.002
-    ctx.strokeRect(box.x + W * 0.004, box.y + W * 0.004, box.w - W * 0.008, box.h - W * 0.008)
-    ctx.restore()
-    drawTextBox(ctx, box, f.oracle, flavor, syms, H, pal.pin)
+    const x = px(0.0815)
+    const s = fitFont(ctx, nameText, nameFont, py(0.0392), limit - x)
+    const capH = capRatio(ctx, nameFont) * py(0.0392)
+    ctx.font = nameFont(s)
+    ctx.fillStyle = nameInk
+    // keep the printed baseline: cap top measured on the scan + cap height of the full-size font
+    ctx.fillText(nameText, x, prep.nameCap * H + capH)
   }
 
-  // 5) name bar + cost
-  drawBar(ctx, name, pal.bar, W)
-  const symD = name.h * 0.6
-  const costLeft = drawSymbolsRight(ctx, f.manaCost, name.x + name.w - W * 0.02, name.y + name.h / 2, symD, syms)
-  const nameText = spec.name || f.name
-  const nameMax = costLeft - (name.x + W * 0.025) - W * 0.01
-  const ns = fitFont(ctx, nameText, 700, name.h * 0.6, nameMax)
-  ctx.font = `700 ${ns}px ${FONT}`
-  ctx.fillStyle = '#100e0c'
-  ctx.textBaseline = 'middle'
-  ctx.fillText(nameText, name.x + W * 0.025, name.y + name.h * 0.54)
-  ctx.textBaseline = 'alphabetic'
-
-  // 5b) official name under the title (flavor-name cards)
-  if (spec.showOracleName && spec.name && spec.name.trim() !== spec.oracleName) {
-    const h = name.h * 0.62
-    const s = fitFont(ctx, spec.oracleName, 600, h * 0.62, name.w * 0.7, true)
-    ctx.font = `italic 600 ${s}px ${FONT}`
-    const tw = ctx.measureText(spec.oracleName).width
-    const plate = { x: name.x + W * 0.028, y: name.y + name.h + W * 0.012, w: tw + W * 0.05, h }
-    drawBar(ctx, plate, mix(pal.bar, '#ffffff', 0.15), W * 0.75)
-    ctx.fillStyle = '#16120f'
-    ctx.textBaseline = 'middle'
-    ctx.fillText(spec.oracleName, plate.x + W * 0.025, plate.y + plate.h * 0.54)
-    ctx.textBaseline = 'alphabetic'
+  // 5) type line + set symbol
+  if (!own) {
+    const right = px(0.9235)
+    const setLeft = await drawSetSymbol(ctx, card.set, card.rarity, right, py(0.5895), py(0.026))
+    const x = px(0.0835)
+    const base = py(0.0325)
+    const s = fitFont(ctx, f.typeLine, typeFont, base, setLeft - px(0.012) - x)
+    const capH = capRatio(ctx, typeFont) * base
+    ctx.font = typeFont(s)
+    ctx.fillStyle = prep.typeDark ? '#f7f5f0' : '#0f0d0b'
+    ctx.fillText(f.typeLine, x, prep.typeCap * H + capH)
   }
 
-  // 6) type bar + set symbol
-  drawBar(ctx, type, pal.bar, W)
-  const setLeft = await drawSetSymbol(ctx, card.set, card.rarity, type.x + type.w - W * 0.022, type.y + type.h / 2, type.h * 0.6)
-  const ts = fitFont(ctx, f.typeLine, 650, type.h * 0.56, setLeft - (type.x + W * 0.025) - W * 0.01)
-  ctx.font = `650 ${ts}px ${FONT}`
-  ctx.fillStyle = '#100e0c'
-  ctx.textBaseline = 'middle'
-  ctx.fillText(f.typeLine, type.x + W * 0.025, type.y + type.h * 0.54)
-  ctx.textBaseline = 'alphabetic'
+  // 6) rules + flavor text
+  if (boxChanged) {
+    const box = { x: px(0.0765), y: py(0.6285), w: px(0.847), h: py(0.2915) }
+    const padX = px(0.0115)
+    const maxW = box.w - 2 * padX
+    const maxH = box.h - py(0.024)
+    const block = layoutText(ctx, f.oracle, flavor, maxW, maxH, py(0.0353), syms, { color: '#0f0d0b' }, 'rgba(40,32,24,.55)')
+    block.draw(box.x + padX, box.y + (box.h - block.height) / 2 - py(0.002))
+  }
 
-  // 7) P/T, loyalty, defense
-  const stat = f.power != null && f.toughness != null ? `${f.power}/${f.toughness}` : f.loyalty ?? f.defense
-  if (stat) {
-    const pt = R(0.765, frame === 'textless' ? 0.9035 : 0.8955, 0.943, (frame === 'textless' ? 0.9035 : 0.8955) + 0.051)
-    drawBar(ctx, pt, pal.bar, W)
-    const ss = fitFont(ctx, stat, 700, pt.h * 0.66, pt.w * 0.8)
-    ctx.font = `700 ${ss}px ${FONT}`
-    ctx.fillStyle = '#100e0c'
+  // 7) power / toughness
+  if (!own && stat) {
+    const g = GEO.pt
+    const s = fitFont(ctx, stat, nameFont, py(0.0425), px(g.x1 - g.x0) * 0.95)
+    ctx.font = nameFont(s)
+    ctx.fillStyle = '#0f0d0b'
     ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillText(stat, pt.x + pt.w / 2, pt.y + pt.h * 0.54)
+    ctx.fillText(stat, px((g.x0 + g.x1) / 2) + px(0.001), py(0.9262))
     ctx.textAlign = 'left'
-    ctx.textBaseline = 'alphabetic'
   }
 
-  // 8) info line (collector, set, artist) + proxy note
-  drawInfo(ctx, W, H, card, spec.artist, frame === 'borderless', stat ? 0.745 : 0.94)
-  return canvas
+  // 8) credits
+  ctx.fillStyle = '#0c0b0b'
+  const hasBox = !!stat || f.loyalty != null
+  ctx.fillRect(px(0.045), py(0.9345), px(hasBox ? 0.7 : 0.91), py(0.052))
+  ctx.fillRect(px(0.045), py(0.9505), px(0.91), py(0.036))
+  drawInfo(ctx, W, H, own ? tpl.card : card, spec.artist, hasBox ? 0.745 : 0.94, false)
+  // rounded card corners exactly as on the scan
+  ctx.save()
+  ctx.globalCompositeOperation = 'destination-in'
+  ctx.drawImage(tpl.img, 0, 0, W, H)
+  ctx.restore()
 }
 
-function drawInfo(ctx: CanvasRenderingContext2D, W: number, H: number, card: ScryfallCard, artist: string, onArt: boolean, rightLimit: number) {
-  const s = H * 0.0118
-  const x = W * 0.058
-  const y1 = H * 0.9525
-  const y2 = H * 0.9665
-  ctx.save()
-  if (onArt) {
-    const g = ctx.createLinearGradient(0, H * 0.9, 0, H)
-    g.addColorStop(0, 'rgba(0,0,0,0)')
-    g.addColorStop(1, 'rgba(0,0,0,.65)')
-    ctx.fillStyle = g
-    ctx.fillRect(0, H * 0.9, W, H * 0.1)
-    ctx.shadowColor = 'rgba(0,0,0,.9)'
-    ctx.shadowBlur = s * 0.4
+/**
+ * The plate with the official name under the title, as on flavor-name cards (Godzilla series,
+ * Universes Beyond, Secret Lair): a dark strip framed in the frame colour, with curved shoulders,
+ * white italic name centred.
+ */
+function drawNamePlate(ctx: CanvasRenderingContext2D, W: number, H: number, text: string, rgb: readonly [number, number, number], extended: boolean) {
+  const px = (fx: number) => fx * W
+  const py = (fy: number) => fy * H
+  const band = `rgb(${rgb.map((v) => Math.round(v)).join(',')})`
+  const l = 0.0775
+  const r = 0.9225
+  const top = extended ? 0.1062 : 0.1125
+  const bot = 0.1385
+  const sh = 0.029 // shoulder width
+  const lw = py(0.0042)
+  const path = () => {
+    ctx.beginPath()
+    ctx.moveTo(px(l), py(top))
+    ctx.lineTo(px(r), py(top))
+    ctx.bezierCurveTo(px(r - sh * 0.15), py(bot), px(r - sh * 0.6), py(bot), px(r - sh), py(bot))
+    ctx.lineTo(px(l + sh), py(bot))
+    ctx.bezierCurveTo(px(l + sh * 0.6), py(bot), px(l + sh * 0.15), py(bot), px(l), py(top))
+    ctx.closePath()
   }
+  ctx.save()
+  if (extended) {
+    // on extended frames the strip hangs below the floating title bar: give it its own top rim
+    ctx.fillStyle = '#0b0a09'
+    ctx.fillRect(px(l - 0.006), py(top - 0.0045), px(r - l + 0.012), py(0.0065))
+    ctx.fillStyle = band
+    ctx.fillRect(px(l - 0.006), py(top - 0.003), px(r - l + 0.012), py(0.0032))
+  }
+  path()
+  const g = ctx.createLinearGradient(0, py(top), 0, py(bot))
+  g.addColorStop(0, '#262423')
+  g.addColorStop(1, '#141312')
+  ctx.fillStyle = g
+  ctx.fill()
+  // rim: black – frame colour – black
+  ctx.lineJoin = 'round'
+  ctx.strokeStyle = '#0b0a09'
+  ctx.lineWidth = lw * 2.1
+  ctx.stroke()
+  ctx.strokeStyle = band
+  ctx.lineWidth = lw
+  ctx.stroke()
+  ctx.restore()
+  const size = py(0.0205)
+  const font = (s: number) => `italic 500 ${s}px ${ITALIC_FONT}`
+  const s = fitFont(ctx, text, font, size, px(r - l - 2 * sh) * 0.94)
+  ctx.font = font(s)
+  ctx.fillStyle = '#f4f2ee'
+  ctx.textAlign = 'center'
+  ctx.fillText(text, px(0.5), py((top + bot) / 2) + s * 0.33)
+  ctx.textAlign = 'left'
+}
+
+// ------------------------------------------------------------------ full art (borderless, text on the art)
+
+async function renderFullArt(ctx: CanvasRenderingContext2D, W: number, H: number, input: RenderInput, f: Face, textless: boolean, syms: Map<string, HTMLImageElement>) {
+  const { spec, card } = input
+  const px = (fx: number) => fx * W
+  const py = (fy: number) => fy * H
+  const flavor = spec.flavorText ?? f.flavor
+  const white: Ink = { color: '#ffffff', outline: py(0.0046) }
+
+  ctx.fillStyle = '#0a0a0a'
+  ctx.fillRect(0, 0, W, H)
+  const art: Rect = { x: 0, y: 0, w: W, h: H }
+  if (input.art) drawArt(ctx, input.art, art, spec.transform)
+  else if (input.placeholder) placeholder(ctx, art, W)
+
+  // bottom: the black strip with the collector info (with a soft fade into the picture)
+  const solid = py(0.928)
+  const fade = ctx.createLinearGradient(0, py(0.885), 0, solid)
+  fade.addColorStop(0, 'rgba(10,10,10,0)')
+  fade.addColorStop(1, 'rgba(10,10,10,.85)')
+  ctx.fillStyle = fade
+  ctx.fillRect(0, py(0.885), W, solid - py(0.885))
+  ctx.fillStyle = '#0a0a0a'
+  ctx.fillRect(0, solid, W, H - solid)
+
+  // title (measured on official full-art cards, e.g. Final Fantasy / Secret Lair)
+  const left = px(0.0835)
+  const costLeft = drawCost(ctx, f.manaCost, px(0.927), py(0.075), px(0.051), syms, py(0.0026))
+  const nameText = spec.name || f.name
+  const ns = fitFont(ctx, nameText, nameFont, py(0.045), costLeft - px(0.025) - left)
+  ctx.font = nameFont(ns)
+  putText(ctx, nameText, left, py(0.0894), { color: '#fff', outline: ns * 0.15 })
+  if (spec.showOracleName && spec.name && spec.name.trim() !== spec.oracleName) {
+    const font = (z: number) => `italic 700 ${z}px ${ITALIC_FONT}`
+    const s = fitFont(ctx, spec.oracleName, font, py(0.0265), px(0.8))
+    putText(ctx, spec.oracleName, left + px(0.002), py(0.1327), { color: '#fff', outline: s * 0.17 })
+  }
+
+  // bottom up: P/T, rules text, type line
+  const stat = f.power != null && f.toughness != null ? `${f.power}/${f.toughness}` : (f.loyalty ?? f.defense)
+  const lastBaseline = py(0.905)
+  let typeBaseline: number
+  if (!textless && (f.oracle || flavor)) {
+    // the last line keeps room for the P/T next to it
+    const block = layoutText(ctx, f.oracle, flavor, px(0.835), py(0.36), py(0.0291), syms, white, 'rgba(255,255,255,.7)', 0.32, stat ? px(0.14) : 0, 1.11)
+    const lh = block.size * 1.11
+    const top = lastBaseline - block.height + lh - block.size * 0.8
+    block.draw(left, top)
+    typeBaseline = top + block.size * 0.8 - py(0.047)
+  } else typeBaseline = py(0.905)
+  const ts = fitFont(ctx, f.typeLine, typeFont, py(0.0325), px(stat && textless ? 0.7 : 0.84))
+  ctx.font = typeFont(ts)
+  putText(ctx, f.typeLine, left, typeBaseline, { color: '#fff', outline: ts * 0.15 })
+  if (stat) {
+    const ss = py(0.044)
+    ctx.font = nameFont(ss)
+    ctx.textAlign = 'right'
+    putText(ctx, stat, px(0.9), py(0.9106), { color: '#fff', outline: ss * 0.13 })
+    ctx.textAlign = 'left'
+  }
+  drawInfo(ctx, W, H, card, spec.artist, 0.94, true)
+}
+
+// ------------------------------------------------------------------ info line
+
+function drawInfo(ctx: CanvasRenderingContext2D, W: number, H: number, card: ScryfallCard, artist: string, rightLimit: number, fullArt: boolean) {
+  const s = H * (fullArt ? 0.0128 : 0.0118)
+  const x = W * (fullArt ? 0.064 : 0.058)
+  const y1 = H * (fullArt ? 0.9465 : 0.9525)
+  const y2 = H * (fullArt ? 0.9655 : 0.9665)
+  ctx.save()
   ctx.fillStyle = '#f1efe9'
-  ctx.font = `600 ${s}px ${SANS}`
-  ctx.fillText(`${card.collector_number ?? ''} ${RARITY_LETTER[card.rarity] ?? ''}`.trim(), x, y1)
+  ctx.font = `600 ${s}px ${INFO_FONT}`
+  const num = String(card.collector_number ?? '').padStart(4, '0')
+  ctx.fillText(`${RARITY_LETTER[card.rarity] ?? ''} ${num}`.trim(), x, y1)
   const setTxt = `${card.set.toUpperCase()} • DE`
   ctx.fillText(setTxt, x, y2)
   const bx = x + ctx.measureText(setTxt).width + s * 0.9
   brush(ctx, bx, y2 - s * 0.32, s * 0.9, '#f1efe9')
   const name = (artist || 'Unbekannt').toUpperCase()
   const maxArtist = W * rightLimit - (bx + s * 0.8) - W * 0.02
-  const a = fitFont(ctx, name, 600, s * 1.02, Math.max(W * 0.15, maxArtist), false, SANS)
-  ctx.font = `600 ${a}px ${SANS}`
+  const a = fitFont(ctx, name, (z) => `600 ${z}px ${INFO_FONT}`, s * 1.02, Math.max(W * 0.15, maxArtist))
+  ctx.font = `600 ${a}px ${INFO_FONT}`
   ctx.fillText(name, bx + s * 0.8, y2)
-  ctx.font = `400 ${s * 0.9}px ${SANS}`
+  ctx.font = `400 ${s * 0.9}px ${INFO_FONT}`
   ctx.textAlign = 'right'
   ctx.globalAlpha = 0.8
-  ctx.fillText('Proxy – nicht zum Verkauf', W * 0.942, y2)
+  ctx.fillText('Proxy – nicht zum Verkauf', W * (fullArt ? 0.936 : 0.942), y2)
   ctx.restore()
-}
-
-// ------------------------------------------------------------------ original scan
-
-/** M15 standard-frame scans: picture window and name area (fractions of the card). */
-const SCAN = { art: { x0: 0.0775, y0: 0.1125, x1: 0.9225, y1: 0.5565 }, name: { x0: 0.07, y0: 0.052, x1: 0.94, y1: 0.0945 } }
-
-async function renderOriginal(ctx: CanvasRenderingContext2D, W: number, H: number, input: RenderInput, f: Face) {
-  const { scan, spec, card } = input
-  if (!scan) return
-  ctx.fillStyle = '#0c0b0b'
-  ctx.fillRect(0, 0, W, H)
-  ctx.drawImage(scan, 0, 0, W, H)
-  const a = SCAN.art
-  const art: Rect = { x: a.x0 * W, y: a.y0 * H, w: (a.x1 - a.x0) * W, h: (a.y1 - a.y0) * H }
-  if (input.art) drawArt(ctx, input.art, art, spec.transform)
-  else if (input.placeholder) placeholder(ctx, art, W)
-  ctx.save()
-  ctx.strokeStyle = 'rgba(10,9,8,.85)'
-  ctx.lineWidth = W * 0.003
-  ctx.strokeRect(art.x, art.y, art.w, art.h)
-  ctx.restore()
-
-  // name: wipe the printed name with the bar's own background, then write ours
-  const nameText = spec.name || f.name
-  if (nameText !== f.name) {
-    const n = SCAN.name
-    const x0 = Math.round(n.x0 * W)
-    const x1 = Math.round(n.x1 * W)
-    const y0 = Math.round(n.y0 * H)
-    const y1 = Math.round(n.y1 * H)
-    const data = ctx.getImageData(x0, y0, x1 - x0, y1 - y0)
-    const cols = x1 - x0
-    const rows = y1 - y0
-    // a column is "ink" when it has dark pixels (letters / symbols)
-    const ink: boolean[] = []
-    for (let cx = 0; cx < cols; cx++) {
-      let dark = 0
-      for (let ry = Math.round(rows * 0.15); ry < rows * 0.85; ry++) {
-        const i = (ry * cols + cx) * 4
-        if (data.data[i] + data.data[i + 1] + data.data[i + 2] < 210) dark++
-      }
-      ink.push(dark > 1)
-    }
-    // longest ink-free run = the empty bar between name and mana cost
-    let best = [0, 0]
-    for (let cx = 0, start = -1; cx <= cols; cx++) {
-      if (cx < cols && !ink[cx]) {
-        if (start < 0) start = cx
-      } else if (start >= 0) {
-        if (cx - start > best[1] - best[0]) best = [start, cx]
-        start = -1
-      }
-    }
-    const gapMid = Math.round((best[0] + best[1]) / 2)
-    const costStart = best[1]
-    if (best[1] - best[0] > 4) {
-      const src = x0 + gapMid
-      for (let cx = 0; cx < gapMid; cx++) ctx.drawImage(ctx.canvas, src, y0, 1, rows, x0 + cx, y0, 1, rows)
-    }
-    const maxW = costStart - W * 0.025
-    const s = fitFont(ctx, nameText, 700, H * 0.031, Math.max(W * 0.2, maxW - W * 0.01))
-    ctx.font = `700 ${s}px ${FONT}`
-    ctx.fillStyle = '#0f0d0b'
-    ctx.textBaseline = 'middle'
-    ctx.fillText(nameText, x0 + W * 0.012, (y0 + y1) / 2 + H * 0.001)
-    ctx.textBaseline = 'alphabetic'
-  }
-  if (spec.showOracleName && spec.name && spec.name.trim() !== spec.oracleName) {
-    const h = H * 0.031
-    const s = fitFont(ctx, spec.oracleName, 600, h * 0.62, W * 0.6, true)
-    ctx.font = `italic 600 ${s}px ${FONT}`
-    const tw = ctx.measureText(spec.oracleName).width
-    const plate = { x: W * 0.085, y: art.y + W * 0.012, w: tw + W * 0.05, h }
-    drawBar(ctx, plate, '#efece4', W * 0.75)
-    ctx.fillStyle = '#16120f'
-    ctx.textBaseline = 'middle'
-    ctx.fillText(spec.oracleName, plate.x + W * 0.025, plate.y + plate.h * 0.54)
-    ctx.textBaseline = 'alphabetic'
-  }
-  // flavor text override is not possible on a scan; info line: cover the printed credits
-  ctx.fillStyle = '#0c0b0b'
-  const hasBox = f.power != null || f.loyalty != null
-  // the printed credits start right under the frame – left of the P/T box they reach up to it
-  ctx.fillRect(W * 0.045, H * 0.9345, W * (hasBox ? 0.7 : 0.91), H * 0.052)
-  ctx.fillRect(W * 0.045, H * 0.9505, W * 0.91, H * 0.036)
-  drawInfo(ctx, W, H, input.scanCard ?? card, spec.artist, false, hasBox ? 0.745 : 0.94)
 }
