@@ -455,6 +455,17 @@ export function unit(s: GameState): UnitResult {
   }
   if (ii.pendingPlay) ii.pendingPlay = undefined
   if (ii.phase === 'mulligan') return mulliganUnit(s)
+  if (player(s, s.activePlayerId).eliminated) {
+    // the active player left the game: the rest of the turn is skipped
+    s.stack = s.stack.filter((x) => !player(s, x.controller).eliminated)
+    s.pending = null
+    clearCombat(s)
+    newTurn(s)
+    ii.stepStarted = false
+    s.priorityPlayerId = null
+    s.passed = []
+    return SILENT
+  }
   if (!ii.stepStarted) {
     ii.stepStarted = true
     return beginStep(s)
@@ -509,7 +520,8 @@ export function unit(s: GameState): UnitResult {
   if (res.error) {
     // could not do it after all → pass to avoid loops
     ii.pendingPlay = undefined
-    if (s.pending && s.pending.playerId === pid) s.pending = null
+    const pend = s.pending as Decision | null
+    if (pend && pend.playerId === pid) s.pending = null
     passPriority(s, pid)
     return SILENT
   }

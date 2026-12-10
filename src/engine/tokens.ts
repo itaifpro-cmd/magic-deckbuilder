@@ -73,7 +73,7 @@ export function tokenDefFromText(scriptName: string, text: string | null, image?
   // Forge "Types:" has no dash – split card types from subtypes ourselves
   const words = typesRaw.split(/\s+/)
   const cardTypes = new Set(['Creature', 'Artifact', 'Enchantment', 'Land', 'Planeswalker', 'Battle'])
-  const supers = words.filter((w) => w === 'Legendary' || w === 'Snow')
+  const supers: string[] = words.filter((w) => w === "Legendary" || w === "Snow")
   const types = words.filter((w) => cardTypes.has(w))
   const subs = words.filter((w) => !cardTypes.has(w) && !supers.includes(w))
   const [p, tough] = (parsed?.pt ?? '').split('/')

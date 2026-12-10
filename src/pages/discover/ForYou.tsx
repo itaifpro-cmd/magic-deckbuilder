@@ -106,8 +106,9 @@ export function ForYou({ compact = false }: { compact?: boolean }) {
               <h3 className="text-base font-semibold">Commander, die zu dir passen</h3>
               <p className="text-xs text-muted">Ähnlich zu den Commandern deiner Decks</p>
             </div>
-            <Link to="/advisor" className="flex items-center gap-1 text-sm text-gold hover:underline">
-              <Wand2 size={14} /> Mit KI verfeinern
+            <Link to="/advisor" className="flex shrink-0 items-center gap-1 whitespace-nowrap text-sm text-gold hover:underline">
+              <Wand2 size={14} /> <span className="max-sm:hidden">Mit KI verfeinern</span>
+              <span className="sm:hidden">KI-Berater</span>
             </Link>
           </div>
           <Carousel itemClassName="w-[38%] sm:w-[160px]">
