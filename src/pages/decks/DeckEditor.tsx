@@ -6,10 +6,7 @@ import { useEffect, useMemo, useState, type DragEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { clsx } from 'clsx'
 import { motion } from 'motion/react'
-import {
-  AlertTriangle, ArrowDownWideNarrow, ArrowUpNarrowWide, BarChart3, ChevronDown, Copy, Crown, Download, Layers, MoreHorizontal, Pencil, Plus,
-  Printer, Search, Shuffle, SlidersHorizontal, Swords, Trash2, Wand2, X,
-} from 'lucide-react'
+import { AlertTriangle, ArrowDownWideNarrow, ArrowUpNarrowWide, BarChart3, ChevronDown, Copy, Crown, Download, Layers, MoreHorizontal, Pencil, Plus, Printer, Search, Shuffle, SlidersHorizontal, Swords, Trash2, Wand2, X, Share2 } from 'lucide-react'
 import { Page } from '@/components/layout/AppShell'
 import { Button, IconButton } from '@/components/ui/Button'
 import { Chip, EmptyState, Segmented } from '@/components/ui/controls'
@@ -206,6 +203,9 @@ function Editor({ deck }: { deck: Deck }) {
             <Button variant="primary" icon={<Printer size={16} />} onClick={() => navigate(`/decks/${deck.id}/print`)}>
               Druckdatei
             </Button>
+            <Button icon={<Share2 size={16} />} onClick={() => setExportOpen(true)} className="hidden sm:inline-flex">
+              Teilen
+            </Button>
             <Button icon={<Wand2 size={16} />} onClick={() => setFranchise(true)}>
               Franchise
             </Button>
@@ -221,7 +221,7 @@ function Editor({ deck }: { deck: Deck }) {
                   <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
                   <div className="glass absolute right-0 z-50 mt-2 w-56 rounded-xl border border-white/10 p-1.5 shadow-2xl">
                     {[
-                      { icon: <Download size={16} />, label: 'Exportieren / Links', run: () => setExportOpen(true) },
+                      { icon: <Share2 size={16} />, label: 'Teilen / Exportieren', run: () => setExportOpen(true) },
                       { icon: <BarChart3 size={16} />, label: 'Statistik', run: () => setStatsOpen(true) },
                       { icon: <Shuffle size={16} />, label: 'Probehand', run: () => setHandOpen(true) },
                       { icon: <Swords size={16} />, label: 'Testspiel', run: () => navigate(`/play?deck=${deck.id}`) },

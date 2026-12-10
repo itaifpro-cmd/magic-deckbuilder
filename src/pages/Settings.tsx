@@ -8,6 +8,7 @@ import { clsx } from 'clsx'
 import {
   AppWindow,
   Check,
+  Cloud,
   Download,
   ExternalLink,
   HardDrive,
@@ -24,6 +25,7 @@ import {
   Wand2,
 } from 'lucide-react'
 import { Page, PageTitle } from '@/components/layout/AppShell'
+import { AccountPanel } from '@/components/account/Account'
 import { Button } from '@/components/ui/Button'
 import { Segmented, Spinner, TextInput, Toggle } from '@/components/ui/controls'
 import { Sheet } from '@/components/ui/Sheet'
@@ -40,6 +42,7 @@ import { useInstall } from '@/lib/install'
 import { autocomplete, cardImage, getCardByName } from '@/lib/scryfall'
 
 const SECTIONS = [
+  { id: 'konto', label: 'Konto & Sync', icon: Cloud },
   { id: 'profil', label: 'Profil', icon: User },
   { id: 'ai', label: 'KI (Claude)', icon: Sparkles },
   { id: 'deckbuilder', label: 'Deckbuilder', icon: Layers },
@@ -96,7 +99,7 @@ export default function SettingsPage() {
 
   return (
     <Page>
-      <PageTitle eyebrow="Einstellungen" title="Profil & Einstellungen" subtitle="Alles bleibt lokal in diesem Browser – sichere es mit einem Backup oder übertrage es auf ein anderes Gerät." />
+      <PageTitle eyebrow="Einstellungen" title="Profil & Einstellungen" subtitle="Ohne Konto bleibt alles lokal in diesem Browser – mit Konto auf allen Geräten." />
       <div className="lg:grid lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-8">
         <nav className="no-scrollbar sticky top-14 z-20 -mx-4 mb-5 flex gap-1.5 overflow-x-auto bg-bg/85 px-4 py-2 backdrop-blur md:top-16 lg:top-24 lg:mx-0 lg:mb-0 lg:block lg:h-fit lg:space-y-0.5 lg:bg-transparent lg:p-0 lg:backdrop-blur-none" aria-label="Abschnitte">
           {SECTIONS.map((s) => (
@@ -116,6 +119,7 @@ export default function SettingsPage() {
           ))}
         </nav>
         <div className="min-w-0 space-y-5">
+          <CloudSection flash={flash} />
           <ProfileSection flash={flash} />
           <AiSection flash={flash} />
           <DeckbuilderSection flash={flash} />
@@ -709,6 +713,16 @@ function AccountsSection({ flash }: { flash: string | null }) {
           </div>
         ))}
       </div>
+    </Section>
+  )
+}
+
+// ------------------------------------------------------------------ cloud account
+
+function CloudSection({ flash }: { flash: string | null }) {
+  return (
+    <Section id="konto" title="Konto & Sync" icon={<Cloud size={18} />} subtitle="Decks auf allen Geräten und Decks per Link teilen." flash={flash}>
+      <AccountPanel />
     </Section>
   )
 }

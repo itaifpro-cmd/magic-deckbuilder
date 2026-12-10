@@ -1,3 +1,4 @@
+import { ShareBlock } from './ShareBlock'
 import { useMemo, useState } from 'react'
 import { Copy, Download } from 'lucide-react'
 import { Sheet } from '@/components/ui/Sheet'
@@ -29,8 +30,9 @@ export function DeckExportSheet({ open, onClose, deck }: { open: boolean; onClos
     setTimeout(() => URL.revokeObjectURL(a.href), 2000)
   }
   return (
-    <Sheet open={open} onClose={onClose} title="Exportieren" wide>
+    <Sheet open={open} onClose={onClose} title="Teilen & Exportieren" wide>
       <div className="space-y-4">
+        <ShareBlock deck={deck} />
         <Segmented
           value={format}
           onChange={setFormat}

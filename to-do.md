@@ -30,9 +30,11 @@ Stand: 10.12.2026
   3. **Claude-Artefakt mit `room`-Capability:** Echtzeit-Räume gibt es dort. Artefakte blockieren aber externe Bilder (CSP `img-src 'self' data: blob:`). Kartenbilder müssten über die Artefakt-Assets laufen – für alle Karten unrealistisch.
 - Lobby, Invite-Link, Reconnect und Zuschauer-Modus müssen noch gebaut werden.
 
-### Cloud-Sync der Decks
-- Decks, Spieler und Spielstände liegen lokal (IndexedDB/localStorage). Backup gibt es als JSON-Export und -Import.
-- Für geräteübergreifenden Sync: Supabase/Firebase oder ein GitHub-Gist-Sync mit eigenem Token.
+### Konten, Cloud-Sync & Teilen (Firebase) – Code fertig, Projekt muss angelegt werden
+- Umgesetzt: Login (Google/E-Mail), Sync von Decks, Lieblingsdrucken, Favoriten, KI-Spielern und Einstellungen, Decks per Link teilen, Firebase-Hosting-Workflow, Sicherheitsregeln.
+- **Offen:** Firebase-Projekt anlegen und Konfiguration eintragen → Anleitung in `FIREBASE.md`.
+- Noch nicht synchronisiert: Spielstände (bleiben auf dem Gerät).
+- Ideen: öffentliche Profilseiten, „Decks der Community“ beim Entdecken (Liste aus `shared/`), Likes/Views, Online-Multiplayer über Firestore-Echtzeit.
 
 ---
 
