@@ -5,7 +5,7 @@
 
 /*
   Command Zone design tokens – dark only.
-  Ground: deep blue-black. Accent: forged gold. MTG colour pips for identity.
+  Ground: deep blue-black. Accent: turquoise. MTG colour pips for identity.
 */
 @theme {
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
@@ -69,14 +69,15 @@
 
 /* Accent palette – change here only */
 :root {
-  --acc-rgb: 240 181 74;
-  --acc2-rgb: 255 213 138;
-  --acc-deep-rgb: 184 97 29;
-  --acc-hi: #ffe7b5;
-  --acc-d0: #c9762a;
-  --acc-d1: #a9561a;
-  --acc-d2: #7a3a10;
-  --on-acc: #1b1206;
+  /* Türkis */
+  --acc-rgb: 61 214 198;
+  --acc2-rgb: 154 240 229;
+  --acc-deep-rgb: 18 138 128;
+  --acc-hi: #d5fbf6;
+  --acc-d0: #1fb3a5;
+  --acc-d1: #128a80;
+  --acc-d2: #0b5c55;
+  --on-acc: #04201d;
 }
 
 @layer base {

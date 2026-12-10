@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import { DEFAULT_ACCENT, type AccentId } from '@/lib/accent'
 
 export interface Settings {
   /** Speed of AI turns / animations in the game */
@@ -17,6 +18,8 @@ export interface Settings {
   sound: boolean
   /** Centre-screen announcements for casts, resolutions, attacks … in the game */
   eventSpotlight: 'full' | 'compact' | 'off'
+  /** UI accent colour */
+  accent: AccentId
 }
 
 interface SettingsState extends Settings {
@@ -35,6 +38,7 @@ export const useSettings = create<SettingsState>()(
       hoverPreview: true,
       sound: false,
       eventSpotlight: 'full',
+      accent: DEFAULT_ACCENT,
       set: (patch) => set(patch),
     }),
     { name: 'mf-settings', version: 1 },

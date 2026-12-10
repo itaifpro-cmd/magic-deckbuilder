@@ -11,6 +11,7 @@ import type { CardId } from '@/engine/types'
 import { useCardHover } from '@/components/cards/CardPreview'
 import { cardImageOf, cardName, defOf, viewOf } from '../engineSafe'
 import { dropClass, lastPointerType, mergeHandlers, useDraggable, useDropState, useIsDragging } from '../dnd'
+import { LogoMark } from '@/components/brand/LogoMark'
 import { useBoard } from './context'
 
 export const CARD_RATIO = 680 / 488
@@ -262,7 +263,7 @@ export function CardBack({ className, style }: { className?: string; style?: Rea
         ...style,
       }}
     >
-      <img src="./icons/logo.svg" alt="" className="absolute left-1/2 top-1/2 w-[46%] -translate-x-1/2 -translate-y-1/2 opacity-80" />
+      <LogoMark className="absolute left-1/2 top-1/2 w-[46%] -translate-x-1/2 -translate-y-1/2 opacity-80" />
     </div>
   )
 }

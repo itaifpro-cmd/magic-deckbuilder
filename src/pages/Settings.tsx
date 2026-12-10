@@ -17,6 +17,7 @@ import {
   Layers,
   Link2,
   Lock,
+  Palette,
   Sparkles,
   Swords,
   Trash2,
@@ -33,6 +34,8 @@ import { toast } from '@/components/ui/toast'
 import { useAsync } from '@/hooks/useAsync'
 import { PLAYER_COLORS, usePlayers } from '@/store/players'
 import { useSettings } from '@/store/settings'
+import { ACCENTS, type AccentId } from '@/lib/accent'
+import { LogoMark } from '@/components/brand/LogoMark'
 import { useDecks } from '@/store/decks'
 import { usePrints } from '@/store/prints'
 import { useGames } from '@/store/games'
@@ -44,6 +47,7 @@ import { autocomplete, cardImage, getCardByName } from '@/lib/scryfall'
 const SECTIONS = [
   { id: 'konto', label: 'Konto & Sync', icon: Cloud },
   { id: 'profil', label: 'Profil', icon: User },
+  { id: 'darstellung', label: 'Darstellung', icon: Palette },
   { id: 'ai', label: 'KI (Claude)', icon: Sparkles },
   { id: 'deckbuilder', label: 'Deckbuilder', icon: Layers },
   { id: 'spiel', label: 'Spiel', icon: Swords },
@@ -121,6 +125,7 @@ export default function SettingsPage() {
         <div className="min-w-0 space-y-5">
           <CloudSection flash={flash} />
           <ProfileSection flash={flash} />
+          <AppearanceSection flash={flash} />
           <AiSection flash={flash} />
           <DeckbuilderSection flash={flash} />
           <GameSection flash={flash} />
@@ -375,6 +380,46 @@ function AiSection({ flash }: { flash: string | null }) {
 }
 
 // ------------------------------------------------------------------ deckbuilder & game
+
+function AppearanceSection({ flash }: { flash: string | null }) {
+  const accent = useSettings((s) => s.accent)
+  const set = useSettings((s) => s.set)
+  return (
+    <Section id="darstellung" title="Darstellung" icon={<Palette size={18} />} subtitle="Akzentfarbe für Buttons, Hervorhebungen und Logo" flash={flash}>
+      <div className="grid grid-cols-4 gap-2 sm:grid-cols-7">
+        {(Object.keys(ACCENTS) as AccentId[]).map((id) => {
+          const p = ACCENTS[id]
+          const on = accent === id
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => set({ accent: id })}
+              aria-pressed={on}
+              className={clsx(
+                'group flex flex-col items-center gap-2 rounded-xl border px-1 py-3 text-xs transition',
+                on ? 'border-gold/60 bg-gold/10 text-ink' : 'border-line bg-surface text-ink-2 hover:border-line-strong hover:bg-surface-2',
+              )}
+            >
+              <span
+                className="relative grid h-9 w-9 place-items-center rounded-full shadow-[inset_0_1px_0_rgba(255,255,255,.35)]"
+                style={{ background: `linear-gradient(180deg, rgb(${p.acc2}), rgb(${p.acc}) 55%, rgb(${p.deep}))` }}
+              >
+                {on && <Check size={16} style={{ color: p.on }} strokeWidth={3} />}
+              </span>
+              <span className="font-medium">{p.label}</span>
+            </button>
+          )
+        })}
+      </div>
+      <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-line bg-bg-2 p-3">
+        <LogoMark className="h-8 w-8" />
+        <span className="font-logo text-[17px] font-semibold text-gold-gradient">Command Zone</span>
+        <span className="ml-auto inline-flex h-9 items-center rounded-lg bg-gradient-to-b from-gold-2 to-gold px-3 text-sm font-semibold text-on-gold">Vorschau</span>
+      </div>
+    </Section>
+  )
+}
 
 function DeckbuilderSection({ flash }: { flash: string | null }) {
   const s = useSettings()
