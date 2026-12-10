@@ -99,3 +99,6 @@ Stand: 10.12.2026
 ## Set-Bilder
 - Set-Kacheln zeigen weiterhin Karten-Artwork (repräsentative Karte, Token-/Art-Series-/Promo-Sets nehmen das Bild ihres Haupt-Sets). Echte Produktbilder (Display, Booster, Bundle) bräuchten eine Produktliste je Set (z. B. MTGJSON `sealedProduct` mit TCGplayer-IDs) – noch nicht umgesetzt.
 
+
+## Spieler-Decks: Views / Bewertungen
+- EDHRECs Deck-Tabelle hat keine Views oder Likes. Archidekts Deck-Suche liefert `viewCount`, Kommentare, Primer und „theorycrafted“, erlaubt aber keine Browser-Anfragen von fremden Seiten (CORS). Für echte View-Sortierung in der App bräuchte es einen kleinen Proxy (z. B. Firebase Function). Bis dahin: Link „Meistgesehen auf Archidekt“ + Filter „Nur spielfertige“.

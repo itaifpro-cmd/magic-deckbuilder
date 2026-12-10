@@ -2,10 +2,14 @@
  * Real decks of players for a commander (EDHREC's deck table): date, price, bracket, tags and the
  * card-type mix of every single deck, filterable by bracket / budget / theme and sortable.
  * The full list of a deck opens on EDHREC (its deck preview is not available to other sites).
+ *
+ * Quality filter (on by default): EDHREC has no views or ratings, so it hides what is clearly not a
+ * finished, playable deck – incomplete lists and odd land counts. "Meistgesehen" links to Archidekt's
+ * search sorted by views (its API does not allow requests from other websites).
  */
 import { useMemo, useState } from 'react'
 import { clsx } from 'clsx'
-import { ArrowDownWideNarrow, ExternalLink, Layers, Users } from 'lucide-react'
+import { ArrowDownWideNarrow, ExternalLink, Eye, Layers, ShieldCheck, Users } from 'lucide-react'
 import { Chip, Spinner } from '@/components/ui/controls'
 import { useAsync } from '@/hooks/useAsync'
 import { EDHREC_BRACKETS, getCommanderDecks, type EdhrecTag, type EdhrecUserDeck } from '@/lib/edhrec'
@@ -20,6 +24,16 @@ const SORTS: { value: Sort; label: string }[] = [
   { value: 'salt', label: 'Salzigste' },
 ]
 const STEP = 30
+
+/** A finished, playable list: 98–100 cards besides the commander(s) and a sane land count. */
+export function isPlayableDeck(d: Pick<EdhrecUserDeck, 'types'>): boolean {
+  const t = d.types
+  const total = t.creature + t.instant + t.sorcery + t.artifact + t.enchantment + t.planeswalker + t.battle + t.land
+  return total >= 97 && total <= 100 && t.land >= 28 && t.land <= 43
+}
+
+const archidektSearch = (commander: string) =>
+  `https://archidekt.com/search/decks?${new URLSearchParams({ commanderName: commander, deckFormat: '3', orderBy: '-viewCount' })}`
 /** bytes per table row on EDHREC (to warn before multi-MB downloads) */
 const ROW_BYTES = 250
 
@@ -56,6 +70,7 @@ export function CommanderUserDecks({
   const [variant, setVariant] = useState<string>(() => (big ? topBracket || 'budget' : ''))
   const [sort, setSort] = useState<Sort>('new')
   const [tag, setTag] = useState('')
+  const [quality, setQuality] = useState(true)
   const [shown, setShown] = useState(STEP)
   const q = useAsync(() => getCommanderDecks(name, variant || undefined), [name, variant])
   const select = (v: string) => {
@@ -66,6 +81,7 @@ export function CommanderUserDecks({
 
   const decks = useMemo(() => {
     let list = q.data?.decks ?? []
+    if (quality) list = list.filter(isPlayableDeck)
     if (tag) list = list.filter((d) => d.tags.includes(tag))
     const sorted = [...list]
     if (sort === 'cheap') sorted.sort((a, b) => a.price - b.price)
@@ -73,7 +89,8 @@ export function CommanderUserDecks({
     else if (sort === 'salt') sorted.sort((a, b) => (b.salt ?? 0) - (a.salt ?? 0))
     else sorted.sort((a, b) => b.date.localeCompare(a.date))
     return sorted
-  }, [q.data, tag, sort])
+  }, [q.data, tag, sort, quality])
+  const hiddenByQuality = useMemo(() => (quality ? (q.data?.decks ?? []).filter((d) => !isPlayableDeck(d) && (!tag || d.tags.includes(tag))).length : 0), [q.data, quality, tag])
 
   // tags players gave their decks (within the loaded selection)
   const deckTags = useMemo(() => {
@@ -110,7 +127,17 @@ export function CommanderUserDecks({
             Einzelne Decks{numDecks ? ` (insgesamt ${formatDecks(numDecks)})` : ''} der letzten zwei Jahre auf EDHREC. Die komplette Liste öffnet sich auf EDHREC, dort geht es auch zum Original bei Moxfield oder Archidekt.
           </p>
         </div>
-        <label className="flex items-center gap-1.5 text-xs text-muted">
+        <div className="flex flex-wrap items-center gap-2">
+          <a
+            href={archidektSearch(name)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-surface-2 px-2.5 text-xs text-ink-2 ring-1 ring-line hover:text-gold-2 hover:ring-gold/40"
+            title="Decks zu diesem Commander auf Archidekt, sortiert nach Aufrufen – viel gesehene, gepflegte Listen"
+          >
+            <Eye size={14} /> Meistgesehen auf Archidekt <ExternalLink size={12} />
+          </a>
+          <label className="flex items-center gap-1.5 text-xs text-muted">
           <ArrowDownWideNarrow size={14} />
           <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} className="h-8 rounded-lg bg-surface-2 px-2 text-sm text-ink ring-1 ring-line outline-none" aria-label="Sortieren">
             {SORTS.map((s) => (
@@ -119,10 +146,22 @@ export function CommanderUserDecks({
               </option>
             ))}
           </select>
-        </label>
+          </label>
+        </div>
       </div>
 
       <div className="no-scrollbar -mx-4 mb-2 flex items-center gap-1.5 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
+        <Chip
+          active={quality}
+          onClick={() => {
+            setQuality((v) => !v)
+            setShown(STEP)
+          }}
+          title="Blendet unfertige Listen aus: weniger als 98 Karten neben dem Commander, oder unter 28 bzw. über 43 Länder"
+        >
+          <ShieldCheck size={13} /> Nur spielfertige
+        </Chip>
+        <span className="mx-1 hidden h-5 w-px shrink-0 bg-line sm:block" />
         <Chip active={variant === ''} onClick={() => select('')} title={numDecks ? `Alle Decks laden (${mb(numDecks)})` : 'Alle Decks'}>
           Alle{big && numDecks ? <span className="text-[11px] text-muted">{mb(numDecks)}</span> : null}
         </Chip>
@@ -185,6 +224,11 @@ export function CommanderUserDecks({
           {summary && (
             <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
               <span className="font-medium text-ink-2">{decks.length.toLocaleString('de-DE')} Decks</span>
+              {hiddenByQuality > 0 && (
+                <button type="button" onClick={() => setQuality(false)} className="hover:text-ink" title="Ausgeblendete, unfertige Listen trotzdem zeigen">
+                  {hiddenByQuality.toLocaleString('de-DE')} unfertige ausgeblendet
+                </button>
+              )}
               <span>Median-Preis {usd(summary.price)}</span>
               <span>{summary.lands} Länder</span>
               <span>{summary.creatures} Kreaturen</span>
