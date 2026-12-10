@@ -158,7 +158,14 @@ export function useCardPreview() {
 }
 
 /** Spreadable handlers: hover preview (mouse) + long-press zoom (touch). */
-export function useCardHover(data: PreviewData | null | undefined, opts: { longPress?: boolean } = {}) {
+export function useCardHover(
+  data: PreviewData | null | undefined,
+  opts: {
+    longPress?: boolean
+    /** Context menu: right-click (mouse) / long-press (touch) call this instead of zooming. */
+    onMenu?: (x: number, y: number, touch: boolean) => void
+  } = {},
+) {
   const ctx = useCardPreview()
   const lp = useRef<{ t: number; x: number; y: number } | null>(null)
   const fired = useRef(false)
@@ -186,10 +193,13 @@ export function useCardHover(data: PreviewData | null | undefined, opts: { longP
         fired.current = false
         if (e.pointerType !== 'mouse' && longPress) {
           clear()
+          const x = e.clientX
+          const y = e.clientY
           const t = window.setTimeout(() => {
             fired.current = true
             navigator.vibrate?.(10)
-            ctx.open(data)
+            if (opts.onMenu) opts.onMenu(x, y, true)
+            else ctx.open(data)
           }, 420)
           lp.current = { t, x: e.clientX, y: e.clientY }
         }
@@ -197,7 +207,14 @@ export function useCardHover(data: PreviewData | null | undefined, opts: { longP
       onPointerUp: clear,
       onPointerCancel: clear,
       onContextMenu: (e: React.MouseEvent) => {
-        if (fired.current || (e.nativeEvent as PointerEvent).pointerType !== 'mouse') e.preventDefault()
+        const pt = (e.nativeEvent as PointerEvent).pointerType
+        if (opts.onMenu && !fired.current && (pt === 'mouse' || pt === undefined || pt === '')) {
+          e.preventDefault()
+          ctx.hide()
+          opts.onMenu(e.clientX, e.clientY, false)
+          return
+        }
+        if (fired.current || pt !== 'mouse') e.preventDefault()
       },
       onClickCapture: (e: React.MouseEvent) => {
         if (fired.current) {
@@ -207,5 +224,5 @@ export function useCardHover(data: PreviewData | null | undefined, opts: { longP
         }
       },
     }
-  }, [data?.image, data?.name, data?.backImage, data?.extra, ctx, clear, longPress])
+  }, [data?.image, data?.name, data?.backImage, data?.extra, ctx, clear, longPress, opts.onMenu])
 }

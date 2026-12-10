@@ -28,7 +28,7 @@ export function Segmented<T extends string>({
           aria-selected={value === o.value}
           onClick={() => onChange(o.value)}
           className={clsx(
-            'relative flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg font-medium transition-colors',
+            'relative flex flex-auto items-center justify-center gap-1.5 whitespace-nowrap rounded-lg font-medium transition-colors',
             size === 'sm' ? 'h-7 px-2.5 text-xs' : 'h-8 px-3.5 text-sm',
             value === o.value ? 'text-ink' : 'text-muted hover:text-ink-2',
           )}

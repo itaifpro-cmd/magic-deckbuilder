@@ -2,6 +2,8 @@ import { lazy, Suspense } from 'react'
 import { HashRouter, Route, Routes, useLocation } from 'react-router'
 import { AppShell } from '@/components/layout/AppShell'
 import { CardPreviewProvider } from '@/components/cards/CardPreview'
+import { CardMenuProvider } from '@/components/cards/CardContextMenu'
+import { PrintPickerHost } from '@/components/deck/PrintPicker'
 import { Toaster } from '@/components/ui/toast'
 import { CardDetailModal } from '@/components/CardDetailModal'
 import { CommandPalette } from '@/components/CommandPalette'
@@ -13,7 +15,12 @@ const CommanderDetail = lazy(() => import('@/pages/commander/CommanderDetail'))
 const DecksPage = lazy(() => import('@/pages/decks/DecksPage'))
 const DeckEditor = lazy(() => import('@/pages/decks/DeckEditor'))
 const NewsPage = lazy(() => import('@/pages/news/NewsPage'))
-const SetDetail = lazy(() => import('@/pages/news/SetDetail'))
+const SetDetail = lazy(() => import('@/pages/sets/SetDetail'))
+const CardsPage = lazy(() => import('@/pages/cards/CardsPage'))
+const SetsPage = lazy(() => import('@/pages/sets/SetsPage'))
+const DiscoverPage = lazy(() => import('@/pages/discover/DiscoverPage'))
+const AdvisorPage = lazy(() => import('@/pages/advisor/AdvisorPage'))
+const DeckPrint = lazy(() => import('@/pages/decks/DeckPrint'))
 const SettingsPage = lazy(() => import('@/pages/Settings'))
 const PlayHub = lazy(() => import('@/pages/play/PlayHub'))
 const GamePage = lazy(() => import('@/pages/play/GamePage'))
@@ -43,10 +50,15 @@ function ShellRoutes() {
       <Suspense fallback={<Fallback />}>
         <Routes>
           <Route path="/" element={<Home />} />
+          <Route path="/cards" element={<CardsPage />} />
+          <Route path="/sets" element={<SetsPage />} />
+          <Route path="/discover" element={<DiscoverPage />} />
+          <Route path="/advisor" element={<AdvisorPage />} />
           <Route path="/commander" element={<CommanderBrowse />} />
           <Route path="/commander/:slug" element={<CommanderDetail />} />
           <Route path="/decks" element={<DecksPage />} />
           <Route path="/decks/:id" element={<DeckEditor />} />
+          <Route path="/decks/:id/print" element={<DeckPrint />} />
           <Route path="/play" element={<PlayHub />} />
           <Route path="/news" element={<NewsPage />} />
           <Route path="/sets/:code" element={<SetDetail />} />
@@ -62,10 +74,13 @@ export default function App() {
   return (
     <HashRouter>
       <CardPreviewProvider>
-        <ShellRoutes />
-        <CardDetailModal />
-        <CommandPalette />
-        <Toaster />
+        <CardMenuProvider>
+          <ShellRoutes />
+          <CardDetailModal />
+          <CommandPalette />
+          <PrintPickerHost />
+          <Toaster />
+        </CardMenuProvider>
       </CardPreviewProvider>
     </HashRouter>
   )

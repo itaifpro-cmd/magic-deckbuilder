@@ -180,6 +180,18 @@ export interface CardInstance {
   activatedThisTurn?: boolean
   /** Free text sticky note set by players */
   note?: string
+  /** Order in which permanents entered (legend rule keeps the newest). */
+  timestamp?: number
+  /** Turn number the card entered its current zone. */
+  enteredTurn?: number
+  /** Adventurer card exiled "on an adventure" – may be cast from exile. */
+  onAdventure?: boolean
+  /** Face used when cast / played (MDFC, adventure, split). */
+  castFace?: 0 | 1
+  /** Exile instead of any other zone when it leaves the stack (flashback). */
+  exileOnLeave?: boolean
+  /** Activations per ability index this turn (activation limits / AI loop guard). */
+  abilityUses?: Record<number, number>
 }
 
 /** Characteristics after applying counters, statics and modifiers. */
@@ -257,7 +269,16 @@ export type Decision =
   | (DecisionBase & { kind: 'declareAttackers'; candidates: CardId[] })
   | (DecisionBase & { kind: 'declareBlockers'; candidates: CardId[]; attackers: CardId[] })
   | (DecisionBase & { kind: 'chooseTargets'; requirements: TargetRequirement[] })
-  | (DecisionBase & { kind: 'chooseCards'; cardIds: CardId[]; min: number; max: number; zone?: ZoneName; reveal?: boolean })
+  | (DecisionBase & {
+      kind: 'chooseCards'
+      cardIds: CardId[]
+      min: number
+      max: number
+      zone?: ZoneName
+      reveal?: boolean
+      /** what the choice is for – lets the UI phrase buttons and the AI pick well */
+      purpose?: 'search' | 'discard' | 'sacrifice' | 'dig' | 'putBack' | 'exile' | 'return' | 'destroy' | 'other'
+    })
   | (DecisionBase & { kind: 'chooseMode'; options: string[]; min: number; max: number })
   | (DecisionBase & { kind: 'chooseNumber'; min: number; max: number })
   | (DecisionBase & { kind: 'chooseColor'; options: ManaColor[] })
@@ -291,7 +312,7 @@ export type GameAction =
   /** Human convenience: pass until the next own main phase / until something happens. */
   | { type: 'passUntil'; playerId: PlayerId; until: 'endOfTurn' | 'myTurn' | 'nextStep' }
   // regular plays
-  | { type: 'playLand'; playerId: PlayerId; cardId: CardId }
+  | { type: 'playLand'; playerId: PlayerId; cardId: CardId; face?: 0 | 1 }
   | { type: 'cast'; playerId: PlayerId; cardId: CardId; targets?: TargetRef[]; xValue?: number; modes?: number[]; alternative?: string; face?: 0 | 1 }
   | { type: 'activate'; playerId: PlayerId; cardId: CardId; abilityIndex: number; targets?: TargetRef[]; xValue?: number }
   | { type: 'tapForMana'; playerId: PlayerId; cardId: CardId; color?: ManaColor }
@@ -442,6 +463,8 @@ export interface GameState {
   rules: GameRules
   nextId: number
   stats: Record<PlayerId, PlayerStats>
+  /** Engine-internal bookkeeping (pending triggers, mulligan order, …). JSON, opaque to the UI. */
+  internal?: unknown
 }
 
 // ------------------------------------------------------------------ setup
@@ -481,6 +504,8 @@ export interface PlayOption {
   requirements?: TargetRequirement[]
   /** e.g. 'overload', 'flashback', 'adventure' */
   alternative?: string
+  /** Face to use (1 = back face / adventure / right half). Pass it on to cast/playLand. */
+  face?: 0 | 1
 }
 
 export type PlayableMap = Record<CardId, PlayOption[]>

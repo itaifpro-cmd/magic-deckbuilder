@@ -1,9 +1,39 @@
-import { Page, PageTitle } from '@/components/layout/AppShell'
+import { useParams, Link } from 'react-router'
+import { ArrowLeft } from 'lucide-react'
+import { useGameController } from '@/game/useGameController'
+import { Board } from '@/game/board/Board'
+import { ResultScreen } from '@/game/ResultScreen'
+import { Spinner } from '@/components/ui/controls'
+import type { GameState } from '@/engine/types'
 
 export default function GamePage() {
+  const { id = '' } = useParams()
+  const ctrl = useGameController(id)
+
+  if (!ctrl.state) {
+    return (
+      <div className="grid h-dvh place-items-center bg-bg p-6 text-center">
+        {ctrl.error ? (
+          <div className="space-y-3">
+            <p className="text-ink-2">{ctrl.error}</p>
+            <Link to="/play" className="inline-flex items-center gap-2 text-gold-2 hover:underline">
+              <ArrowLeft size={16} /> Zur Spielübersicht
+            </Link>
+          </div>
+        ) : (
+          <div className="flex flex-col items-center gap-3 text-sm text-muted">
+            <Spinner />
+            Lade Partie…
+          </div>
+        )}
+      </div>
+    )
+  }
+
   return (
-    <Page>
-      <PageTitle title="Spiel" subtitle="Wird gebaut…" />
-    </Page>
+    <>
+      <Board ctrl={ctrl as typeof ctrl & { state: GameState }} />
+      {ctrl.state.finished && <ResultScreen state={ctrl.state} />}
+    </>
   )
 }

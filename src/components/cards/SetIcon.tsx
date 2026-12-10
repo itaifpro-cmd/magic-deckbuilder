@@ -1,5 +1,7 @@
 import { clsx } from 'clsx'
 import { RARITY_COLOR, setIconUrl } from '@/lib/scryfall'
+import { useEffect } from 'react'
+import { ensureSetIcons, knownSetIcon, useSetIconsReady } from '@/lib/setIcons'
 
 /**
  * Set symbol rendered as CSS mask so it can be tinted by rarity (like on real cards).
@@ -20,7 +22,12 @@ export function SetIcon({
   /** explicit svg url (Scryfall icon_svg_uri) */
   src?: string
 }) {
-  const url = src ?? setIconUrl(code)
+  // child sets (promos, Secret Lair, …) often share another set's icon file – resolve via the cached set list
+  const ready = useSetIconsReady()
+  useEffect(() => {
+    if (!src) void ensureSetIcons()
+  }, [src])
+  const url = src ?? knownSetIcon(code) ?? (ready ? setIconUrl(code) : undefined)
   const bg = RARITY_COLOR[rarity] ?? RARITY_COLOR.common
   return (
     <span
@@ -32,8 +39,9 @@ export function SetIcon({
         width: size,
         height: size,
         background: bg,
-        WebkitMaskImage: `url("${url}")`,
-        maskImage: `url("${url}")`,
+        WebkitMaskImage: url ? `url("${url}")` : undefined,
+        maskImage: url ? `url("${url}")` : undefined,
+        opacity: url ? undefined : 0,
         WebkitMaskSize: 'contain',
         maskSize: 'contain',
         WebkitMaskRepeat: 'no-repeat',

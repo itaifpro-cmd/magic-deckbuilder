@@ -1,9 +1,392 @@
-import { Page, PageTitle } from '@/components/layout/AppShell'
+/**
+ * /commander/:slug – everything about one commander: EDHREC stats, average deck (with theme,
+ * budget and bracket variants) as images, "Franchise-only" check, card recommendations,
+ * similar commanders, combos and articles. One click to take the deck over or print it.
+ */
+import { useMemo, useState, type ReactNode } from 'react'
+import { Link, useParams, useSearchParams } from 'react-router'
+import { clsx } from 'clsx'
+import { AnimatePresence, motion } from 'motion/react'
+import { ArrowLeft, Crown, Download, ExternalLink, Flame, Printer, Sparkles, Trophy, Wand2 } from 'lucide-react'
+import { Page } from '@/components/layout/AppShell'
+import { Button } from '@/components/ui/Button'
+import { Chip, Segmented, Spinner } from '@/components/ui/controls'
+import { ErrorState } from '@/components/ui/ErrorState'
+import { Carousel } from '@/components/ui/Carousel'
+import { CardImage } from '@/components/cards/CardImage'
+import { CardTile } from '@/components/cards/CardTile'
+import { ColorPips } from '@/components/cards/ColorPips'
+import { SetIcon } from '@/components/cards/SetIcon'
+import { ExternalLinks } from '@/components/ExternalLinks'
+import { FranchisePicker } from '@/components/search/FilterPanel'
+import { useAsync } from '@/hooks/useAsync'
+import { EDHREC_BRACKETS, commanderCardLists, edhrecSlug, getAverageDeckDetailed, getCommanderPage, type EdhrecCommanderPage } from '@/lib/edhrec'
+import { cardImage, getCardsByNames, imageById, type Color } from '@/lib/scryfall'
+import { cardLinks, deckLinks } from '@/lib/links'
+import { getFranchise } from '@/lib/franchises'
+import { applyCoverageToDeck, franchiseCoverage, type Coverage } from '@/lib/franchiseCoverage'
+import { DeckImageList, ListCardTile, PerRowSlider, formatDecks, useEdhrecDeckCreate, usePerRow } from '@/pages/discover/shared'
+
+interface Variant {
+  value: string
+  label: string
+  group: 'base' | 'bracket' | 'theme'
+}
 
 export default function CommanderDetail() {
+  const { slug = '' } = useParams()
+  const [params, setParams] = useSearchParams()
+  const variant = params.get('v') ?? ''
+  const setVariant = (v: string) => {
+    const next = new URLSearchParams(params)
+    if (v) next.set('v', v)
+    else next.delete('v')
+    setParams(next, { replace: true })
+  }
+
+  const pageQ = useAsync(() => getCommanderPage(slug), [slug])
+  const page = pageQ.data
+  const name = page?.header?.replace(/\s*\(Commander\)\s*$/i, '') ?? params.get('name') ?? slug.replace(/-/g, ' ')
+
+  const variants = useMemo<Variant[]>(() => {
+    const out: Variant[] = [
+      { value: '', label: 'Durchschnitt', group: 'base' },
+      { value: 'budget', label: 'Budget', group: 'base' },
+      { value: 'expensive', label: 'High-End', group: 'base' },
+    ]
+    const bc = page?.bracketCounts ?? {}
+    for (const b of EDHREC_BRACKETS) if ((bc[String(b.n)] ?? 0) >= 20) out.push({ value: b.value, label: `${b.n} · ${b.label}`, group: 'bracket' })
+    for (const t of (page?.tags ?? []).slice(0, 10)) out.push({ value: t.slug, label: t.value, group: 'theme' })
+    return out
+  }, [page])
+  const variantLabel = variants.find((v) => v.value === variant)?.label
+
+  const deckQ = useAsync(() => getAverageDeckDetailed(slug, variant || undefined), [slug, variant])
+  const deck = deckQ.data
+  const [perRow, setPerRow] = usePerRow('commander', 8)
+  const { create, isBusy } = useEdhrecDeckCreate()
+
+  if (pageQ.error && !page)
+    return (
+      <Page>
+        <BackLink />
+        <ErrorState error={`Für „${name}“ gibt es (noch) keine EDHREC-Seite. Neue oder sehr seltene Commander haben oft noch keine Daten.`} onRetry={pageQ.reload} />
+      </Page>
+    )
+
+  const cardId = page?.cardId ?? deck?.commanderIds[0]
+  const identity = (page?.colorIdentity ?? []) as Color[]
+  const bracketTotal = Object.values(page?.bracketCounts ?? {}).reduce((a, b) => a + b, 0)
+
   return (
     <Page>
-      <PageTitle title="Commander" subtitle="Wird gebaut…" />
+      <BackLink />
+
+      {/* ---------------------------------------------------------------- hero */}
+      <header className="relative mb-8 overflow-hidden rounded-3xl border border-line bg-surface">
+        {cardId && <img src={imageById(cardId, 'art_crop')} alt="" className="absolute inset-0 h-full w-full scale-110 object-cover opacity-25 blur-2xl" />}
+        <div className="absolute inset-0 bg-gradient-to-r from-bg via-bg/85 to-bg/40" />
+        <div className="relative flex flex-col gap-6 p-5 md:flex-row md:p-8">
+          <div className="mx-auto w-52 shrink-0 md:mx-0 md:w-60">
+            {cardId ? <CardImage card={{ name, id: cardId, image: imageById(cardId, 'large') }} eager /> : <div className="card-frame skeleton rounded-[4.75%/3.5%]" />}
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="mb-1 flex items-center gap-2 text-sm font-medium text-gold">
+              <Crown size={15} /> Commander
+            </div>
+            <h1 className="text-[28px] font-semibold leading-tight tracking-tight md:text-4xl">{name}</h1>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              {identity.length > 0 && <ColorPips colors={identity} size={18} />}
+              {page?.numDecks != null && <Stat icon={<Trophy size={13} />}>{formatDecks(page.numDecks)}</Stat>}
+              {page?.rank != null && <Stat icon={<Sparkles size={13} />}>Rang #{page.rank}</Stat>}
+              {page?.salt != null && (
+                <Stat icon={<Flame size={13} />} title="Salt-Score: wie sehr Gegner diese Karte hassen (0–4)">
+                  Salt {page.salt.toFixed(2)}
+                </Stat>
+              )}
+            </div>
+
+            {bracketTotal > 0 && (
+              <div className="mt-4 max-w-md">
+                <div className="mb-1 text-xs text-muted">Bracket-Verteilung der Decks</div>
+                <div className="flex h-2.5 overflow-hidden rounded-full bg-surface-3">
+                  {EDHREC_BRACKETS.map((b, i) => {
+                    const n = page!.bracketCounts[String(b.n)] ?? 0
+                    return <div key={b.value} title={`${b.n} · ${b.label}: ${Math.round((100 * n) / bracketTotal)} %`} style={{ width: `${(100 * n) / bracketTotal}%`, opacity: 0.45 + i * 0.13 }} className="h-full bg-gold first:rounded-l-full last:rounded-r-full" />
+                  })}
+                </div>
+                <div className="mt-1 flex justify-between text-[10px] text-muted">
+                  {EDHREC_BRACKETS.map((b) => (
+                    <span key={b.value}>{b.n}</span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="mt-5 flex flex-wrap gap-2">
+              <Button variant="primary" icon={<Download size={16} />} loading={isBusy(name, variant || undefined, 'open')} onClick={() => create(name, variant || undefined, variantLabel !== 'Durchschnitt' ? variantLabel : undefined, 'open')}>
+                Als Deck übernehmen
+              </Button>
+              <Button variant="secondary" icon={<Printer size={16} />} loading={isBusy(name, variant || undefined, 'print')} onClick={() => create(name, variant || undefined, variantLabel !== 'Durchschnitt' ? variantLabel : undefined, 'print')}>
+                Drucken
+              </Button>
+              <FranchiseCheck name={name} variant={variant} variantLabel={variantLabel} deckCards={deck?.groups.flatMap((g) => g.cards) ?? []} commanderIds={deck?.commanderIds ?? []} />
+            </div>
+            <ExternalLinks links={[...deckLinks({ commanders: [{ name }], sourceUrl: deck?.sourceUrl, source: 'edhrec' }), ...cardLinks({ name, id: cardId }, { commander: true }).filter((l) => l.group === 'buy')]} compact className="mt-5" />
+          </div>
+        </div>
+      </header>
+
+      {/* ---------------------------------------------------------------- deck */}
+      <section className="mb-12">
+        <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="text-xl font-semibold tracking-tight">Durchschnittsdeck{variantLabel && variant ? ` · ${variantLabel}` : ''}</h2>
+            <p className="mt-0.5 text-sm text-muted">
+              {deck ? `${deck.total} Karten, gemittelt aus den Decks auf EDHREC` : 'Wird geladen…'}
+              {deckQ.loading && deck && <Spinner className="ml-2 inline h-3.5 w-3.5" />}
+            </p>
+          </div>
+          <PerRowSlider value={perRow} onChange={setPerRow} min={3} max={12} />
+        </div>
+        <div className="no-scrollbar -mx-4 mb-5 flex gap-1.5 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
+          {variants.map((v, i) => (
+            <Chip key={v.value || 'avg'} active={variant === v.value} onClick={() => setVariant(v.value)} className={clsx(i > 0 && variants[i - 1].group !== v.group && 'md:ml-3')}>
+              {v.label}
+            </Chip>
+          ))}
+        </div>
+        {deckQ.error ? (
+          <ErrorState error={`Diese Variante gibt es für ${name} nicht.`} onRetry={() => setVariant('')} compact />
+        ) : !deck ? (
+          <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(${perRow}, minmax(0,1fr))` }}>
+            {Array.from({ length: perRow * 2 }, (_, i) => (
+              <div key={i} className="card-frame skeleton rounded-[4.75%/3.5%]" />
+            ))}
+          </div>
+        ) : (
+          <div className={clsx('transition-opacity', deckQ.loading && 'opacity-50')}>
+            <DeckImageList groups={deck.groups} perRow={perRow} />
+          </div>
+        )}
+      </section>
+
+      {page && <Recommendations page={page} />}
+      {page && page.similar.length > 0 && <Similar names={page.similar} />}
+      {page && (page.combos.length > 0 || page.articles.length > 0) && <CombosArticles page={page} />}
     </Page>
+  )
+}
+
+function BackLink() {
+  return (
+    <Link to="/discover" className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted transition hover:text-ink">
+      <ArrowLeft size={15} /> Entdecken
+    </Link>
+  )
+}
+
+function Stat({ icon, children, title }: { icon: ReactNode; children: ReactNode; title?: string }) {
+  return (
+    <span title={title} className="flex items-center gap-1.5 rounded-full bg-surface-2/80 px-2.5 py-1 text-xs text-ink-2 ring-1 ring-line backdrop-blur">
+      {icon}
+      {children}
+    </span>
+  )
+}
+
+/** "Franchise-only": honest share of the deck that exists in a franchise + one-click conversion. */
+function FranchiseCheck({ name, variant, variantLabel, deckCards, commanderIds }: { name: string; variant: string; variantLabel?: string; deckCards: { name: string; id?: string }[]; commanderIds: string[] }) {
+  const [open, setOpen] = useState(false)
+  const [franchise, setFranchise] = useState('')
+  const [progress, setProgress] = useState<[number, number] | null>(null)
+  const [cov, setCov] = useState<Coverage | null>(null)
+  const [err, setErr] = useState<string>()
+  const { create } = useEdhrecDeckCreate()
+  const [converting, setConverting] = useState(false)
+
+  const run = async (id: string) => {
+    setFranchise(id)
+    setCov(null)
+    setErr(undefined)
+    const f = getFranchise(id)
+    if (!f) return
+    setProgress([0, 1])
+    try {
+      const list = [...commanderIds.map((cid) => ({ name, id: cid })), ...deckCards]
+      setCov(await franchiseCoverage(list, f, (d, t) => setProgress([d, t])))
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Fehler')
+    } finally {
+      setProgress(null)
+    }
+  }
+
+  const convert = async () => {
+    if (!cov) return
+    setConverting(true)
+    const deck = await create(name, variant || undefined, `${cov.franchise.name}${variantLabel && variant ? ` · ${variantLabel}` : ''}`, 'stay')
+    if (deck) applyCoverageToDeck(deck, cov)
+    setConverting(false)
+  }
+
+  return (
+    <>
+      <Button variant="ghost" icon={<Wand2 size={16} />} onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+        Franchise-Check
+      </Button>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.2 }} className="w-full overflow-hidden">
+            <div className="mt-2 grid gap-4 rounded-2xl border border-line bg-bg/60 p-4 md:grid-cols-[280px_1fr]">
+              <div>
+                <div className="mb-2 text-sm font-medium">Wie viel dieses Decks gibt es als …</div>
+                <FranchisePicker value={franchise} onChange={(v) => v && run(v)} />
+              </div>
+              <div className="min-w-0">
+                {!franchise && <p className="text-sm text-muted">Wähle ein Franchise. Wir prüfen jede Karte, ob es einen Druck aus diesem Franchise gibt – ehrlich, Karte für Karte.</p>}
+                {progress && (
+                  <div className="flex items-center gap-2 text-sm text-muted">
+                    <Spinner className="h-4 w-4" /> Prüfe Drucke … {progress[1] > 1 ? `${progress[0]}/${progress[1]}` : ''}
+                  </div>
+                )}
+                {err && <ErrorState error={err} compact />}
+                {cov && (
+                  <div>
+                    <div className="flex items-center gap-3">
+                      <SetIcon code={cov.franchise.icon} rarity="mythic" size={28} />
+                      <div>
+                        <div className="text-2xl font-semibold">
+                          {cov.pct} %<span className="ml-2 text-sm font-normal text-muted">({cov.covered} von {cov.total} Karten)</span>
+                        </div>
+                        <div className="text-sm text-muted">gibt es mit einem {cov.franchise.name}-Druck.</div>
+                      </div>
+                    </div>
+                    <div className="mt-3 h-2 overflow-hidden rounded-full bg-surface-3">
+                      <motion.div initial={{ width: 0 }} animate={{ width: `${cov.pct}%` }} className="h-full rounded-full bg-gradient-to-r from-gold to-gold-2" />
+                    </div>
+                    {cov.missing.length > 0 && (
+                      <>
+                        <div className="mt-4 mb-2 text-xs font-medium uppercase tracking-wider text-muted">Ohne {cov.franchise.name}-Druck ({cov.missing.length})</div>
+                        <div className="grid grid-cols-[repeat(auto-fill,minmax(72px,1fr))] gap-1.5">
+                          {cov.missing.slice(0, 40).map((c) => (
+                            <CardImage key={c.id} card={{ name: c.name, id: c.id, image: cardImage(c, 'small') }} />
+                          ))}
+                        </div>
+                        {cov.missing.length > 40 && <div className="mt-1 text-xs text-muted">+ {cov.missing.length - 40} weitere</div>}
+                      </>
+                    )}
+                    <div className="mt-4 flex flex-wrap items-center gap-2">
+                      <Button variant="primary" size="sm" loading={converting} icon={<Download size={15} />} onClick={convert}>
+                        Übernehmen & {cov.covered} Karten umstellen
+                      </Button>
+                      <span className="text-xs text-muted">Karten ohne Franchise-Druck behalten ihren normalen Druck.</span>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </>
+  )
+}
+
+function Recommendations({ page }: { page: EdhrecCommanderPage }) {
+  const lists = useMemo(() => commanderCardLists(page).filter((l) => l.cards.length), [page])
+  const [tab, setTab] = useState(() => lists.find((l) => /synergy|highlift/i.test(l.tag))?.tag ?? lists[0]?.tag ?? '')
+  const current = lists.find((l) => l.tag === tab) ?? lists[0]
+  if (!current) return null
+  return (
+    <section className="mb-12">
+      <h2 className="mb-1 text-xl font-semibold tracking-tight">Kartenempfehlungen</h2>
+      <p className="mb-3 text-sm text-muted">Anteil der Decks mit dieser Karte · Synergie = wie viel häufiger als in anderen Decks dieser Farben.</p>
+      <div className="no-scrollbar -mx-4 mb-4 flex gap-1.5 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
+        {lists.map((l) => (
+          <Chip key={l.tag} active={l.tag === current.tag} onClick={() => setTab(l.tag)}>
+            {l.header === 'High Lift Cards' ? 'Hohe Synergie' : l.header}
+          </Chip>
+        ))}
+      </div>
+      <Carousel itemClassName="w-[38%] sm:w-[168px]">
+        {current.cards.slice(0, 40).map((c, i) => (
+          <ListCardTile
+            key={c.name}
+            card={c}
+            index={i}
+            stat={
+              <>
+                {c.inclusion != null && <span className="text-ink-2">{c.inclusion} %</span>}
+                {c.synergy != null && Math.abs(c.synergy) >= 0.01 && <span className={clsx('ml-1.5', c.synergy > 0 ? 'text-success' : 'text-danger')}>{c.synergy > 0 ? '+' : ''}{Math.round(c.synergy * 100)} % Syn.</span>}
+              </>
+            }
+          />
+        ))}
+      </Carousel>
+    </section>
+  )
+}
+
+function Similar({ names }: { names: string[] }) {
+  const q = useAsync(() => getCardsByNames(names.slice(0, 12)), [names.join('|')])
+  if (!q.data?.found.length) return null
+  return (
+    <section className="mb-12">
+      <h2 className="mb-3 text-xl font-semibold tracking-tight">Ähnliche Commander</h2>
+      <Carousel itemClassName="w-[38%] sm:w-[168px]">
+        {q.data.found.map((c, i) => (
+          <CardTile
+            key={c.id}
+            card={c}
+            index={i}
+            sub={
+              <Link to={`/commander/${encodeURIComponent(edhrecSlug(c.name))}`} className="text-gold hover:underline">
+                Commander-Seite
+              </Link>
+            }
+          />
+        ))}
+      </Carousel>
+    </section>
+  )
+}
+
+function CombosArticles({ page }: { page: EdhrecCommanderPage }) {
+  return (
+    <section className="mb-12 grid gap-6 lg:grid-cols-2">
+      {page.combos.length > 0 && (
+        <div>
+          <h2 className="mb-3 text-xl font-semibold tracking-tight">Combos</h2>
+          <div className="space-y-1.5">
+            {page.combos.slice(0, 8).map((c) => (
+              <a key={c.url} href={c.url} target="_blank" rel="noreferrer" className="flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2.5 text-sm text-ink-2 transition hover:border-line-strong hover:text-ink">
+                <span className="min-w-0 flex-1 truncate">{c.title}</span>
+                <ExternalLink size={13} className="shrink-0 text-muted" />
+              </a>
+            ))}
+          </div>
+        </div>
+      )}
+      {page.articles.length > 0 && (
+        <div>
+          <h2 className="mb-3 text-xl font-semibold tracking-tight">Artikel</h2>
+          <div className="space-y-2">
+            {page.articles.slice(0, 5).map((a) => (
+              <a key={a.url} href={a.url.startsWith('http') ? a.url : `https://edhrec.com${a.url}`} target="_blank" rel="noreferrer" className="group flex gap-3 rounded-xl border border-line bg-surface p-2.5 transition hover:border-line-strong">
+                {a.image && <img src={a.image} alt="" loading="lazy" onError={(e) => (e.currentTarget.style.display = 'none')} className="h-14 w-20 shrink-0 rounded-lg object-cover" />}
+                <div className="min-w-0">
+                  <div className="line-clamp-2 text-sm font-medium group-hover:text-gold-2">{a.title}</div>
+                  <div className="mt-0.5 text-xs text-muted">
+                    {a.author}
+                    {a.date ? ` · ${a.date}` : ''}
+                  </div>
+                </div>
+              </a>
+            ))}
+          </div>
+        </div>
+      )}
+    </section>
   )
 }

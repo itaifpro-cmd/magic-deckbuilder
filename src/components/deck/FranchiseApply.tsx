@@ -1,0 +1,274 @@
+/**
+ * "Franchise anwenden": converts every card of a deck to a printing from one franchise
+ * (e.g. all cards in their Final-Fantasy or Avatar version) – with a before/after preview.
+ */
+import { useEffect, useMemo, useState } from 'react'
+import { clsx } from 'clsx'
+import { motion } from 'motion/react'
+import { ArrowRight, Check, ChevronLeft, ChevronRight, Search, Sparkles } from 'lucide-react'
+import { Sheet } from '@/components/ui/Sheet'
+import { Button } from '@/components/ui/Button'
+import { SearchInput, Spinner, Toggle } from '@/components/ui/controls'
+import { toast } from '@/components/ui/toast'
+import { SetIcon } from '@/components/cards/SetIcon'
+import { FRANCHISES, type Franchise } from '@/lib/franchises'
+import { printsInFranchise } from '@/lib/prints'
+import { cardImage, getCardsByIdentifiers, type ScryfallCard } from '@/lib/scryfall'
+import { useDecks, type Board, type Deck, type DeckCard } from '@/store/decks'
+import { usePrints } from '@/store/prints'
+
+interface Row {
+  key: string
+  board: Board
+  from: DeckCard
+  options: ScryfallCard[]
+  pick: number
+  checked: boolean
+  already: boolean
+}
+
+const isLand = (c: DeckCard) => /\bLand\b/.test(c.typeLine)
+
+function preferredIndex(list: ScryfallCard[], isFav: (id: string) => boolean): number {
+  const fav = list.findIndex((c) => isFav(c.id))
+  if (fav >= 0) return fav
+  const paper = list.findIndex((c) => !c.digital && (c.lang ?? 'en') === 'en' && !c.oversized)
+  return paper >= 0 ? paper : 0
+}
+
+export function FranchiseApply({ open, onClose, deck }: { open: boolean; onClose: () => void; deck: Deck }) {
+  const [franchise, setFranchise] = useState<Franchise | null>(null)
+  const [q, setQ] = useState('')
+  const [rows, setRows] = useState<Row[] | null>(null)
+  const [progress, setProgress] = useState<[number, number] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [skipLands, setSkipLands] = useState(true)
+
+  useEffect(() => {
+    if (!open) {
+      setFranchise(null)
+      setRows(null)
+      setProgress(null)
+      setError(null)
+    }
+  }, [open])
+
+  const run = async (f: Franchise) => {
+    setFranchise(f)
+    setRows(null)
+    setError(null)
+    setProgress([0, 1])
+    try {
+      const entries: { board: Board; card: DeckCard }[] = [
+        ...deck.commanders.map((card) => ({ board: 'commander' as Board, card })),
+        ...deck.cards.map((card) => ({ board: 'main' as Board, card })),
+      ]
+      // older entries may lack the oracle id → resolve via print id
+      const missing = entries.filter((e) => !e.card.oracleId)
+      const oracleOf = new Map<string, string>()
+      if (missing.length) {
+        const res = await getCardsByIdentifiers(missing.map((e) => ({ id: e.card.id })))
+        res.cards.forEach((c, i) => c?.oracle_id && oracleOf.set(missing[i].card.id, c.oracle_id))
+      }
+      const oid = (c: DeckCard) => c.oracleId ?? oracleOf.get(c.id) ?? ''
+      const map = await printsInFranchise(entries.map((e) => oid(e.card)), f, (d, t) => setProgress([d, t]))
+      const isFav = usePrints.getState().isFav
+      const out: Row[] = []
+      for (const e of entries) {
+        const opts = (map.get(oid(e.card)) ?? []).filter((c) => !c.digital)
+        if (!opts.length) continue
+        const already = opts.some((c) => c.id === e.card.id)
+        const pick = already ? opts.findIndex((c) => c.id === e.card.id) : preferredIndex(opts, isFav)
+        out.push({ key: `${e.board}:${e.card.id}`, board: e.board, from: e.card, options: opts, pick, checked: !already, already })
+      }
+      setRows(out)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setProgress(null)
+    }
+  }
+
+  const visible = useMemo(() => (rows ?? []).filter((r) => !(skipLands && isLand(r.from))), [rows, skipLands])
+  const changes = visible.filter((r) => r.checked && !r.already && r.options[r.pick]?.id !== r.from.id)
+  const totalEntries = deck.commanders.length + deck.cards.length
+
+  const apply = () => {
+    if (!changes.length) return
+    const snapshot = structuredClone({ commanders: deck.commanders, cards: deck.cards, coverArt: deck.coverArt })
+    useDecks.getState().applyPrintSwaps(
+      deck.id,
+      changes.map((r) => ({ fromId: r.from.id, board: r.board, card: r.options[r.pick] })),
+    )
+    toast.success(`${changes.length} Karten auf ${franchise?.name} umgestellt`, {
+      label: 'Rückgängig',
+      onClick: () => useDecks.getState().updateDeck(deck.id, snapshot),
+    })
+    onClose()
+  }
+
+  const filtered = FRANCHISES.filter((f) => !q || f.name.toLowerCase().includes(q.toLowerCase()) || f.sets.some((s) => s === q.toLowerCase()))
+  const groups: [string, Franchise[]][] = [
+    ['Universes Beyond', filtered.filter((f) => f.kind === 'universes-beyond')],
+    ['Magic-Ebenen', filtered.filter((f) => f.kind === 'plane')],
+  ]
+
+  const update = (key: string, patch: Partial<Row>) => setRows((rs) => rs?.map((r) => (r.key === key ? { ...r, ...patch } : r)) ?? null)
+
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      wide
+      title={
+        franchise ? (
+          <span className="flex items-center gap-2">
+            <button type="button" onClick={() => { setFranchise(null); setRows(null) }} className="rounded-md p-1 text-muted hover:bg-surface-2 hover:text-ink" aria-label="Zurück">
+              <ChevronLeft size={18} />
+            </button>
+            <SetIcon code={franchise.icon} rarity="mythic" size={20} />
+            {franchise.name}
+          </span>
+        ) : (
+          'Franchise anwenden'
+        )
+      }
+      footer={
+        rows && rows.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-sm text-muted">{changes.length} von {visible.length} werden umgestellt</span>
+            <Button className="ml-auto" variant="primary" icon={<Check size={16} />} disabled={!changes.length} onClick={apply}>
+              Übernehmen
+            </Button>
+          </div>
+        ) : undefined
+      }
+    >
+      {!franchise && (
+        <div className="space-y-4">
+          <p className="text-sm text-ink-2">
+            Wähle ein Franchise – Manaforge sucht für jede Karte deines Decks eine Version aus diesen Sets (Favoriten zuerst, sonst die neueste) und zeigt dir vorher/nachher, bevor etwas geändert wird.
+          </p>
+          <SearchInput value={q} onChange={(e) => setQ(e.target.value)} onClear={() => setQ('')} placeholder="Franchise oder Set-Code …" />
+          {groups.map(([label, list]) =>
+            list.length ? (
+              <section key={label}>
+                <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">{label}</h4>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {list.map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => run(f)}
+                      className="group flex items-center gap-3 rounded-xl bg-surface-2 px-3 py-2.5 text-left ring-1 ring-line transition hover:bg-surface-3 hover:ring-gold/40"
+                    >
+                      <SetIcon code={f.icon} rarity="mythic" size={26} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium">{f.name}</span>
+                        <span className="flex flex-wrap items-center gap-1 text-[11px] text-muted">
+                          {f.sets.slice(0, 6).map((s) => (
+                            <SetIcon key={s} code={s} size={12} title={s.toUpperCase()} />
+                          ))}
+                          {f.sets.length > 6 && <span>+{f.sets.length - 6}</span>}
+                        </span>
+                      </span>
+                      <ArrowRight size={16} className="text-muted transition group-hover:translate-x-0.5 group-hover:text-gold" />
+                    </button>
+                  ))}
+                </div>
+              </section>
+            ) : null,
+          )}
+        </div>
+      )}
+
+      {franchise && progress && (
+        <div className="flex flex-col items-center gap-3 py-16 text-sm text-muted">
+          <Spinner />
+          Suche Versionen in {franchise.name} … {progress[1] > 1 && `${Math.round((progress[0] / progress[1]) * 100)} %`}
+        </div>
+      )}
+      {franchise && error && <div className="rounded-xl bg-danger/10 p-4 text-sm text-danger ring-1 ring-danger/30">Fehler bei der Suche: {error}</div>}
+
+      {franchise && rows && !progress && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl bg-surface-2 p-3 ring-1 ring-line">
+            <div className="text-sm">
+              <Sparkles size={14} className="mr-1 inline text-gold" />
+              {rows.length} von {totalEntries} Karten gibt es in {franchise.name}
+            </div>
+            <Toggle checked={skipLands} onChange={setSkipLands} label="Länder ausnehmen" />
+            <div className="ml-auto flex gap-2 text-xs">
+              <button type="button" className="text-muted hover:text-ink" onClick={() => setRows((rs) => rs?.map((r) => ({ ...r, checked: !r.already })) ?? null)}>
+                Alle
+              </button>
+              <button type="button" className="text-muted hover:text-ink" onClick={() => setRows((rs) => rs?.map((r) => ({ ...r, checked: false })) ?? null)}>
+                Keine
+              </button>
+            </div>
+          </div>
+          {!visible.length && (
+            <div className="flex flex-col items-center gap-2 py-12 text-center text-sm text-muted">
+              <Search size={22} />
+              Keine passenden Versionen gefunden{skipLands && rows.length ? ' (Länder sind ausgenommen)' : ''}.
+            </div>
+          )}
+          <div className="grid grid-cols-1 gap-2.5">
+            {visible.map((r, i) => {
+              const to = r.options[r.pick]
+              return (
+                <motion.div
+                  key={r.key}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: Math.min(i, 20) * 0.015 }}
+                  className={clsx('flex items-center gap-3 rounded-xl p-2.5 ring-1 transition', r.checked && !r.already ? 'bg-gold/5 ring-gold/30' : 'bg-surface-2 ring-line')}
+                >
+                  <button
+                    type="button"
+                    disabled={r.already}
+                    onClick={() => update(r.key, { checked: !r.checked })}
+                    className={clsx('grid h-5 w-5 shrink-0 place-items-center rounded-md ring-1', r.checked && !r.already ? 'bg-gold text-bg ring-gold' : 'ring-line-strong', r.already && 'opacity-40')}
+                    aria-label={r.checked ? 'Abwählen' : 'Auswählen'}
+                  >
+                    {r.checked && !r.already && <Check size={14} strokeWidth={3} />}
+                  </button>
+                  <img src={r.from.image} alt={r.from.name} className={clsx('card-frame w-[72px] rounded-[4.75%/3.5%] sm:w-20', r.checked && !r.already && 'opacity-60')} loading="lazy" />
+                  <ArrowRight size={16} className="shrink-0 text-muted" />
+                  <div className="relative">
+                    <img src={cardImage(to, 'normal')} alt={to.name} className="card-frame w-[72px] rounded-[4.75%/3.5%] sm:w-20" loading="lazy" />
+                    {r.options.length > 1 && (
+                      <div className="absolute inset-x-0 bottom-1 flex justify-between px-0.5">
+                        <button type="button" className="grid h-6 w-6 place-items-center rounded-full bg-black/70 text-white" aria-label="Vorherige Version" onClick={() => update(r.key, { pick: (r.pick - 1 + r.options.length) % r.options.length, checked: true })}>
+                          <ChevronLeft size={14} />
+                        </button>
+                        <button type="button" className="grid h-6 w-6 place-items-center rounded-full bg-black/70 text-white" aria-label="Nächste Version" onClick={() => update(r.key, { pick: (r.pick + 1) % r.options.length, checked: true })}>
+                          <ChevronRight size={14} />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1 text-xs">
+                    <div className="truncate text-sm font-medium">{r.from.name}</div>
+                    <div className="mt-1 flex items-center gap-1.5 text-muted">
+                      <SetIcon code={r.from.set} rarity={r.from.rarity} size={13} />
+                      {r.from.set.toUpperCase()} #{r.from.collector}
+                    </div>
+                    <div className="mt-0.5 flex items-center gap-1.5 text-ink-2">
+                      <SetIcon code={to.set} rarity={to.rarity} size={13} />
+                      <span className="truncate">{to.set_name}</span>
+                    </div>
+                    <div className="mt-0.5 text-muted">
+                      {r.already ? 'Bereits in diesem Franchise' : r.options.length > 1 ? `${r.pick + 1} / ${r.options.length} Versionen` : '1 Version'}
+                      {r.board === 'commander' && ' · Commander'}
+                    </div>
+                  </div>
+                </motion.div>
+              )
+            })}
+          </div>
+        </div>
+      )}
+    </Sheet>
+  )
+}

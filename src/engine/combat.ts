@@ -1,0 +1,261 @@
+/**
+ * Combat: attack/block legality, declarations (AI + human decisions), damage steps.
+ */
+import type { CardId, GameState, PlayerId, TargetRef } from './types'
+import { cardName, emitUi, internal, log, nextId, opponents, player, playerName } from './util'
+import { characteristics, hasKeyword, isCreature, powerOf, toughnessOf } from './views'
+import { dealDamage, setTapped } from './core'
+import { fireEvent } from './triggers'
+
+export function defenderOf(s: GameState, t: TargetRef): PlayerId | undefined {
+  if (t.kind === 'player') return t.id
+  if (t.kind === 'card') return s.cards[t.id]?.controller
+  return undefined
+}
+
+export function canAttack(s: GameState, cid: CardId): boolean {
+  const c = s.cards[cid]
+  if (!c || c.zone !== 'battlefield' || c.tapped) return false
+  if (c.controller !== s.activePlayerId) return false
+  if (!isCreature(s, cid)) return false
+  const ch = characteristics(s, cid)
+  if (ch.kw.has('defender') || ch.kw.has('cantattack')) return false
+  if (c.summoningSick && !ch.kw.has('haste')) return false
+  return true
+}
+
+/** Legal attack targets: opponents, their planeswalkers and battles. */
+export function attackTargets(s: GameState, attackerId: CardId): TargetRef[] {
+  const c = s.cards[attackerId]
+  if (!c) return []
+  const out: TargetRef[] = []
+  for (const opp of opponents(s, c.controller)) {
+    out.push({ kind: 'player', id: opp.id })
+  }
+  for (const id of s.battlefield) {
+    const x = s.cards[id]
+    if (x.controller === c.controller) continue
+    if (s.players.find((p) => p.id === x.controller)?.eliminated) continue
+    const types = characteristics(s, id).types
+    if (types.includes('Planeswalker') || types.includes('Battle')) out.push({ kind: 'card', id })
+  }
+  return out
+}
+
+export function defaultAttackTarget(s: GameState, attackerId: CardId): TargetRef | null {
+  const c = s.cards[attackerId]
+  if (!c) return null
+  const opps = opponents(s, c.controller)
+  if (!opps.length) return null
+  // next opponent in turn order
+  const idx = s.players.findIndex((p) => p.id === c.controller)
+  for (let i = 1; i <= s.players.length; i++) {
+    const p = s.players[(idx + i) % s.players.length]
+    if (!p.eliminated && p.id !== c.controller) return { kind: 'player', id: p.id }
+  }
+  return { kind: 'player', id: opps[0].id }
+}
+
+export function canBlock(s: GameState, blockerId: CardId): boolean {
+  const c = s.cards[blockerId]
+  if (!c || c.zone !== 'battlefield' || c.tapped) return false
+  if (!isCreature(s, blockerId)) return false
+  if (characteristics(s, blockerId).kw.has('cantblock')) return false
+  return true
+}
+
+export function canBlockAttacker(s: GameState, blockerId: CardId, attackerId: CardId): boolean {
+  if (!canBlock(s, blockerId) || !s.combat) return false
+  const atk = s.combat.attackers.find((a) => a.cardId === attackerId)
+  if (!atk) return false
+  const blocker = s.cards[blockerId]
+  if (defenderOf(s, atk.target) !== blocker.controller) return false
+  const a = characteristics(s, attackerId)
+  const b = characteristics(s, blockerId)
+  if (a.kw.has('unblockable')) return false
+  if (a.kw.has('flying') && !b.kw.has('flying') && !b.kw.has('reach')) return false
+  if (a.kw.has('horsemanship') && !b.kw.has('horsemanship')) return false
+  if (a.kw.has('shadow') !== b.kw.has('shadow')) return false
+  if (a.kw.has('fear') && !b.types.includes('Artifact') && !b.colors.includes('B')) return false
+  if (a.kw.has('intimidate') && !b.types.includes('Artifact') && !b.colors.some((col) => a.colors.includes(col))) return false
+  const colorWord: Record<string, string> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' }
+  for (const col of b.colors) if (a.kw.has(`protection from ${colorWord[col]}`)) return false
+  return true
+}
+
+export function blockOptions(s: GameState, blockerId: CardId): CardId[] {
+  if (!s.combat) return []
+  return s.combat.attackers.map((a) => a.cardId).filter((aid) => canBlockAttacker(s, blockerId, aid))
+}
+
+export function attackCandidates(s: GameState): CardId[] {
+  return s.battlefield.filter((id) => canAttack(s, id))
+}
+
+/** Defending players that are being attacked (APNAP order). */
+export function defendingPlayers(s: GameState): PlayerId[] {
+  if (!s.combat) return []
+  const set = new Set<PlayerId>()
+  for (const a of s.combat.attackers) {
+    const d = defenderOf(s, a.target)
+    if (d) set.add(d)
+  }
+  return s.players.filter((p) => set.has(p.id) && !p.eliminated).map((p) => p.id)
+}
+
+export function blockCandidates(s: GameState, pid: PlayerId): CardId[] {
+  if (!s.combat) return []
+  return s.battlefield.filter((id) => s.cards[id].controller === pid && blockOptions(s, id).length > 0)
+}
+
+export function attackersAgainst(s: GameState, pid: PlayerId): CardId[] {
+  if (!s.combat) return []
+  return s.combat.attackers.filter((a) => defenderOf(s, a.target) === pid).map((a) => a.cardId)
+}
+
+/** Validate and commit attackers. Returns an error text if invalid. */
+export function commitAttackers(s: GameState, list: { cardId: CardId; target: TargetRef }[]): string | undefined {
+  const seen = new Set<CardId>()
+  const valid: { cardId: CardId; target: TargetRef }[] = []
+  for (const a of list) {
+    if (seen.has(a.cardId)) continue
+    seen.add(a.cardId)
+    if (!canAttack(s, a.cardId)) return `${cardName(s, a.cardId)} kann nicht angreifen.`
+    const target = a.target ?? defaultAttackTarget(s, a.cardId)
+    if (!target || !attackTargets(s, a.cardId).some((t) => t.kind === target.kind && t.id === target.id)) return `${cardName(s, a.cardId)}: ungültiges Angriffsziel.`
+    valid.push({ cardId: a.cardId, target })
+  }
+  s.combat = { attackers: valid, blockers: [], blocksDeclared: [] }
+  if (!valid.length) {
+    log(s, `${playerName(s, s.activePlayerId)} greift nicht an.`, 'combat', s.activePlayerId)
+    return undefined
+  }
+  for (const a of valid) {
+    if (!hasKeyword(s, a.cardId, 'vigilance')) setTapped(s, a.cardId, true)
+    emitUi(s, { kind: 'attack', attackerId: a.cardId, target: a.target })
+  }
+  const byTarget = new Map<string, CardId[]>()
+  for (const a of valid) {
+    const k = a.target.kind === 'player' ? playerName(s, a.target.id) : cardName(s, a.target.id)
+    byTarget.set(k, [...(byTarget.get(k) ?? []), a.cardId])
+  }
+  for (const [k, ids] of byTarget) log(s, `${playerName(s, s.activePlayerId)} greift ${k} an mit ${ids.map((id) => cardName(s, id)).join(', ')}.`, 'combat', s.activePlayerId, ids)
+  for (const a of valid) fireEvent(s, { mode: 'Attacks', cardId: a.cardId, playerId: s.activePlayerId, defender: a.target })
+  fireEvent(s, { mode: 'AttackersDeclared', playerId: s.activePlayerId, amount: valid.length })
+  return undefined
+}
+
+/** Validate and commit blockers of one defending player. */
+export function commitBlockers(s: GameState, pid: PlayerId, blocks: { blockerId: CardId; attackerId: CardId }[]): string | undefined {
+  if (!s.combat) return 'Kein Kampf.'
+  const seen = new Set<CardId>()
+  const valid: { blockerId: CardId; attackerId: CardId }[] = []
+  for (const b of blocks) {
+    if (seen.has(b.blockerId)) continue
+    seen.add(b.blockerId)
+    if (s.cards[b.blockerId]?.controller !== pid) return `${cardName(s, b.blockerId)} gehört dir nicht.`
+    if (!canBlockAttacker(s, b.blockerId, b.attackerId)) return `${cardName(s, b.blockerId)} kann ${cardName(s, b.attackerId)} nicht blocken.`
+    valid.push(b)
+  }
+  // menace: needs two or more blockers
+  for (const aid of new Set(valid.map((v) => v.attackerId))) {
+    const n = valid.filter((v) => v.attackerId === aid).length + s.combat.blockers.filter((v) => v.attackerId === aid).length
+    if (n === 1 && hasKeyword(s, aid, 'menace')) return `${cardName(s, aid)} hat Bedrohlich und muss von mindestens zwei Kreaturen geblockt werden.`
+  }
+  s.combat.blockers.push(...valid)
+  s.combat.blocksDeclared.push(pid)
+  for (const b of valid) emitUi(s, { kind: 'block', blockerId: b.blockerId, attackerId: b.attackerId })
+  if (valid.length) {
+    log(s, `${playerName(s, pid)} blockt: ${valid.map((b) => `${cardName(s, b.blockerId)} → ${cardName(s, b.attackerId)}`).join(', ')}.`, 'combat', pid, valid.map((b) => b.blockerId))
+  } else if (attackersAgainst(s, pid).length) log(s, `${playerName(s, pid)} blockt nicht.`, 'combat', pid)
+  for (const b of valid) fireEvent(s, { mode: 'Blocks', cardId: b.blockerId, playerId: pid, target: { kind: 'card', id: b.attackerId } })
+  for (const aid of new Set(valid.map((v) => v.attackerId))) fireEvent(s, { mode: 'AttackerBlocked', cardId: aid, playerId: s.activePlayerId })
+  return undefined
+}
+
+/** After all blockers are declared: unblocked triggers + marking blocked attackers. */
+export function finishBlocks(s: GameState): void {
+  if (!s.combat) return
+  const blocked = new Set(s.combat.blockers.map((b) => b.attackerId))
+  internal(s).blockedAttackers = [...blocked]
+  for (const a of s.combat.attackers) if (!blocked.has(a.cardId)) fireEvent(s, { mode: 'AttackerUnblocked', cardId: a.cardId, playerId: s.activePlayerId })
+}
+
+function wasBlocked(s: GameState, aid: CardId): boolean {
+  return !!internal(s).blockedAttackers?.includes(aid) || !!s.combat?.blockers.some((b) => b.attackerId === aid)
+}
+
+export function combatHasFirstStrike(s: GameState): boolean {
+  if (!s.combat) return false
+  const ids = [...s.combat.attackers.map((a) => a.cardId), ...s.combat.blockers.map((b) => b.blockerId)]
+  return ids.some((id) => hasKeyword(s, id, 'first strike') || hasKeyword(s, id, 'double strike'))
+}
+
+function dealsDamageThisStep(s: GameState, id: CardId, first: boolean, fsHappened: boolean): boolean {
+  const fs = hasKeyword(s, id, 'first strike')
+  const ds = hasKeyword(s, id, 'double strike')
+  if (first) return fs || ds
+  if (!fsHappened) return true
+  return ds || !fs
+}
+
+/** Combat damage step (first strike or regular). */
+export function combatDamage(s: GameState, first: boolean): void {
+  const combat = s.combat
+  if (!combat) return
+  const fsHappened = !!combat.firstStrikeDone
+  type Hit = { source: CardId; target: TargetRef; amount: number }
+  const hits: Hit[] = []
+  for (const a of combat.attackers) {
+    const aid = a.cardId
+    const ac = s.cards[aid]
+    if (!ac || ac.zone !== 'battlefield') continue
+    if (!dealsDamageThisStep(s, aid, first, fsHappened)) continue
+    let power = Math.max(0, powerOf(s, aid))
+    if (power <= 0) continue
+    const blockers = combat.blockers.filter((b) => b.attackerId === aid && s.cards[b.blockerId]?.zone === 'battlefield').map((b) => b.blockerId)
+    const trample = hasKeyword(s, aid, 'trample')
+    const deathtouch = hasKeyword(s, aid, 'deathtouch')
+    if (!blockers.length) {
+      if (wasBlocked(s, aid) && !trample) continue
+      if (a.target.kind === 'card' && s.cards[a.target.id]?.zone !== 'battlefield') continue
+      hits.push({ source: aid, target: a.target, amount: power })
+      continue
+    }
+    for (let i = 0; i < blockers.length && power > 0; i++) {
+      const bid = blockers[i]
+      const last = i === blockers.length - 1
+      const lethal = deathtouch ? 1 : Math.max(0, toughnessOf(s, bid) - s.cards[bid].damage)
+      let assign = Math.min(power, Math.max(lethal, 0))
+      if (last && !trample) assign = power
+      if (assign <= 0 && !last) continue
+      if (assign > 0) hits.push({ source: aid, target: { kind: 'card', id: bid }, amount: assign })
+      power -= assign
+    }
+    if (power > 0 && trample) {
+      const t = a.target
+      if (t.kind === 'player' || s.cards[t.id]?.zone === 'battlefield') hits.push({ source: aid, target: t, amount: power })
+    }
+  }
+  for (const b of combat.blockers) {
+    const bid = b.blockerId
+    if (s.cards[bid]?.zone !== 'battlefield' || s.cards[b.attackerId]?.zone !== 'battlefield') continue
+    if (!dealsDamageThisStep(s, bid, first, fsHappened)) continue
+    const power = Math.max(0, powerOf(s, bid))
+    if (power > 0) hits.push({ source: bid, target: { kind: 'card', id: b.attackerId }, amount: power })
+  }
+  if (first) combat.firstStrikeDone = true
+  if (!hits.length) return
+  const summary = new Map<string, number>()
+  for (const h of hits) {
+    dealDamage(s, h.source, h.target, h.amount, true)
+    if (h.target.kind === 'player') summary.set(h.target.id, (summary.get(h.target.id) ?? 0) + h.amount)
+  }
+  for (const [pid, n] of summary) log(s, `${playerName(s, pid)} erleidet ${n} Kampfschaden (Leben: ${player(s, pid).life}).`, 'damage', pid)
+  void nextId
+}
+
+export function clearCombat(s: GameState): void {
+  s.combat = null
+  internal(s).blockedAttackers = undefined
+}

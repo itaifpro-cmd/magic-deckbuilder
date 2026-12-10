@@ -1,0 +1,160 @@
+/**
+ * Defensive wrappers around the engine API. The board must never crash because
+ * a single card view or helper throws – we fall back to values derived from the
+ * card definition instead.
+ */
+import * as E from '@/engine'
+import type { CardDef, CardId, CardView, GameAction, GameState, PlayableMap, PlayerId, TargetRef } from '@/engine/types'
+
+export function defOf(state: GameState, id: CardId): CardDef | undefined {
+  const c = state.cards[id]
+  if (!c) return undefined
+  return c.tokenDef ?? state.defs[c.defKey]
+}
+
+const num = (v?: string) => {
+  if (v == null) return null
+  const n = parseInt(v, 10)
+  return Number.isFinite(n) ? n : 0
+}
+
+function fallbackView(state: GameState, id: CardId): CardView {
+  const c = state.cards[id]
+  const def = defOf(state, id)!
+  const face = c.transformed && def.back ? def.back : def
+  const types = (face.typeLine || def.typeLine || '').split(' — ')[0].split(' ').filter((t) => !['Legendary', 'Basic', 'Snow', 'World'].includes(t))
+  const isCreature = types.includes('Creature')
+  let p = num(face.power)
+  let t = num(face.toughness)
+  const plus = (c.counters['+1/+1'] ?? 0) - (c.counters['-1/-1'] ?? 0)
+  const keywords = new Set(def.keywords ?? [])
+  for (const m of c.modifiers ?? []) {
+    if (p != null) p = m.setPower ?? p + (m.power ?? 0)
+    if (t != null) t = m.setToughness ?? t + (m.toughness ?? 0)
+    m.addKeywords?.forEach((k) => keywords.add(k))
+    m.removeKeywords?.forEach((k) => keywords.delete(k))
+  }
+  const haste = [...keywords].some((k) => /haste/i.test(k))
+  return {
+    id,
+    def,
+    name: face.name ?? def.name,
+    power: p != null ? p + plus : null,
+    toughness: t != null ? t + plus : null,
+    basePower: num(face.power),
+    baseToughness: num(face.toughness),
+    loyalty: c.counters.loyalty ?? num(def.loyalty),
+    keywords: [...keywords],
+    types,
+    subtypes: def.subtypes ?? [],
+    isCreature,
+    isLand: types.includes('Land'),
+    isPlaneswalker: types.includes('Planeswalker'),
+    canAttack: isCreature && !c.tapped && (!c.summoningSick || haste),
+    canBlock: isCreature && !c.tapped,
+    hasSummoningSickness: isCreature && c.summoningSick && !haste,
+  }
+}
+
+export function viewOf(state: GameState, id: CardId): CardView | null {
+  if (!state.cards[id] || !defOf(state, id)) return null
+  try {
+    return E.getCardView(state, id)
+  } catch {
+    return fallbackView(state, id)
+  }
+}
+
+export function playableOf(state: GameState, playerId: PlayerId): PlayableMap {
+  try {
+    return E.getPlayable(state, playerId) ?? {}
+  } catch {
+    return {}
+  }
+}
+
+export function attackTargetsOf(state: GameState, attackerId: CardId): TargetRef[] {
+  try {
+    const r = E.attackTargets(state, attackerId)
+    if (r.length) return r
+  } catch {
+    /* fall through */
+  }
+  const ctrl = state.cards[attackerId]?.controller
+  return state.players.filter((p) => p.id !== ctrl && !p.eliminated).map((p) => ({ kind: 'player' as const, id: p.id }))
+}
+
+export function blockOptionsOf(state: GameState, blockerId: CardId): CardId[] {
+  try {
+    const r = E.blockOptions(state, blockerId)
+    if (r.length) return r
+  } catch {
+    /* fall through */
+  }
+  const me = state.cards[blockerId]?.controller
+  return (state.combat?.attackers ?? [])
+    .filter((a) => a.target.kind === 'player' ? a.target.id === me : state.cards[a.target.id]?.controller === me)
+    .map((a) => a.cardId)
+}
+
+export function applySafe(state: GameState, action: GameAction): { state: GameState; error?: string } {
+  try {
+    return E.applyAction(state, action)
+  } catch (e) {
+    console.error('[engine] applyAction failed', action, e)
+    return { state, error: 'Diese Aktion hat einen Fehler ausgelöst.' }
+  }
+}
+
+export function stepSafe(state: GameState): { state: GameState; changed: boolean; delay: number } | null {
+  try {
+    return E.step(state)
+  } catch (e) {
+    console.error('[engine] step failed', e)
+    return null
+  }
+}
+
+export function humanToActSafe(state: GameState): PlayerId | null {
+  try {
+    return E.humanToAct(state)
+  } catch {
+    return null
+  }
+}
+
+export function commanderTaxOf(state: GameState, id: CardId): number {
+  try {
+    return E.commanderTax(state, id)
+  } catch {
+    return 0
+  }
+}
+
+export const refId = (t: TargetRef) => `${t.kind}:${t.id}`
+export const refFromId = (id: string): TargetRef | null => {
+  const [kind, ...rest] = id.split(':')
+  const rid = rest.join(':')
+  if (kind === 'player' || kind === 'card' || kind === 'stack') return { kind, id: rid } as TargetRef
+  return null
+}
+
+export function playerName(state: GameState, id: PlayerId) {
+  return state.players.find((p) => p.id === id)?.name ?? '?'
+}
+
+export function cardName(state: GameState, id: CardId) {
+  const c = state.cards[id]
+  const d = defOf(state, id)
+  if (!c || !d) return '?'
+  return c.transformed && d.back ? d.back.name : d.name
+}
+
+export function cardImageOf(state: GameState, id: CardId, size: 'small' | 'normal' | 'large' = 'normal'): string | undefined {
+  const c = state.cards[id]
+  const d = defOf(state, id)
+  if (!c || !d) return undefined
+  const img = c.transformed && d.back?.image ? d.back.image : d.image
+  if (!img) return undefined
+  return (size === 'large' ? img.large ?? img.normal : img[size]) || img.normal
+}
