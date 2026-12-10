@@ -6,11 +6,11 @@
  */
 import { useMemo, useState } from 'react'
 import { clsx } from 'clsx'
-import { ArchiveRestore, Bookmark, Check, ChevronDown, Infinity as InfinityIcon, Lightbulb, Plus, Scissors, Trash2, TriangleAlert } from 'lucide-react'
+import { ArchiveRestore, Bookmark, Check, Infinity as InfinityIcon, Lightbulb, Plus, Scissors, Trash2, TriangleAlert } from 'lucide-react'
 import { Carousel } from '@/components/ui/Carousel'
 import { Chip, Spinner } from '@/components/ui/controls'
+import { ChipScroller } from '@/components/ui/ChipScroller'
 import { toast } from '@/components/ui/toast'
-import { CardImage } from '@/components/cards/CardImage'
 import { useAsync } from '@/hooks/useAsync'
 import { commanderCardLists, getCommanderPageForDeck, EDHREC_BRACKETS, type EdhrecListCard } from '@/lib/edhrec'
 import { getCardById } from '@/lib/scryfall'
@@ -137,8 +137,7 @@ function Body({ deck, names, bracket, onJump }: { deck: Deck; names: string[]; b
       {/* ------------------------------------------------ suggestions */}
       <div>
         {themes.length > 0 && (
-          <div className="no-scrollbar -mx-4 mb-2 flex items-center gap-1.5 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
-            <span className="mr-1 shrink-0 text-xs font-medium uppercase tracking-wider text-muted">Thema</span>
+          <ChipScroller className="mb-2" label={<span className="mr-1 shrink-0 text-xs font-medium uppercase tracking-wider text-muted">Thema</span>}>
             <Chip active={!theme} onClick={() => setTheme('')}>
               Alle Decks
             </Chip>
@@ -147,17 +146,19 @@ function Body({ deck, names, bracket, onJump }: { deck: Deck; names: string[]; b
                 {t.value}
               </Chip>
             ))}
-          </div>
+          </ChipScroller>
         )}
-        <div className="no-scrollbar -mx-4 mb-3 flex items-center gap-1.5 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
-          {categories.map((c) => (
-            <Chip key={c.tag} active={current?.tag === c.tag} onClick={() => setCat(c.tag)}>
-              {c.tag === 'combos' && <InfinityIcon size={13} />}
-              {c.header}
-              <span className="text-[11px] text-muted">{c.cards.length}</span>
-            </Chip>
-          ))}
-          <label className="ml-auto flex shrink-0 cursor-pointer items-center gap-2 pl-2 text-xs text-ink-2" title="Karten ausblenden, die das Deck über sein Bracket heben würden">
+        <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 md:flex-nowrap">
+          <ChipScroller className="w-full md:w-auto md:flex-1">
+            {categories.map((c) => (
+              <Chip key={c.tag} active={current?.tag === c.tag} onClick={() => setCat(c.tag)}>
+                {c.tag === 'combos' && <InfinityIcon size={13} />}
+                {c.header}
+                <span className="text-[11px] text-muted">{c.cards.length}</span>
+              </Chip>
+            ))}
+          </ChipScroller>
+          <label className="flex shrink-0 cursor-pointer items-center gap-2 text-xs text-ink-2" title="Karten ausblenden, die das Deck über sein Bracket heben würden">
             <input type="checkbox" checked={onlyFitting} onChange={(e) => setOnlyFitting(e.target.checked)} className="accent-[var(--color-gold)]" />
             Nur passend zu Bracket {target}
             {!deck.bracket && <span className="text-muted">(geschätzt)</span>}
@@ -287,10 +288,7 @@ interface Cut {
   score: number
 }
 
-const STEP = 18
-
 function CutCandidates({ deck, page, bracket, short, onJump }: { deck: Deck; page: Parameters<typeof commanderCardLists>[0]; bracket: BracketState; short: string; onJump: (c: DeckCard) => void }) {
-  const [shown, setShown] = useState(STEP)
   const cuts = useMemo(() => {
     const stats = new Map<string, EdhrecListCard>()
     for (const l of commanderCardLists(page)) for (const c of l.cards) if (!stats.has(normName(c.name))) stats.set(normName(c.name), c)
@@ -345,34 +343,40 @@ function CutCandidates({ deck, page, bracket, short, onJump }: { deck: Deck; pag
           <Check size={15} className="text-success" /> Alles im Deck ist mit {short} üblich.
         </p>
       ) : (
-        <>
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-            {cuts.slice(0, shown).map((x) => (
-              <div key={x.card.id} className={clsx('flex items-center gap-2.5 rounded-xl p-1.5 pr-2 ring-1', x.rank === 0 ? 'bg-gold/5 ring-gold/30' : 'bg-surface-2/60 ring-line')}>
-                <div className="w-12 shrink-0">
-                  <CardImage card={x.card} onClick={() => onJump(x.card)} menu={false} />
-                </div>
-                <button type="button" onClick={() => onJump(x.card)} className="min-w-0 flex-1 text-left" title="Im Deck zeigen">
-                  <span className="block truncate text-sm font-medium">{x.card.name}</span>
-                  <span className={clsx('line-clamp-2 text-[11px]', x.rank === 0 ? 'text-gold-2' : 'text-muted')}>{x.reason}</span>
-                </button>
-                <div className="flex shrink-0 gap-1">
-                  <button type="button" onClick={() => toMaybe(x.card)} title="Ins Vielleicht-Board" aria-label={`${x.card.name} ins Vielleicht-Board`} className="grid h-8 w-8 place-items-center rounded-lg text-ink-2 ring-1 ring-line hover:text-gold-2 hover:ring-gold/40">
+        <Carousel itemClassName="w-[38%] sm:w-[150px]">
+          {cuts.map((x, i) => (
+            <ListCardTile
+              key={x.card.id}
+              card={x.card}
+              index={i}
+              onClick={() => onJump(x.card)}
+              stat={<span className={clsx(x.rank === 0 && 'text-gold-2')} title={x.reason}>{x.reason}</span>}
+              sub={x.rank === 0 ? <span className="flex items-center gap-1 text-[#ffb3a8]"><TriangleAlert size={11} className="shrink-0" /> passt nicht zum Bracket</span> : undefined}
+              action={
+                <div className="flex flex-col gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => remove(x.card)}
+                    title="Aus dem Deck entfernen"
+                    aria-label={`${x.card.name} entfernen`}
+                    className="grid h-9 w-9 place-items-center rounded-full bg-danger text-white shadow-lg transition hover:brightness-110 active:scale-90"
+                  >
+                    <Trash2 size={17} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => toMaybe(x.card)}
+                    title="Ins Vielleicht-Board"
+                    aria-label={`${x.card.name} ins Vielleicht-Board`}
+                    className="grid h-8 w-8 place-items-center self-center rounded-full bg-black/70 text-ink shadow-lg ring-1 ring-white/15 backdrop-blur transition hover:text-gold-2 active:scale-90"
+                  >
                     <ArchiveRestore size={15} />
                   </button>
-                  <button type="button" onClick={() => remove(x.card)} title="Aus dem Deck entfernen" aria-label={`${x.card.name} entfernen`} className="grid h-8 w-8 place-items-center rounded-lg text-ink-2 ring-1 ring-line hover:text-[#ff8a87] hover:ring-danger/40">
-                    <Trash2 size={15} />
-                  </button>
                 </div>
-              </div>
-            ))}
-          </div>
-          {shown < cuts.length && (
-            <button type="button" onClick={() => setShown((s) => s + STEP)} className="mt-2 inline-flex items-center gap-1 text-sm text-gold hover:underline">
-              <ChevronDown size={15} /> {cuts.length - shown} weitere
-            </button>
-          )}
-        </>
+              }
+            />
+          ))}
+        </Carousel>
       )}
     </div>
   )

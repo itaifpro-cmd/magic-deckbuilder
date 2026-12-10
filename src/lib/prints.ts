@@ -66,9 +66,9 @@ export function peekSet(code: string): ScryfallSet | undefined {
   return setMap?.get(code)
 }
 
-export function franchiseOfCard(c: Pick<ScryfallCard, 'set'>): Franchise | undefined {
+export function franchiseOfCard(c: Pick<ScryfallCard, 'set' | 'collector_number'>): Franchise | undefined {
   const parent = setMap?.get(c.set)?.parent_set_code
-  return franchiseForSet(c.set, parent)
+  return franchiseForSet(c.set, parent, c.collector_number)
 }
 
 // ------------------------------------------------------------------ labels
