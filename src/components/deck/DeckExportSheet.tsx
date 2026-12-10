@@ -1,4 +1,5 @@
 import { ShareBlock } from './ShareBlock'
+import { DeckImageExport } from './DeckImageExport'
 import { useMemo, useState } from 'react'
 import { Copy, Download } from 'lucide-react'
 import { Sheet } from '@/components/ui/Sheet'
@@ -33,6 +34,8 @@ export function DeckExportSheet({ open, onClose, deck }: { open: boolean; onClos
     <Sheet open={open} onClose={onClose} title="Teilen & Exportieren" wide>
       <div className="space-y-4">
         <ShareBlock deck={deck} />
+        <DeckImageExport deck={deck} />
+        <div className="pt-1 text-sm font-medium">Als Liste</div>
         <Segmented
           value={format}
           onChange={setFormat}

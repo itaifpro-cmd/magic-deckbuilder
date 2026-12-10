@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState, type DragEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { clsx } from 'clsx'
 import { motion } from 'motion/react'
-import { AlertTriangle, ArrowDownWideNarrow, ArrowUpNarrowWide, BarChart3, ChevronDown, Copy, Crown, Download, Layers, MoreHorizontal, Pencil, Plus, Printer, Search, Shuffle, SlidersHorizontal, Swords, Trash2, Wand2, X, Share2 } from 'lucide-react'
+import { AlertTriangle, ArrowDownWideNarrow, ArrowUpNarrowWide, BarChart3, ChevronDown, Copy, Crown, Download, Layers, MoreHorizontal, Pencil, Plus, Printer, Search, Shuffle, SlidersHorizontal, Swords, Trash2, Wand2, X, Share2, Save, Check, CloudOff, Loader2 } from 'lucide-react'
 import { Page } from '@/components/layout/AppShell'
 import { Button, IconButton } from '@/components/ui/Button'
 import { Chip, EmptyState, Segmented } from '@/components/ui/controls'
@@ -25,6 +25,7 @@ import { DeckDetails } from '@/components/deck/DeckDetails'
 import { CardSearch, CARD_DRAG_MIME } from '@/components/search/CardSearch'
 import { useDecks, deckColorIdentity, deckCount, deckPrice, boardList, type Board, type Deck, type DeckCard } from '@/store/decks'
 import { useSettings } from '@/store/settings'
+import { useAuth } from '@/store/auth'
 import { loadSetMap } from '@/lib/prints'
 import type { ScryfallCard } from '@/lib/scryfall'
 
@@ -191,6 +192,7 @@ function Editor({ deck }: { deck: Deck }) {
             <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
               <span className={clsx('rounded-full px-3 py-1 font-semibold ring-1', count === 100 ? 'bg-success/10 text-success ring-success/30' : 'bg-white/5 text-ink-2 ring-line')}>{count}/100</span>
               <span className="rounded-full bg-white/5 px-3 py-1 text-ink-2 ring-1 ring-line">{formatMoney(deckPrice(deck, currency), currency)}</span>
+              <SaveState updatedAt={deck.updatedAt} />
               {warnings.length > 0 && (
                 <button onClick={() => setWarnOpen((v) => !v)} className="flex items-center gap-1.5 rounded-full bg-gold/10 px-3 py-1 text-gold-2 ring-1 ring-gold/30 hover:bg-gold/15">
                   <AlertTriangle size={14} /> {warnings.length} Hinweis{warnings.length > 1 ? 'e' : ''}
@@ -200,6 +202,7 @@ function Editor({ deck }: { deck: Deck }) {
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <SaveButton />
             <Button variant="primary" icon={<Printer size={16} />} onClick={() => navigate(`/decks/${deck.id}/print`)}>
               Druckdatei
             </Button>
@@ -271,7 +274,6 @@ function Editor({ deck }: { deck: Deck }) {
                 )}
               </div>
             ))}
-            <div className="text-xs text-muted md:col-span-2">Hinweise blockieren nichts – speichern und drucken geht immer.</div>
           </motion.div>
         )}
         <ColorBar colors={ci} className="absolute inset-x-0 bottom-0 opacity-60" />
@@ -463,6 +465,51 @@ function Editor({ deck }: { deck: Deck }) {
 }
 
 /** Stable key for printing variants of the same name within a group. */
+/** Deck changes are written instantly (local + cloud sync); this makes that visible. */
+function SaveState({ updatedAt }: { updatedAt: number }) {
+  const user = useAuth((s) => s.user)
+  const sync = useAuth((s) => s.sync)
+  const [fresh, setFresh] = useState(false)
+  useEffect(() => {
+    if (Date.now() - updatedAt > 3000) return
+    setFresh(true)
+    const t = setTimeout(() => setFresh(false), 1200)
+    return () => clearTimeout(t)
+  }, [updatedAt])
+  const cloudBusy = user && sync === 'syncing'
+  const cloudBad = user && (sync === 'error' || sync === 'offline')
+  return (
+    <span className={clsx('inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs ring-1 transition', cloudBad ? 'bg-danger/10 text-[#ff8a87] ring-danger/30' : 'bg-white/5 text-muted ring-line')}>
+      {fresh || cloudBusy ? <Loader2 size={13} className="animate-spin" /> : cloudBad ? <CloudOff size={13} /> : <Check size={13} className="text-success" />}
+      {fresh ? 'Speichert …' : cloudBusy ? 'Synchronisiert …' : cloudBad ? (sync === 'offline' ? 'Gespeichert · offline' : 'Gespeichert · Sync-Fehler') : user ? 'Gespeichert & synchronisiert' : 'Gespeichert'}
+    </span>
+  )
+}
+
+function SaveButton() {
+  const user = useAuth((s) => s.user)
+  const [busy, setBusy] = useState(false)
+  const save = async () => {
+    setBusy(true)
+    try {
+      if (user) {
+        const { flushSync } = await import('@/lib/cloud/sync')
+        await flushSync()
+      }
+      toast.success(user ? 'Deck gespeichert und synchronisiert' : 'Deck gespeichert')
+    } catch {
+      toast.error('Lokal gespeichert – Synchronisieren hat nicht geklappt')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Button icon={busy ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />} onClick={save} disabled={busy}>
+      Speichern
+    </Button>
+  )
+}
+
 function variantIndex(list: DeckCard[], i: number) {
   const name = list[i].name
   let n = 0
