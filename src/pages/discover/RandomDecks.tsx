@@ -4,7 +4,7 @@
  * the last rolls stay in a small history strip.
  */
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { AnimatePresence, motion } from 'motion/react'
 import { clsx } from 'clsx'
 import { Crown, Dices, Download, ExternalLink, Printer } from 'lucide-react'
@@ -16,6 +16,7 @@ import { useAsync } from '@/hooks/useAsync'
 import { edhrecSlug, getAverageDeckDetailed, getCommanderList, getCommanderPage, type EdhrecListCard } from '@/lib/edhrec'
 import { imageById } from '@/lib/scryfall'
 import { DeckImageList, PerRowSlider, formatDecks, useEdhrecDeckCreate, usePerRow } from './shared'
+import { SignatureCards, ViewToggle, parseView, type DiscoverView } from './views'
 
 const COLORS = ['W', 'U', 'B', 'R', 'G'] as const
 
@@ -52,6 +53,14 @@ export function RandomDecks() {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string>()
   const [perRow, setPerRow] = usePerRow('random', 8)
+  const [params, setParams] = useSearchParams()
+  const view = parseView(params.get('view'), 'deck')
+  const setView = (v: DiscoverView) => {
+    const next = new URLSearchParams(params)
+    if (v === 'deck') next.delete('view')
+    else next.set('view', v)
+    setParams(next, { replace: true })
+  }
 
   const dice = async () => {
     setBusy(true)
@@ -95,6 +104,7 @@ export function RandomDecks() {
             </button>
           ))}
         </div>
+        <ViewToggle value={view} onChange={setView} layoutId="random-view" />
         <Button variant="primary" icon={busy ? <Spinner className="h-4 w-4" /> : <Dices size={17} />} onClick={dice} disabled={busy}>
           Würfeln
         </Button>
@@ -124,7 +134,7 @@ export function RandomDecks() {
       <AnimatePresence mode="wait">
         {roll ? (
           <motion.div key={roll.c.name + roll.variant} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
-            <RolledDeck roll={roll} perRow={perRow} setPerRow={setPerRow} />
+            <RolledDeck roll={roll} view={view} perRow={perRow} setPerRow={setPerRow} />
           </motion.div>
         ) : (
           !err && <div className="skeleton h-80 rounded-2xl" />
@@ -134,15 +144,15 @@ export function RandomDecks() {
   )
 }
 
-function RolledDeck({ roll, perRow, setPerRow }: { roll: Roll; perRow: number; setPerRow: (n: number) => void }) {
+function RolledDeck({ roll, view, perRow, setPerRow }: { roll: Roll; view: DiscoverView; perRow: number; setPerRow: (n: number) => void }) {
   const { c, variant, label } = roll
-  const deck = useAsync(() => getAverageDeckDetailed(c.name, variant).catch(() => getAverageDeckDetailed(c.name)), [c.name, variant])
+  const deck = useAsync(() => getAverageDeckDetailed(c.name, variant).catch(() => getAverageDeckDetailed(c.name)), [c.name, variant], view === 'deck')
   const { create, isBusy } = useEdhrecDeckCreate()
   const href = `/commander/${c.slug || edhrecSlug(c.name)}${variant ? `?v=${variant}` : ''}`
   return (
-    <div className="flex flex-col gap-5 lg:flex-row">
-      <div className="flex shrink-0 gap-4 lg:w-56 lg:flex-col">
-        <div className="w-32 lg:w-full">
+    <div className={clsx('flex flex-col gap-5', view !== 'img' && 'lg:flex-row')}>
+      <div className={clsx('flex shrink-0 gap-4', view === 'img' ? 'flex-col items-center text-center sm:flex-row sm:items-start sm:text-left' : 'lg:w-56 lg:flex-col')}>
+        <div className={view === 'img' ? 'w-64 max-w-full sm:w-80' : 'w-32 lg:w-full'}>
           <CardImage detail card={{ name: c.name, id: c.id, image: c.id ? imageById(c.id, 'normal') : undefined }} eager />
         </div>
         <div className="min-w-0 flex-1">
@@ -173,23 +183,30 @@ function RolledDeck({ roll, perRow, setPerRow }: { roll: Roll; perRow: number; s
           </div>
         </div>
       </div>
-      <div className="min-w-0 flex-1">
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <span className="text-sm text-muted">{deck.data ? `${deck.data.total} Karten` : 'Lade Deckliste …'}</span>
-          <PerRowSlider value={perRow} onChange={setPerRow} min={3} max={12} />
+      {view === 'spot' && (
+        <div className="min-w-0 flex-1">
+          <SignatureCards name={c.name} variant={variant} n={12} cols={6} />
         </div>
-        {deck.error ? (
-          <p className="text-sm text-muted">Für diesen Commander gibt es keine Deckliste – einfach nochmal würfeln.</p>
-        ) : !deck.data ? (
-          <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${perRow}, minmax(0,1fr))` }}>
-            {Array.from({ length: perRow * 2 }, (_, i) => (
-              <div key={i} className="card-frame skeleton rounded-[4.75%/3.5%]" />
-            ))}
+      )}
+      {view === 'deck' && (
+        <div className="min-w-0 flex-1">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <span className="text-sm text-muted">{deck.data ? `${deck.data.total} Karten` : 'Lade Deckliste …'}</span>
+            <PerRowSlider value={perRow} onChange={setPerRow} min={3} max={12} />
           </div>
-        ) : (
-          <DeckImageList groups={deck.data.groups} perRow={perRow} />
-        )}
-      </div>
+          {deck.error ? (
+            <p className="text-sm text-muted">Für diesen Commander gibt es keine Deckliste – einfach nochmal würfeln.</p>
+          ) : !deck.data ? (
+            <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${perRow}, minmax(0,1fr))` }}>
+              {Array.from({ length: perRow * 2 }, (_, i) => (
+                <div key={i} className="card-frame skeleton rounded-[4.75%/3.5%]" />
+              ))}
+            </div>
+          ) : (
+            <DeckImageList groups={deck.data.groups} perRow={perRow} />
+          )}
+        </div>
+      )}
     </div>
   )
 }

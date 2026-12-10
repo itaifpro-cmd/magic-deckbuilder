@@ -31,6 +31,7 @@ import { listVariants } from '@/components/ui/motion'
 import { ForYou } from './ForYou'
 import { RandomDecks } from './RandomDecks'
 import { InView, ListCardTile, PerRowSlider, formatDecks, useEdhrecDeckCreate, usePerRow } from './shared'
+import { CommanderDeckRow, CommanderSpotlight, SpotlightGrid, ViewToggle, parseView } from './views'
 
 type Tab = 'commander' | 'top' | 'foryou' | 'random'
 
@@ -178,7 +179,7 @@ function CommanderBrowser() {
   const bracket = (params.get('b') ?? '') as EdhrecBracket | ''
   const franchise = params.get('fr') ?? ''
   const timeframe = (params.get('tf') as Timeframe) || 'week'
-  const view = params.get('view') === 'deck' ? 'deck' : 'img'
+  const view = parseView(params.get('view'))
   const [perRow, setPerRow] = usePerRow(view === 'deck' ? 'discover-deck' : 'discover', view === 'deck' ? 10 : 6)
   const [frSheet, setFrSheet] = useState(false)
   const [limit, setLimit] = useState(30)
@@ -315,17 +316,8 @@ function CommanderBrowser() {
             'Lade …'
           )}
         </div>
-        <Segmented<'img' | 'deck'>
-          size="sm"
-          value={view}
-          onChange={(v) => set({ view: v === 'deck' ? 'deck' : null })}
-          layoutId="discover-view"
-          options={[
-            { value: 'img', label: 'Commander-Bild', icon: <LayoutGrid size={14} className="shrink-0" /> },
-            { value: 'deck', label: 'Ganze Deckliste', icon: <ListTree size={14} className="shrink-0" /> },
-          ]}
-        />
-        <PerRowSlider value={perRow} onChange={setPerRow} min={view === 'deck' ? 6 : 2} max={view === 'deck' ? 16 : 10} />
+        <ViewToggle value={view} onChange={(v) => set({ view: v === 'img' ? null : v })} layoutId="discover-view" />
+        {view !== 'spot' && <PerRowSlider value={perRow} onChange={setPerRow} min={view === 'deck' ? 6 : 2} max={view === 'deck' ? 16 : 10} />}
       </div>
 
       {list.error ? (
@@ -344,6 +336,12 @@ function CommanderBrowser() {
             <CommanderTile key={c.name} c={c} index={i} variant={bracket && !bracketDisabled ? bracket : theme || undefined} />
           ))}
         </motion.div>
+      ) : view === 'spot' ? (
+        <SpotlightGrid>
+          {list.data.slice(0, Math.min(limit, 24)).map((c, i) => (
+            <CommanderSpotlight key={c.name} c={c} index={i} variant={bracket && !bracketDisabled ? bracket : theme || undefined} />
+          ))}
+        </SpotlightGrid>
       ) : (
         <div className="space-y-4">
           {list.data.slice(0, Math.min(limit, 20)).map((c) => (
@@ -351,9 +349,9 @@ function CommanderBrowser() {
           ))}
         </div>
       )}
-      {list.data && list.data.length > (view === 'deck' ? Math.min(limit, 20) : limit) && (
+      {list.data && list.data.length > (view === 'deck' ? Math.min(limit, 20) : view === 'spot' ? Math.min(limit, 24) : limit) && (
         <div className="mt-6 flex justify-center">
-          <Button variant="secondary" onClick={() => setLimit((l) => l + (view === 'deck' ? 10 : 30))}>
+          <Button variant="secondary" onClick={() => setLimit((l) => l + (view === 'img' ? 30 : view === 'spot' ? 12 : 10))}>
             Mehr anzeigen
           </Button>
         </div>
@@ -392,71 +390,6 @@ function CommanderTile({ c, index, variant }: { c: EdhrecListCard; index: number
   )
 }
 
-/** One commander with its full average deck (loaded when scrolled into view). */
-function CommanderDeckRow({ c, perRow, variant }: { c: EdhrecListCard; perRow: number; variant?: string }) {
-  return (
-    <div className="rounded-2xl border border-line bg-surface p-3 md:p-4">
-      <InView placeholder={<div className="skeleton h-56 rounded-xl" />}>
-        <DeckRowBody c={c} perRow={perRow} variant={variant} />
-      </InView>
-    </div>
-  )
-}
-
-function DeckRowBody({ c, perRow, variant }: { c: EdhrecListCard; perRow: number; variant?: string }) {
-  const navigate = useNavigate()
-  const deck = useAsync(() => getAverageDeckDetailed(c.name, variant).catch(() => getAverageDeckDetailed(c.name)), [c.name, variant])
-  const { create, isBusy } = useEdhrecDeckCreate()
-  const cards = useMemo(() => deck.data?.groups.flatMap((g) => g.cards) ?? [], [deck.data])
-  return (
-    <div className="flex flex-col gap-4 md:flex-row">
-      <div className="flex shrink-0 gap-3 md:w-44 md:flex-col">
-        <div className="w-28 md:w-full">
-          <CardImage card={{ name: c.name, id: c.id, image: c.id ? imageById(c.id) : undefined }} onClick={() => navigate(`/commander/${c.slug}`)} />
-        </div>
-        <div className="min-w-0 flex-1">
-          <Link to={`/commander/${c.slug}`} className="line-clamp-2 text-sm font-semibold hover:text-gold-2">
-            <span className="mr-1 text-gold">#{c.rank}</span>
-            {c.name}
-          </Link>
-          <div className="mt-0.5 text-xs text-muted">
-            {formatDecks(c.numDecks)}
-            {deck.data && ` · ${deck.data.total} Karten`}
-          </div>
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            <Button size="sm" variant="primary" icon={<Download size={14} />} loading={isBusy(c.name, variant, 'open')} onClick={() => create(c.name, variant, undefined, 'open')}>
-              Übernehmen
-            </Button>
-            <Button size="sm" variant="secondary" icon={<Printer size={14} />} loading={isBusy(c.name, variant, 'print')} onClick={() => create(c.name, variant, undefined, 'print')}>
-              Drucken
-            </Button>
-          </div>
-        </div>
-      </div>
-      <div className="min-w-0 flex-1">
-        {deck.error ? (
-          <div className="text-sm text-muted">Kein Durchschnittsdeck verfügbar.</div>
-        ) : !deck.data ? (
-          <div className="flex items-center gap-2 text-sm text-muted">
-            <Spinner className="h-4 w-4" /> Lade Deckliste …
-          </div>
-        ) : (
-          <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${perRow}, minmax(0,1fr))` }}>
-            {cards.map((card) => (
-              <CardImage
-                detail
-                key={card.name}
-                card={{ name: card.name, id: card.id, image: card.id ? imageById(card.id, 'small') : undefined }}
-                badge={card.qty > 1 ? <span className="rounded-full bg-black/75 px-1 text-[10px] font-bold text-gold-2">{card.qty}×</span> : undefined}
-              />
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
-  )
-}
-
 // ------------------------------------------------------------------------------------------------ top lists
 
 type TopKind = 'commanders' | 'cards' | 'salt' | 'color' | 'creatures' | 'lands' | 'gc'
@@ -486,6 +419,8 @@ function TopLists() {
   const tf = (params.get('tf') as Timeframe) || 'week'
   const color = (params.get('col') as TopCardList) || 'white'
   const [perRow, setPerRow] = usePerRow('top', 6)
+  const view = kind === 'commanders' ? parseView(params.get('view')) : 'img'
+  const [deckPerRow, setDeckPerRow] = usePerRow('discover-deck', 10)
   const set = (patch: Record<string, string | null>) => {
     const next = new URLSearchParams(params)
     for (const [k, v] of Object.entries(patch)) {
@@ -509,7 +444,7 @@ function TopLists() {
     <div>
       <div className="no-scrollbar -mx-4 mb-4 flex gap-1.5 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
         {TOP_KINDS.map((k) => (
-          <Chip key={k.value} active={kind === k.value} onClick={() => set({ l: k.value === 'commanders' ? null : k.value })}>
+          <Chip key={k.value} active={kind === k.value} onClick={() => set({ l: k.value === 'commanders' ? null : k.value, view: null })}>
             {k.label}
           </Chip>
         ))}
@@ -540,7 +475,9 @@ function TopLists() {
             ))}
           </div>
         )}
-        <PerRowSlider value={perRow} onChange={setPerRow} min={2} max={10} />
+        {kind === 'commanders' && <ViewToggle value={view} onChange={(v) => set({ view: v === 'img' ? null : v })} layoutId="top-view" />}
+        {view === 'img' && <PerRowSlider value={perRow} onChange={setPerRow} min={2} max={10} />}
+        {view === 'deck' && <PerRowSlider value={deckPerRow} onChange={setDeckPerRow} min={6} max={16} />}
       </div>
       {data.error ? (
         <ErrorState error={data.error} onRetry={data.reload} />
@@ -548,6 +485,18 @@ function TopLists() {
         <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0,1fr))` }}>
           {Array.from({ length: cols * 2 }, (_, i) => (
             <div key={i} className="card-frame skeleton rounded-[4.75%/3.5%]" />
+          ))}
+        </div>
+      ) : view === 'spot' ? (
+        <SpotlightGrid>
+          {data.data.slice(0, 24).map((c, i) => (
+            <CommanderSpotlight key={c.name} c={c} index={i} />
+          ))}
+        </SpotlightGrid>
+      ) : view === 'deck' ? (
+        <div className="space-y-4">
+          {data.data.slice(0, 20).map((c) => (
+            <CommanderDeckRow key={c.name} c={c} perRow={isMobile ? Math.min(deckPerRow, 6) : deckPerRow} />
           ))}
         </div>
       ) : (
