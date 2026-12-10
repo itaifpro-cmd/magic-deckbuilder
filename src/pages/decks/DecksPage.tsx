@@ -30,7 +30,7 @@ export default function DecksPage() {
   const [params, setParams] = useSearchParams()
   // default decided once – importing the first deck must not switch the tab away from the result
   const [defaultTab] = useState<Tab>(() => (decks.length ? 'decks' : 'import'))
-  const tab = (params.get('tab') as Tab) || defaultTab
+  const tab = (params.get('tab') as Tab) || (params.get('import') === '1' ? 'import' : defaultTab)
   const setTab = (t: Tab) =>
     setParams(
       (p) => {

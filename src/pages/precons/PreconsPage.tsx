@@ -58,7 +58,24 @@ export default function PreconsPage() {
   const patch = (p: Partial<Filters>) => setF((x) => ({ ...x, ...p }))
   const [sheet, setSheet] = useState(false)
 
-  const all = useMemo(() => index.data?.flatMap((p) => p.decks) ?? [], [index.data])
+  // ?set=<code> (linked from /sets/:code and /news): narrow to the precons of that set
+  const setParam = params.get('set')?.toLowerCase() || ''
+  const clearSet = () =>
+    setParams(
+      (p) => {
+        p.delete('set')
+        return p
+      },
+      { replace: true },
+    )
+  const allDecks = useMemo(() => index.data?.flatMap((p) => p.decks.map((d) => ({ d, productSet: p.set }))) ?? [], [index.data])
+  const setMatches = useMemo(
+    () => (setParam ? allDecks.filter(({ d, productSet }) => d.set === setParam || productSet === setParam).map(({ d }) => d) : []),
+    [allDecks, setParam],
+  )
+  const setActive = !!setParam && setMatches.length > 0
+  const all = useMemo(() => (setActive ? setMatches : allDecks.map(({ d }) => d)), [setActive, setMatches, allDecks])
+  const setLabel = setActive ? setMatches[0].product : ''
   const years = useMemo(() => {
     const ys = [...new Set([...(metas?.values() ?? [])].map((m) => m.year).filter((y): y is number => !!y))].sort((a, b) => b - a)
     return ys
@@ -100,7 +117,7 @@ export default function PreconsPage() {
         title="Alle Commander-Precons"
         subtitle={
           index.data
-            ? `${all.length} vorgefertigte Decks aus ${index.data.length} Produkten – von Commander 2011 bis heute. Mit exakten Kartenversionen, Upgrade-Tipps und Druckdatei.`
+            ? `${allDecks.length} vorgefertigte Decks aus ${index.data.length} Produkten – von Commander 2011 bis heute. Mit exakten Kartenversionen, Upgrade-Tipps und Druckdatei.`
             : 'Alle vorgefertigten Commander-Decks mit exakten Kartenversionen, Upgrade-Tipps und Druckdatei.'
         }
       />
@@ -109,6 +126,18 @@ export default function PreconsPage() {
       <div className="sticky top-14 z-30 -mx-4 mb-5 border-b border-line bg-bg/85 px-4 py-3 backdrop-blur md:top-16 md:-mx-6 md:px-6">
         <div className="flex flex-wrap items-center gap-2">
           <SearchInput value={f.q} onChange={(e) => patch({ q: e.target.value })} onClear={() => patch({ q: '' })} placeholder="Deck, Commander, Produkt …" wrapperClassName="w-full sm:w-72" />
+          {setActive && (
+            <button
+              type="button"
+              onClick={clearSet}
+              className="inline-flex items-center gap-1.5 rounded-full bg-gold/15 px-3 py-1.5 text-xs text-gold-2 ring-1 ring-gold/30 hover:ring-gold/60"
+              title="Set-Filter entfernen"
+            >
+              <SetIcon code={setParam} size={14} />
+              {setLabel}
+              <X size={13} />
+            </button>
+          )}
           <Segmented<PreconView>
             value={view}
             onChange={setView}
