@@ -1,4 +1,4 @@
-# Manaforge – To-do & offene Punkte
+# Command Zone – To-do & offene Punkte
 
 Was (noch) nicht geht, warum nicht und wie man es lösen könnte.
 Stand: 10.12.2026

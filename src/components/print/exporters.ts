@@ -54,8 +54,8 @@ export async function buildPdf(
   const { PDFDocument, rgb } = await import('pdf-lib')
   const pdf = await PDFDocument.create()
   pdf.setTitle(meta.title)
-  pdf.setCreator('Manaforge')
-  pdf.setProducer('Manaforge (pdf-lib)')
+  pdf.setCreator('Command Zone')
+  pdf.setProducer('Command Zone (pdf-lib)')
   const embedded = new Map<string, Awaited<ReturnType<typeof pdf.embedJpg>>>()
   const pages = paginate(items, layout.perPage)
   const b = layout.bleed

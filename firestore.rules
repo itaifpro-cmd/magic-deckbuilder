@@ -1,5 +1,5 @@
 rules_version = '2';
-// Manaforge – everyone only reads/writes their own data; shared decks are public read-only.
+// Command Zone – everyone only reads/writes their own data; shared decks are public read-only.
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }

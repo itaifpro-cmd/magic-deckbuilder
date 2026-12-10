@@ -1,14 +1,16 @@
 @import 'tailwindcss';
 @import '@fontsource-variable/inter';
 @import '@fontsource-variable/cinzel';
+@import '@fontsource-variable/unbounded';
 
 /*
-  Manaforge design tokens – dark only.
+  Command Zone design tokens – dark only.
   Ground: deep blue-black. Accent: forged gold. MTG colour pips for identity.
 */
 @theme {
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
   --font-display: 'Cinzel Variable', 'Inter Variable', serif;
+  --font-logo: 'Unbounded Variable', 'Inter Variable', sans-serif;
 
   --color-bg: #0b0d12;
   --color-bg-2: #0f1218;

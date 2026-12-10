@@ -1,6 +1,8 @@
-# Manaforge
+# Command Zone
 
 Commander-Decks bauen, Commander entdecken und **gegen KI-Gegner spielen** – als installierbare Web-App (PWA) für Desktop und Smartphone.
+
+**Live:** <https://commandzone.web.app>
 
 - **Commander & Karten entdecken** – live aus Scryfall (immer aktuelle Sets und Karten), Beliebtheit und Durchschnittsdecks von EDHREC.
 - **Deckbuilder** – Karten per Drag & Drop, Statistiken, Mana-Kurve, Bracket-Schätzung, Probehand, Import und Export (Moxfield, Archidekt, Arena).
@@ -60,4 +62,4 @@ src/
 - Kartendaten und Bilder: [Scryfall](https://scryfall.com) (bitte deren [API-Richtlinien](https://scryfall.com/docs/api) beachten).
 - Beliebtheit und Durchschnittsdecks: [EDHREC](https://edhrec.com).
 - Kartenskripte: [Forge](https://github.com/Card-Forge/forge) (GPL-3.0). Sie werden zur Laufzeit geladen, nicht mitgeliefert.
-- Manaforge ist inoffizieller Fan-Content gemäß der Fan Content Policy von Wizards of the Coast und wird von Wizards weder unterstützt noch gefördert. Teile der verwendeten Materialien sind Eigentum von Wizards of the Coast. © Wizards of the Coast LLC.
+- Command Zone ist inoffizieller Fan-Content gemäß der Fan Content Policy von Wizards of the Coast und wird von Wizards weder unterstützt noch gefördert. Teile der verwendeten Materialien sind Eigentum von Wizards of the Coast. © Wizards of the Coast LLC.

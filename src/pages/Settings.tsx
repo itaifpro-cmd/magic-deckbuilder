@@ -632,7 +632,7 @@ function AppSection({ flash }: { flash: string | null }) {
     <Section id="app" title="Als App installieren" icon={<AppWindow size={18} />} subtitle="Eigenes Fenster, schneller Start, offline nutzbar – ohne App Store." flash={flash}>
       {installed ? (
         <div className="flex items-center gap-2 text-sm text-success">
-          <Check size={16} /> Manaforge läuft als installierte App.
+          <Check size={16} /> Command Zone läuft als installierte App.
         </div>
       ) : canPrompt ? (
         <Button
@@ -640,7 +640,7 @@ function AppSection({ flash }: { flash: string | null }) {
           icon={<Download size={16} />}
           onClick={async () => {
             const ok = await install()
-            if (ok) toast.success('Manaforge wird installiert')
+            if (ok) toast.success('Command Zone wird installiert')
           }}
         >
           Jetzt installieren
@@ -731,11 +731,11 @@ function CloudSection({ flash }: { flash: string | null }) {
 
 function AboutSection({ flash }: { flash: string | null }) {
   const credits: { name: string; url: string; text: ReactNode }[] = [
-    { name: 'Scryfall', url: 'https://scryfall.com/docs/api', text: 'Kartendaten, Bilder, Preise und Set-Symbole. Manaforge ist nicht mit Scryfall verbunden.' },
+    { name: 'Scryfall', url: 'https://scryfall.com/docs/api', text: 'Kartendaten, Bilder, Preise und Set-Symbole. Command Zone ist nicht mit Scryfall verbunden.' },
     { name: 'EDHREC', url: 'https://edhrec.com', text: 'Commander-Statistiken, Top-Listen, Durchschnittsdecks und Kartenempfehlungen.' },
     { name: 'Forge', url: 'https://github.com/Card-Forge/forge', text: 'Kartenskripte und Regelvorbild für die Spiel-Engine – Forge steht unter der GPL-3.0-Lizenz.' },
     { name: 'Claude', url: 'https://www.anthropic.com', text: 'Optionaler KI-Berater über deinen eigenen Anthropic-API-Key.' },
-    { name: 'Schriften', url: 'https://fontsource.org', text: 'Inter und Cinzel (SIL Open Font License).' },
+    { name: 'Schriften', url: 'https://fontsource.org', text: 'Inter, Cinzel und Unbounded (SIL Open Font License).' },
   ]
   return (
     <Section id="ueber" title="Über & Credits" icon={<Info size={18} />} flash={flash}>
@@ -751,7 +751,7 @@ function AboutSection({ flash }: { flash: string | null }) {
       </div>
       <div className="mt-4 space-y-2 text-xs leading-relaxed text-muted">
         <p>
-          Manaforge ist inoffizieller Fan Content gemäß der{' '}
+          Command Zone ist inoffizieller Fan Content gemäß der{' '}
           <a href="https://company.wizards.com/de/legal/fancontentpolicy" target="_blank" rel="noreferrer" className="text-gold hover:underline">
             Fan Content Policy
           </a>
