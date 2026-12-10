@@ -18,7 +18,7 @@ Kosten: Der Gratis-Tarif (Spark) reicht; keine Kreditkarte nötig.
 ## 2. Web-App registrieren → Konfiguration
 1. Projektübersicht → Symbol **`</>`** (Web) → App-Name `Manaforge` → **Firebase Hosting nicht** ankreuzen (macht GitHub für uns).
 2. Es erscheint ein Block `const firebaseConfig = { apiKey: …, authDomain: …, projectId: …, … }`.
-3. **Diesen Block an Claude schicken** (er ist nicht geheim – er landet sowieso im Browser; geschützt wird über die Sicherheitsregeln). Claude trägt ihn in `src/firebase.config.ts` ein.
+3. ✅ Erledigt – die Konfiguration steht in `src/firebase.config.ts`.
 
 ## 3. Login aktivieren
 1. Menü **Build → Authentication → Jetzt starten**.
@@ -35,7 +35,7 @@ Kosten: Der Gratis-Tarif (Spark) reicht; keine Kreditkarte nötig.
    **Diese Datei ist geheim – nicht in den Chat kopieren, nicht committen.**
 2. GitHub: Repo → **Settings → Secrets and variables → Actions**
    - Reiter **Secrets** → **New repository secret**: Name `FIREBASE_SERVICE_ACCOUNT`, Inhalt = kompletter Inhalt der JSON-Datei.
-   - Reiter **Variables** → **New repository variable**: Name `FIREBASE_PROJECT_ID`, Wert = deine Projekt-ID (z. B. `manaforge-1a2b3`).
+   - (Projekt-ID `magic-deckbuilder-b4dfe` ist bereits eingetragen – keine Variable nötig.)
 3. Danach die JSON-Datei auf dem Rechner löschen.
 4. Ab dem nächsten Merge nach `main` deployt der Workflow „Deploy to Firebase“ App + Sicherheitsregeln. Manuell starten: GitHub → **Actions → Deploy to Firebase → Run workflow**.
 

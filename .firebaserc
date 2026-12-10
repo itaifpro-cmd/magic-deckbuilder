@@ -1,3 +1,5 @@
 {
-  "projects": {}
+  "projects": {
+    "default": "magic-deckbuilder-b4dfe"
+  }
 }

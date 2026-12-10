@@ -8,12 +8,12 @@ const env = import.meta.env
 
 /** Paste the values from the Firebase console here (or use the env variables). */
 const BUILT_IN = {
-  apiKey: '',
-  authDomain: '',
-  projectId: '',
-  storageBucket: '',
-  messagingSenderId: '',
-  appId: '',
+  apiKey: 'AIzaSyB-KYxh8iRjndq1GGhBo8OGAiW6_opzZPA',
+  authDomain: 'magic-deckbuilder-b4dfe.firebaseapp.com',
+  projectId: 'magic-deckbuilder-b4dfe',
+  storageBucket: 'magic-deckbuilder-b4dfe.firebasestorage.app',
+  messagingSenderId: '668202552837',
+  appId: '1:668202552837:web:62e96237f718f49dad566c',
 }
 
 export const firebaseConfig = {
