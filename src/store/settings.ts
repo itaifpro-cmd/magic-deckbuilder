@@ -24,6 +24,8 @@ export interface Settings {
   markCards: boolean
   /** Deck editor: badge with the number of different artworks */
   showAltArts: boolean
+  /** Show the favourite print (Lieblingsdruck) wherever a card appears by name – lists, search, recommendations … */
+  favArtEverywhere: boolean
 }
 
 interface SettingsState extends Settings {
@@ -45,6 +47,7 @@ export const useSettings = create<SettingsState>()(
       accent: DEFAULT_ACCENT,
       markCards: true,
       showAltArts: true,
+      favArtEverywhere: true,
       set: (patch) => set(patch),
     }),
     { name: 'mf-settings', version: 1 },

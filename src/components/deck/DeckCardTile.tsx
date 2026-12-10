@@ -96,6 +96,7 @@ export const DeckCardTile = memo(function DeckCardTile({
       }}
     >
       <CardImage
+        favArt={false}
         card={{ name: card.name, image: card.image, backImage: card.backImage, id: card.id, typeLine: card.typeLine, custom: card.custom }}
         onClick={() => openPicker({ deckId, board, name: card.name, printId: card.id })}
         showName={showName}

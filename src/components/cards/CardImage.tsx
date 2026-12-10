@@ -9,6 +9,7 @@ import { useStatusOf } from '@/lib/cardStatus'
 import { useSettings } from '@/store/settings'
 import { useUi } from '@/store/ui'
 import { useCustomArtImage } from '@/store/customArts'
+import { favImageLike, useFavArt } from '@/store/prints'
 
 export interface CardLike {
   name: string
@@ -53,6 +54,7 @@ export const CardImage = memo(function CardImage({
   imgClassName,
   status = true,
   detail = false,
+  favArt = true,
 }: {
   card: CardLike
   className?: string
@@ -71,12 +73,19 @@ export const CardImage = memo(function CardImage({
   status?: boolean
   /** Click opens the card detail page (when no onClick is given) */
   detail?: boolean
+  /** Show the favourite print instead (follows the setting); off where the exact print matters (deck, set, all prints) */
+  favArt?: boolean
 }) {
   const [loaded, setLoaded] = useState(false)
   const [failed, setFailed] = useState(false)
   const [flip, setFlip] = useState(false)
   const menuCtx = useCardMenuCtx()
   const own = useCustomArtImage(card.custom)
+  const fav = useFavArt(card.name, card.id, favArt && !card.custom)
+  if (fav) {
+    // Lieblingsdruck statt des gelieferten Drucks – gleiche Bildgröße, eigene Rückseite
+    card = { ...card, id: fav.id, image: favImageLike(fav, card.image) ?? card.image, backImage: fav.backImage ? favImageLike(fav, card.backImage, true) : undefined, scryfall: undefined }
+  }
   const front = own.url && own.face === 0 ? own.url : card.image
   const back = own.url && own.face === 1 ? own.url : card.backImage
   const onMenu =

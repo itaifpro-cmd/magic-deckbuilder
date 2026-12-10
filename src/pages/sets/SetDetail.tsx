@@ -187,6 +187,7 @@ export default function SetDetail() {
           <Carousel itemClassName="w-[38%] sm:w-[180px]">
             {commanders.data!.data.slice(0, 24).map((c, i) => (
               <CardTile
+                favArt={false}
                 key={c.id}
                 card={c}
                 index={i}

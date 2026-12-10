@@ -5,6 +5,7 @@ import { CardImage, cardLikeFromScryfall } from './CardImage'
 import { SetIcon } from './SetIcon'
 import { ColorPips } from './ColorPips'
 import { useUi } from '@/store/ui'
+import { useFavArt } from '@/store/prints'
 import { itemVariants } from '@/components/ui/motion'
 import type { ScryfallCard } from '@/lib/scryfall'
 
@@ -23,6 +24,7 @@ export const CardTile = memo(function CardTile({
   className,
   dim,
   status = true,
+  favArt = true,
 }: {
   card: ScryfallCard
   onClick?: () => void
@@ -34,13 +36,16 @@ export const CardTile = memo(function CardTile({
   className?: string
   dim?: boolean
   status?: boolean
+  /** Show the favourite print instead (follows the setting) – off where the exact print matters */
+  favArt?: boolean
 }) {
   const openCard = useUi((s) => s.openCard)
+  const fav = useFavArt(card.name, card.id, favArt)
   return (
     <motion.div variants={itemVariants} initial={index < 30 ? 'hidden' : false} animate="show" className={clsx('group/tile relative flex flex-col gap-1.5', className)}>
-      <CardImage card={cardLikeFromScryfall(card)} onClick={onClick ?? (() => openCard(card))} badge={badge} dim={dim} status={status} />
+      <CardImage card={cardLikeFromScryfall(card)} favArt={favArt} onClick={onClick ?? (() => openCard(card))} badge={badge} dim={dim} status={status} />
       <div className="flex items-center gap-1.5 px-0.5">
-        <SetIcon code={card.set} rarity={card.rarity} size={14} title={`${card.set_name} · ${card.rarity}`} />
+        <SetIcon code={fav?.set ?? card.set} rarity={fav?.rarity ?? card.rarity} size={14} title={fav ? `Lieblingsdruck: ${fav.setName ?? fav.set.toUpperCase()}` : `${card.set_name} · ${card.rarity}`} />
         <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink-2" title={card.name}>
           {card.name}
         </span>

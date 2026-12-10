@@ -126,7 +126,7 @@ export default function PreconDetail() {
             {commanders.length ? (
               commanders.map((c) => (
                 <div key={c.id} className="w-[120px] md:w-[150px]">
-                  <CardImage card={{ name: c.name, image: c.image, backImage: c.backImage, id: c.id, typeLine: c.typeLine }} eager detail />
+                  <CardImage favArt={false} card={{ name: c.name, image: c.image, backImage: c.backImage, id: c.id, typeLine: c.typeLine }} eager detail />
                 </div>
               ))
             ) : (
@@ -294,6 +294,7 @@ function Description({ text }: { text: string }) {
 function DeckImage({ c }: { c: DeckCard }) {
   return (
     <CardImage
+      favArt={false}
       card={{ name: c.name, image: c.image, backImage: c.backImage, id: c.id, typeLine: c.typeLine }}
       badge={c.qty > 1 ? <span className="rounded-full bg-black/75 px-2 py-0.5 text-xs font-bold text-white ring-1 ring-white/20">{c.qty}×</span> : undefined}
       onClick={() => useUi.getState().openCard({ name: c.name, id: c.id })}
@@ -340,6 +341,7 @@ function Upgrades({ lists }: { lists: PreconSuggestionList[] }) {
         {current.cards.map((c) => (
           <div key={`${c.name}-${c.id}`}>
             <CardImage
+              favArt={false}
               card={{ name: c.name, image: c.id ? imageById(c.id, 'normal') : undefined, id: c.id }}
               onClick={() => useUi.getState().openCard({ name: c.name, id: c.id })}
             />
@@ -396,7 +398,7 @@ function AltCommanders({ detail }: { detail: Detail }) {
                   return (
                     <div key={p} className={clsx(i === 1 && 'absolute right-0 top-[6%] w-[82%] rotate-[5deg]', i === 0 && parts.length > 1 && 'relative z-10')}>
                       {c ? (
-                        <CardImage card={{ name: c.name, image: imageById(c.id, 'normal'), id: c.id, typeLine: c.type_line, scryfall: c }} hover={false} />
+                        <CardImage favArt={false} card={{ name: c.name, image: imageById(c.id, 'normal'), id: c.id, typeLine: c.type_line, scryfall: c }} hover={false} />
                       ) : (
                         <div className="card-frame skeleton w-full rounded-[4.75%/3.5%]" />
                       )}

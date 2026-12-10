@@ -53,7 +53,7 @@ export function SampleHand({ deck }: { deck: Deck }) {
       <div className="grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-2.5 md:grid-cols-[repeat(auto-fill,minmax(140px,1fr))]">
         {hand.map((c, i) => (
           <motion.div key={`${i}-${c.id}-${mulls}`} initial={{ opacity: 0, y: 12, rotate: -2 }} animate={{ opacity: 1, y: 0, rotate: 0 }} transition={{ delay: Math.min(i, 8) * 0.04 }}>
-            <CardImage card={{ name: c.name, image: c.image, backImage: c.backImage, id: c.id, typeLine: c.typeLine }} />
+            <CardImage favArt={false} card={{ name: c.name, image: c.image, backImage: c.backImage, id: c.id, typeLine: c.typeLine }} />
           </motion.div>
         ))}
       </div>
