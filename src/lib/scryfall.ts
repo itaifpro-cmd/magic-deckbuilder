@@ -71,6 +71,22 @@ export interface ScryfallCard {
   game_changer?: boolean
   all_parts?: { id: string; component: string; name: string; type_line: string; uri: string }[]
   printed_name?: string
+  // print-level details (used by the print picker)
+  frame?: string
+  frame_effects?: string[]
+  border_color?: string
+  full_art?: boolean
+  promo?: boolean
+  promo_types?: string[]
+  finishes?: string[]
+  digital?: boolean
+  illustration_id?: string
+  textless?: boolean
+  variation?: boolean
+  oversized?: boolean
+  set_id?: string
+  highres_image?: boolean
+  image_status?: string
 }
 
 export interface ScryfallSet {
@@ -191,9 +207,9 @@ export function priceUsd(card: Pick<ScryfallCard, 'prices'>): number | null {
   return p ? Number(p) : null
 }
 
-/** Direct Scryfall image URL from a card id (no API call needed). */
-export function imageById(id: string, size: 'small' | 'normal' | 'large' | 'art_crop' = 'normal', back = false): string {
-  const ext = 'jpg'
+/** Direct Scryfall image URL from a card id (no API call needed). `png` = 745×1040 print quality. */
+export function imageById(id: string, size: 'small' | 'normal' | 'large' | 'art_crop' | 'png' = 'normal', back = false): string {
+  const ext = size === 'png' ? 'png' : 'jpg'
   return `https://cards.scryfall.io/${size}/${back ? 'back' : 'front'}/${id[0]}/${id[1]}/${id}.${ext}`
 }
 
@@ -219,6 +235,7 @@ export interface SearchOptions {
   unique?: 'cards' | 'art' | 'prints'
   page?: number
   includeExtras?: boolean
+  includeVariations?: boolean
 }
 
 export async function searchCards(q: string, opts: SearchOptions = {}): Promise<ScryfallList<ScryfallCard>> {
@@ -228,6 +245,7 @@ export async function searchCards(q: string, opts: SearchOptions = {}): Promise<
   if (opts.unique) params.set('unique', opts.unique)
   if (opts.page) params.set('page', String(opts.page))
   if (opts.includeExtras) params.set('include_extras', 'true')
+  if (opts.includeVariations) params.set('include_variations', 'true')
   const url = `${SCRYFALL}/cards/search?${params}`
   return cached(url, async () => {
     try {
@@ -325,6 +343,63 @@ export async function getCardsByNames(names: string[]): Promise<CollectionResult
     notFound.push(...res.not_found.map((x) => x.name))
   }
   return { found, notFound }
+}
+
+export type CardIdentifier = { id: string } | { name: string; set?: string } | { set: string; collector_number: string }
+
+export interface IdentifierResult {
+  /** same order as the input; undefined = not found */
+  cards: (ScryfallCard | undefined)[]
+}
+
+function identMatches(c: ScryfallCard, ident: CardIdentifier): boolean {
+  if ('id' in ident) return c.id === ident.id
+  if ('collector_number' in ident) return c.set === ident.set.toLowerCase() && c.collector_number.toLowerCase() === ident.collector_number.toLowerCase()
+  const n = ident.name.toLowerCase()
+  const names = [c.name.toLowerCase(), ...(c.card_faces ?? []).map((f) => f.name.toLowerCase()), c.name.split(' // ')[0].toLowerCase()]
+  return names.includes(n) && (!ident.set || c.set === ident.set.toLowerCase())
+}
+
+/**
+ * Resolve exact printings (set + collector number), ids or names via /cards/collection
+ * (75 per request). Results keep the input order.
+ */
+export async function getCardsByIdentifiers(idents: CardIdentifier[], onProgress?: (done: number, total: number) => void): Promise<IdentifierResult> {
+  const cards: (ScryfallCard | undefined)[] = new Array(idents.length).fill(undefined)
+  const todo: number[] = []
+  for (let i = 0; i < idents.length; i++) {
+    const ident = idents[i]
+    if ('id' in ident) {
+      const c = await getCachedCardById(ident.id)
+      if (c) {
+        cards[i] = c
+        continue
+      }
+    }
+    todo.push(i)
+  }
+  // de-duplicate identical identifiers
+  const keyOf = (x: CardIdentifier) => JSON.stringify(x).toLowerCase()
+  const uniq = new Map<string, CardIdentifier>()
+  for (const i of todo) uniq.set(keyOf(idents[i]), idents[i])
+  const list = [...uniq.values()]
+  const resolved = new Map<string, ScryfallCard>()
+  for (let i = 0; i < list.length; i += 75) {
+    const chunk = list.slice(i, i + 75).map((x) => ('name' in x && !('collector_number' in x) ? { ...x, name: x.name.split(' // ')[0] } : x))
+    const res = await getJson<{ data: ScryfallCard[] }>(`${SCRYFALL}/cards/collection`, {
+      method: 'POST',
+      body: JSON.stringify({ identifiers: chunk }),
+      headers: { 'Content-Type': 'application/json' },
+    })
+    void cacheCards(res.data)
+    for (const ident of list.slice(i, i + 75)) {
+      const c = res.data.find((d) => identMatches(d, ident))
+      if (c) resolved.set(keyOf(ident), c)
+    }
+    onProgress?.(Math.min(list.length, i + 75), list.length)
+  }
+  for (const i of todo) cards[i] = resolved.get(keyOf(idents[i]))
+  return { cards }
 }
 
 export async function getCardsByIds(ids: string[]): Promise<ScryfallCard[]> {

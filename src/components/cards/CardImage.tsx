@@ -3,15 +3,28 @@ import { clsx } from 'clsx'
 import { RotateCw } from 'lucide-react'
 import { cardImage, type ScryfallCard } from '@/lib/scryfall'
 import { useCardHover } from './CardPreview'
+import { useCardMenuCtx, type CardMenuSpec } from './CardContextMenu'
 
 export interface CardLike {
   name: string
   image?: string
   backImage?: string
+  /** Scryfall print id (enables print-specific menu actions) */
+  id?: string
+  typeLine?: string
+  /** full Scryfall object if available */
+  scryfall?: ScryfallCard
 }
 
 export function cardLikeFromScryfall(c: ScryfallCard): CardLike {
-  return { name: c.name, image: cardImage(c, 'normal'), backImage: c.card_faces?.[1]?.image_uris ? cardImage(c, 'normal', 1) : undefined }
+  return {
+    name: c.name,
+    image: cardImage(c, 'normal'),
+    backImage: c.card_faces?.[1]?.image_uris ? cardImage(c, 'normal', 1) : undefined,
+    id: c.id,
+    typeLine: c.type_line,
+    scryfall: c,
+  }
 }
 
 /**
@@ -29,6 +42,8 @@ export const CardImage = memo(function CardImage({
   dim = false,
   overlay,
   eager = false,
+  menu,
+  imgClassName,
 }: {
   card: CardLike
   className?: string
@@ -40,11 +55,29 @@ export const CardImage = memo(function CardImage({
   dim?: boolean
   overlay?: ReactNode
   eager?: boolean
+  /** Context menu: default on; pass extra context (deck entry, items) or `false` to disable. */
+  menu?: Partial<CardMenuSpec> | false
+  imgClassName?: string
 }) {
   const [loaded, setLoaded] = useState(false)
   const [failed, setFailed] = useState(false)
   const [flip, setFlip] = useState(false)
-  const hoverProps = useCardHover(hover ? { name: card.name, image: card.image, backImage: card.backImage } : null)
+  const menuCtx = useCardMenuCtx()
+  const onMenu =
+    menu === false || !menuCtx
+      ? undefined
+      : (x: number, y: number, touch: boolean) =>
+          menuCtx.openMenu(
+            {
+              card: { name: card.name, id: card.id, image: card.image, backImage: card.backImage, typeLine: card.typeLine, card: card.scryfall, ...(menu?.card ?? {}) },
+              deck: menu?.deck,
+              items: menu?.items,
+            },
+            x,
+            y,
+            touch,
+          )
+  const hoverProps = useCardHover(hover || onMenu ? { name: card.name, image: hover ? card.image : undefined, backImage: card.backImage } : null, { onMenu })
   const src = flip && card.backImage ? card.backImage : card.image
 
   return (
@@ -69,7 +102,7 @@ export const CardImage = memo(function CardImage({
             draggable={false}
             onLoad={() => setLoaded(true)}
             onError={() => setFailed(true)}
-            className={clsx('absolute inset-0 h-full w-full object-cover transition-opacity duration-300', loaded ? 'opacity-100' : 'opacity-0')}
+            className={clsx('absolute inset-0 h-full w-full object-cover transition-opacity duration-300', loaded ? 'opacity-100' : 'opacity-0', imgClassName)}
           />
         ) : (
           <div className="absolute inset-0 flex flex-col justify-between bg-gradient-to-b from-surface-3 to-surface p-[8%]">

@@ -19,6 +19,10 @@ export interface ParsedLine {
   category?: string
   /** Index of the blank-line separated block the line is in */
   block?: number
+  /** foil / etched marker (*F*, *E*) */
+  foil?: boolean
+  /** original line text */
+  raw?: string
 }
 
 const SECTION_RE: [RegExp, ParsedLine['section'] | 'ignore'][] = [
@@ -92,6 +96,8 @@ export function parseDeckText(text: string): ParsedLine[] {
     const bracket = line.match(/\[([^\]{]+)(?:\{[^}]*\})?\]/)
     const lineCategory = bracket && !/commander|maybeboard|sideboard/i.test(bracket[1]) ? bracket[1].split(',')[0].trim() : category
 
+    const foil = /\*F\*|\*E\*|\(F\)\s*$/i.test(line)
+    const rawLine = line
     line = line
       .replace(/\*CMDR\*|\*F\*|\*E\*|\*A\*/gi, '')
       .replace(/\[[^\]]*\]/g, '')
@@ -115,7 +121,7 @@ export function parseDeckText(text: string): ParsedLine[] {
     }
     const name = rest.replace(/\s*\/\/?\s*/g, ' // ').replace(/\s{2,}/g, ' ').trim()
     if (!name || qty <= 0) continue
-    out.push({ qty, name, set, collector, section: lineSection, category: lineCategory, block })
+    out.push({ qty, name, set, collector, section: lineSection, category: lineCategory, block, foil: foil || undefined, raw: rawLine })
   }
   return out
 }

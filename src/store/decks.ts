@@ -1,27 +1,12 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { uid } from '@/lib/id'
-import { cardImage, priceEur, type Color, type ScryfallCard, COLORS } from '@/lib/scryfall'
+import { COLORS, type Color, type ScryfallCard } from '@/lib/scryfall'
+import { toDeckCard, type Board, type DeckCard } from './deckCard'
+import { usePrints } from './prints'
 
-/** Snapshot of a card inside a deck (enough to render without network). */
-export interface DeckCard {
-  id: string
-  name: string
-  qty: number
-  image?: string
-  art?: string
-  typeLine: string
-  cmc: number
-  manaCost?: string
-  colors?: Color[]
-  colorIdentity: Color[]
-  set: string
-  rarity: string
-  priceEur?: number | null
-  gameChanger?: boolean
-  /** user defined group (overrides type grouping) */
-  category?: string
-}
+export { toDeckCard, isBasicLand, allowsMultiple } from './deckCard'
+export type { DeckCard, Board } from './deckCard'
 
 export type DeckSource = 'manual' | 'edhrec' | 'import' | 'random'
 
@@ -31,6 +16,8 @@ export interface Deck {
   description?: string
   commanders: DeckCard[]
   cards: DeckCard[]
+  /** Sideboard (kept from imports; not counted) */
+  side?: DeckCard[]
   maybe: DeckCard[]
   createdAt: number
   updatedAt: number
@@ -40,25 +27,21 @@ export interface Deck {
   favorite?: boolean
   /** art_crop url for tiles */
   coverArt?: string
+  notes?: string
 }
 
-export function toDeckCard(c: ScryfallCard, qty = 1): DeckCard {
-  return {
-    id: c.id,
-    name: c.name,
-    qty,
-    image: cardImage(c, 'normal'),
-    art: cardImage(c, 'art_crop'),
-    typeLine: c.type_line ?? c.card_faces?.[0]?.type_line ?? '',
-    cmc: c.cmc ?? 0,
-    manaCost: c.mana_cost ?? c.card_faces?.[0]?.mana_cost,
-    colors: c.colors ?? c.card_faces?.[0]?.colors,
-    colorIdentity: c.color_identity ?? [],
-    set: c.set,
-    rarity: c.rarity,
-    priceEur: priceEur(c),
-    gameChanger: c.game_changer,
-  }
+export function boardList(d: Deck, board: Board): DeckCard[] {
+  if (board === 'commander') return d.commanders
+  if (board === 'main') return d.cards
+  if (board === 'side') return d.side ?? []
+  return d.maybe
+}
+
+function boardPatch(board: Board, list: DeckCard[]): Partial<Deck> {
+  if (board === 'commander') return { commanders: list }
+  if (board === 'main') return { cards: list }
+  if (board === 'side') return { side: list }
+  return { maybe: list }
 }
 
 export function deckColorIdentity(d: Pick<Deck, 'commanders'>): Color[] {
@@ -67,131 +50,195 @@ export function deckColorIdentity(d: Pick<Deck, 'commanders'>): Color[] {
   return COLORS.filter((c) => s.has(c))
 }
 
+/** Commander + main deck card count (what has to be 100). */
 export function deckCount(d: Pick<Deck, 'commanders' | 'cards'>): number {
-  return d.commanders.length + d.cards.reduce((s, c) => s + c.qty, 0)
+  return d.commanders.reduce((s, c) => s + c.qty, 0) + d.cards.reduce((s, c) => s + c.qty, 0)
 }
 
-export function deckPrice(d: Pick<Deck, 'commanders' | 'cards'>): number {
-  return [...d.commanders, ...d.cards].reduce((s, c) => s + (c.priceEur ?? 0) * c.qty, 0)
+export function deckPrice(d: Pick<Deck, 'commanders' | 'cards'>, currency: 'eur' | 'usd' = 'eur'): number {
+  return [...d.commanders, ...d.cards].reduce((s, c) => s + ((currency === 'usd' ? c.priceUsd ?? c.priceEur : c.priceEur ?? c.priceUsd) ?? 0) * c.qty, 0)
 }
 
-const BASICS = /^(Plains|Island|Swamp|Mountain|Forest|Wastes|Snow-Covered (Plains|Island|Swamp|Mountain|Forest))$/
-export const isBasicLand = (name: string) => BASICS.test(name)
-const ANY_NUMBER = /^(Relentless Rats|Rat Colony|Shadowborn Apostle|Persistent Petitioners|Dragon's Approach|Slime Against Humanity|Hare Apparent|Templar Knight|Seven Dwarves|Nazgûl|Tempest Hawk|Cid, Timeless Artificer)$/
-export const allowsMultiple = (name: string) => isBasicLand(name) || ANY_NUMBER.test(name)
+/** All entries (variants) of a card name on a board. */
+export function variantsOf(d: Deck, name: string, board: Board = 'main'): DeckCard[] {
+  return boardList(d, board).filter((c) => c.name === name)
+}
+
+/** Which board holds this print id (first match). */
+export function findEntry(d: Deck, printId: string): { board: Board; card: DeckCard } | undefined {
+  for (const b of ['commander', 'main', 'side', 'maybe'] as Board[]) {
+    const card = boardList(d, b).find((c) => c.id === printId)
+    if (card) return { board: b, card }
+  }
+  return undefined
+}
+
+function isDeckCard(c: ScryfallCard | DeckCard): c is DeckCard {
+  return (c as ScryfallCard).object === undefined && (c as DeckCard).typeLine !== undefined
+}
+
+/** Merge an entry into a list: same print → add quantity, else append. */
+function mergeInto(list: DeckCard[], dc: DeckCard): DeckCard[] {
+  const i = list.findIndex((c) => c.id === dc.id)
+  if (i < 0) return [...list, dc]
+  const next = [...list]
+  next[i] = { ...next[i], qty: next[i].qty + dc.qty }
+  return next
+}
+
+export interface AddOptions {
+  qty?: number
+  board?: Board
+  /** true = keep exactly this printing; false (default) = prefer the user's favourite print */
+  explicitPrint?: boolean
+}
 
 interface DecksState {
   decks: Deck[]
   createDeck: (partial?: Partial<Deck>) => Deck
   updateDeck: (id: string, patch: Partial<Deck>) => void
   deleteDeck: (id: string) => void
+  /** Re-insert a deleted deck (undo) */
+  restoreDeck: (deck: Deck) => void
   duplicateDeck: (id: string) => Deck | undefined
-  addCard: (deckId: string, card: ScryfallCard | DeckCard, opts?: { qty?: number; board?: 'main' | 'maybe' }) => { ok: boolean; reason?: string }
-  removeCard: (deckId: string, cardId: string, board?: 'main' | 'maybe' | 'commander') => void
-  setQty: (deckId: string, cardId: string, qty: number) => void
+  /** Never blocks: duplicates are allowed, warnings are computed separately. */
+  addCard: (deckId: string, card: ScryfallCard | DeckCard, opts?: AddOptions) => { ok: boolean; reason?: string; entryId?: string }
+  removeCard: (deckId: string, printId: string, board?: Board) => void
+  setQty: (deckId: string, printId: string, qty: number, board?: Board) => void
   setCommander: (deckId: string, card: ScryfallCard | DeckCard, slot?: 0 | 1) => void
-  moveCard: (deckId: string, cardId: string, from: 'main' | 'maybe', to: 'main' | 'maybe') => void
-  swapPrint: (deckId: string, oldId: string, card: ScryfallCard) => void
-}
-
-function isDeckCard(c: ScryfallCard | DeckCard): c is DeckCard {
-  return (c as DeckCard).qty !== undefined && (c as ScryfallCard).object === undefined
+  moveCard: (deckId: string, printId: string, from: Board, to: Board) => void
+  /** Replace the printing of one entry (merges if the new print already exists on that board). */
+  swapPrint: (deckId: string, oldId: string, card: ScryfallCard | DeckCard, board?: Board) => void
+  /** Many print swaps at once (franchise conversion). */
+  applyPrintSwaps: (deckId: string, swaps: { fromId: string; board: Board; card: ScryfallCard | DeckCard }[]) => void
 }
 
 export const useDecks = create<DecksState>()(
   persist(
-    (set, get) => ({
-      decks: [],
-      createDeck: (partial = {}) => {
-        const now = Date.now()
-        const deck: Deck = {
-          id: uid('d'),
-          name: 'Neues Deck',
-          commanders: [],
-          cards: [],
-          maybe: [],
-          createdAt: now,
-          updatedAt: now,
-          source: 'manual',
-          tags: [],
-          ...partial,
-        }
-        if (!deck.coverArt && deck.commanders[0]) deck.coverArt = deck.commanders[0].art
-        set((s) => ({ decks: [deck, ...s.decks] }))
-        return deck
-      },
-      updateDeck: (id, patch) =>
-        set((s) => ({ decks: s.decks.map((d) => (d.id === id ? { ...d, ...patch, updatedAt: Date.now() } : d)) })),
-      deleteDeck: (id) => set((s) => ({ decks: s.decks.filter((d) => d.id !== id) })),
-      duplicateDeck: (id) => {
+    (set, get) => {
+      const withDeck = (id: string, fn: (d: Deck) => Partial<Deck> | null) => {
         const d = get().decks.find((x) => x.id === id)
-        if (!d) return undefined
-        const copy = { ...structuredClone(d), id: uid('d'), name: `${d.name} (Kopie)`, createdAt: Date.now(), updatedAt: Date.now() }
-        set((s) => ({ decks: [copy, ...s.decks] }))
-        return copy
+        if (!d) return
+        const patch = fn(d)
+        if (patch) get().updateDeck(id, patch)
+      }
+      const snapshot = (card: ScryfallCard | DeckCard, qty: number, explicit: boolean): DeckCard => {
+        const base = isDeckCard(card) ? { ...card, qty } : toDeckCard(card, qty)
+        if (explicit) return base
+        const fav = usePrints.getState().preferred(base.name)
+        return fav ? { ...fav, qty, category: base.category, foil: base.foil } : base
+      }
+      return {
+        decks: [],
+        createDeck: (partial = {}) => {
+          const now = Date.now()
+          const deck: Deck = {
+            id: uid('d'),
+            name: 'Neues Deck',
+            commanders: [],
+            cards: [],
+            side: [],
+            maybe: [],
+            createdAt: now,
+            updatedAt: now,
+            source: 'manual',
+            tags: [],
+            ...partial,
+          }
+          if (!deck.coverArt && deck.commanders[0]) deck.coverArt = deck.commanders[0].art
+          set((s) => ({ decks: [deck, ...s.decks] }))
+          return deck
+        },
+        updateDeck: (id, patch) => set((s) => ({ decks: s.decks.map((d) => (d.id === id ? { ...d, ...patch, updatedAt: Date.now() } : d)) })),
+        deleteDeck: (id) => set((s) => ({ decks: s.decks.filter((d) => d.id !== id) })),
+        restoreDeck: (deck) => set((s) => ({ decks: [deck, ...s.decks.filter((d) => d.id !== deck.id)] })),
+        duplicateDeck: (id) => {
+          const d = get().decks.find((x) => x.id === id)
+          if (!d) return undefined
+          const copy = { ...structuredClone(d), id: uid('d'), name: `${d.name} (Kopie)`, createdAt: Date.now(), updatedAt: Date.now() }
+          set((s) => ({ decks: [copy, ...s.decks] }))
+          return copy
+        },
+        addCard: (deckId, card, opts = {}) => {
+          const board = opts.board ?? 'main'
+          const dc = snapshot(card, opts.qty ?? (isDeckCard(card) ? card.qty : 1) ?? 1, !!opts.explicitPrint)
+          let ok = false
+          withDeck(deckId, (d) => {
+            ok = true
+            return boardPatch(board, mergeInto(boardList(d, board), dc))
+          })
+          return ok ? { ok: true, entryId: dc.id } : { ok: false, reason: 'Deck nicht gefunden' }
+        },
+        removeCard: (deckId, printId, board) =>
+          withDeck(deckId, (d) => {
+            const b = board ?? findEntry(d, printId)?.board ?? 'main'
+            return boardPatch(b, boardList(d, b).filter((c) => c.id !== printId))
+          }),
+        setQty: (deckId, printId, qty, board) =>
+          withDeck(deckId, (d) => {
+            const b = board ?? findEntry(d, printId)?.board ?? 'main'
+            const list = boardList(d, b)
+            return boardPatch(b, qty <= 0 ? list.filter((c) => c.id !== printId) : list.map((c) => (c.id === printId ? { ...c, qty } : c)))
+          }),
+        setCommander: (deckId, card, slot = 0) =>
+          withDeck(deckId, (d) => {
+            const dc = isDeckCard(card) ? { ...card, qty: 1 } : toDeckCard(card, 1)
+            const commanders = [...d.commanders]
+            commanders[slot] = dc
+            const clean = commanders.filter(Boolean)
+            // move one copy out of the main deck if it was there
+            const cards = d.cards.flatMap((c) => (c.name === dc.name ? (c.qty > 1 ? [{ ...c, qty: c.qty - 1 }] : []) : [c]))
+            return { commanders: clean, cards, coverArt: slot === 0 || !d.coverArt ? clean[0]?.art : d.coverArt }
+          }),
+        moveCard: (deckId, printId, from, to) =>
+          withDeck(deckId, (d) => {
+            if (from === to) return null
+            const card = boardList(d, from).find((c) => c.id === printId)
+            if (!card) return null
+            const patch: Partial<Deck> = { ...boardPatch(from, boardList(d, from).filter((c) => c.id !== printId)) }
+            const target = to === from ? [] : boardList({ ...d, ...patch } as Deck, to)
+            Object.assign(patch, boardPatch(to, mergeInto(target, card)))
+            if (to === 'commander' || from === 'commander') {
+              const cmds = (patch.commanders ?? d.commanders)
+              patch.coverArt = cmds[0]?.art ?? d.coverArt
+            }
+            return patch
+          }),
+        swapPrint: (deckId, oldId, card, board) =>
+          withDeck(deckId, (d) => {
+            const b = board ?? findEntry(d, oldId)?.board
+            if (!b) return null
+            const list = boardList(d, b)
+            const old = list.find((c) => c.id === oldId)
+            if (!old) return null
+            const next = isDeckCard(card) ? { ...card, qty: old.qty, category: old.category, foil: old.foil } : toDeckCard(card, old.qty, { category: old.category, foil: old.foil })
+            if (next.id === oldId) return null
+            const without = list.filter((c) => c.id !== oldId)
+            const idx = list.findIndex((c) => c.id === oldId)
+            const existing = without.findIndex((c) => c.id === next.id)
+            let out: DeckCard[]
+            if (existing >= 0) out = without.map((c, i) => (i === existing ? { ...c, qty: c.qty + old.qty } : c))
+            else {
+              out = [...without]
+              out.splice(idx, 0, next)
+            }
+            const patch = boardPatch(b, out)
+            if (b === 'commander' && idx === 0) patch.coverArt = next.art
+            return patch
+          }),
+        applyPrintSwaps: (deckId, swaps) => {
+          for (const s of swaps) get().swapPrint(deckId, s.fromId, s.card, s.board)
+        },
+      }
+    },
+    {
+      name: 'mf-decks',
+      version: 2,
+      migrate: (state, version) => {
+        const s = state as { decks?: Deck[] }
+        if (version < 2 && s?.decks) s.decks = s.decks.map((d) => ({ ...d, side: d.side ?? [] }))
+        return s as unknown as DecksState
       },
-      addCard: (deckId, card, opts = {}) => {
-        const dc = isDeckCard(card) ? { ...card, qty: opts.qty ?? card.qty ?? 1 } : toDeckCard(card, opts.qty ?? 1)
-        const deck = get().decks.find((d) => d.id === deckId)
-        if (!deck) return { ok: false, reason: 'Deck nicht gefunden' }
-        const board = opts.board ?? 'main'
-        const list = board === 'main' ? deck.cards : deck.maybe
-        const existing = list.find((c) => c.name === dc.name)
-        if (board === 'main') {
-          if (deck.commanders.some((c) => c.name === dc.name)) return { ok: false, reason: `${dc.name} ist schon dein Commander` }
-          if (existing && !allowsMultiple(dc.name)) return { ok: false, reason: `${dc.name} ist schon im Deck (Singleton)` }
-        }
-        const next = existing
-          ? list.map((c) => (c.name === dc.name ? { ...c, qty: c.qty + dc.qty } : c))
-          : [...list, dc]
-        get().updateDeck(deckId, board === 'main' ? { cards: next } : { maybe: next })
-        return { ok: true }
-      },
-      removeCard: (deckId, cardId, board = 'main') => {
-        const deck = get().decks.find((d) => d.id === deckId)
-        if (!deck) return
-        if (board === 'commander') get().updateDeck(deckId, { commanders: deck.commanders.filter((c) => c.id !== cardId) })
-        else if (board === 'maybe') get().updateDeck(deckId, { maybe: deck.maybe.filter((c) => c.id !== cardId) })
-        else get().updateDeck(deckId, { cards: deck.cards.filter((c) => c.id !== cardId) })
-      },
-      setQty: (deckId, cardId, qty) => {
-        const deck = get().decks.find((d) => d.id === deckId)
-        if (!deck) return
-        if (qty <= 0) return get().removeCard(deckId, cardId)
-        get().updateDeck(deckId, { cards: deck.cards.map((c) => (c.id === cardId ? { ...c, qty } : c)) })
-      },
-      setCommander: (deckId, card, slot = 0) => {
-        const deck = get().decks.find((d) => d.id === deckId)
-        if (!deck) return
-        const dc = isDeckCard(card) ? { ...card, qty: 1 } : toDeckCard(card, 1)
-        const commanders = [...deck.commanders]
-        commanders[slot] = dc
-        const clean = commanders.filter(Boolean)
-        get().updateDeck(deckId, {
-          commanders: clean,
-          cards: deck.cards.filter((c) => c.name !== dc.name),
-          coverArt: deck.coverArt && slot !== 0 ? deck.coverArt : clean[0]?.art,
-        })
-      },
-      moveCard: (deckId, cardId, from, to) => {
-        const deck = get().decks.find((d) => d.id === deckId)
-        if (!deck || from === to) return
-        const src = from === 'main' ? deck.cards : deck.maybe
-        const card = src.find((c) => c.id === cardId)
-        if (!card) return
-        const rest = src.filter((c) => c.id !== cardId)
-        const dst = to === 'main' ? deck.cards : deck.maybe
-        const merged = dst.some((c) => c.name === card.name) ? dst : [...dst, { ...card, qty: to === 'main' && !allowsMultiple(card.name) ? 1 : card.qty }]
-        get().updateDeck(deckId, from === 'main' ? { cards: rest, maybe: merged } : { maybe: rest, cards: merged })
-      },
-      swapPrint: (deckId, oldId, card) => {
-        const deck = get().decks.find((d) => d.id === deckId)
-        if (!deck) return
-        const swap = (list: DeckCard[]) => list.map((c) => (c.id === oldId ? { ...toDeckCard(card, c.qty), category: c.category } : c))
-        const commanders = swap(deck.commanders)
-        get().updateDeck(deckId, { cards: swap(deck.cards), maybe: swap(deck.maybe), commanders, coverArt: commanders[0]?.art ?? deck.coverArt })
-      },
-    }),
-    { name: 'mf-decks', version: 1 },
+    },
   ),
 )

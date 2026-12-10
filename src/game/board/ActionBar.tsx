@@ -1,0 +1,196 @@
+/**
+ * The single big contextual button (+ secondary actions and a hint line).
+ */
+import { useEffect, useState } from 'react'
+import { clsx } from 'clsx'
+import { motion } from 'motion/react'
+import { ChevronDown, FastForward, Swords, Shield, Check, X, SkipForward } from 'lucide-react'
+import type { ManaColor } from '@/engine/types'
+import { ManaSymbol } from '@/components/cards/ManaCost'
+import { useSettings } from '@/store/settings'
+import { useBoard } from './context'
+
+interface Primary {
+  label: string
+  icon?: React.ReactNode
+  onClick?: () => void
+  disabled?: boolean
+  tone?: 'gold' | 'red' | 'blue' | 'muted'
+  secondary?: { label: string; onClick: () => void; icon?: React.ReactNode }[]
+  hint?: string
+}
+
+function usePrimary(): Primary {
+  const b = useBoard()
+  const { state, meId, myDecision, hasPriority, myTurn, targeting } = b
+  const showHints = useSettings((s) => s.showHints)
+
+  if (state.finished) return { label: 'Partie beendet', disabled: true, tone: 'muted' }
+
+  if (targeting) {
+    const req = targeting.requirements[targeting.index]
+    const n = targeting.chosen[targeting.index]?.length ?? 0
+    return {
+      label: n >= (req?.min ?? 1) && n > 0 ? `Bestätigen (${n})` : req?.min === 0 ? 'Ohne Ziel weiter' : 'Ziel wählen…',
+      icon: <Check size={18} />,
+      onClick: b.confirmTargets,
+      disabled: n < (req?.min ?? 0),
+      secondary: targeting.source.type !== 'decision' ? [{ label: 'Abbrechen', onClick: b.cancelTargeting, icon: <X size={14} /> }] : [],
+      hint: req?.prompt || 'Wähle ein Ziel – leuchtende Karten oder Spieler anklicken.',
+    }
+  }
+
+  if (myDecision?.kind === 'declareAttackers') {
+    const n = b.attackDraft.length
+    return {
+      label: n ? `Angreifen (${n})` : 'Nicht angreifen',
+      icon: <Swords size={18} />,
+      tone: n ? 'red' : 'muted',
+      onClick: () => b.dispatch({ type: 'answer', playerId: meId, decisionId: myDecision.id, answer: { kind: 'attackers', attackers: b.attackDraft } }),
+      secondary: [
+        { label: 'Alle angreifen', onClick: () => b.attackAll(b.focusOpponent ? { kind: 'player', id: b.focusOpponent } : undefined), icon: <Swords size={14} /> },
+        ...(n ? [{ label: 'Zurücksetzen', onClick: b.clearAttacks, icon: <X size={14} /> }] : []),
+      ],
+      hint: showHints ? 'Ziehe Kreaturen auf einen Gegner – oder tippe sie an, um sie angreifen zu lassen.' : undefined,
+    }
+  }
+  if (myDecision?.kind === 'declareBlockers') {
+    const n = b.blockDraft.length
+    return {
+      label: n ? `Blocken (${n})` : 'Nicht blocken',
+      icon: <Shield size={18} />,
+      tone: n ? 'blue' : 'muted',
+      onClick: () => b.dispatch({ type: 'answer', playerId: meId, decisionId: myDecision.id, answer: { kind: 'blockers', blocks: b.blockDraft } }),
+      hint: showHints ? 'Ziehe deine Kreaturen auf einen Angreifer, um zu blocken.' : undefined,
+    }
+  }
+  if (myDecision) return { label: 'Entscheidung…', disabled: true, tone: 'muted' }
+
+  if (!hasPriority) {
+    const who = state.players.find((p) => p.id === (state.pending?.playerId ?? state.priorityPlayerId ?? state.activePlayerId))
+    return { label: who && !who.isHuman ? `${who.name} ist dran…` : 'Warte…', disabled: true, tone: 'muted' }
+  }
+
+  const pass = () => b.dispatch({ type: 'pass', playerId: meId }, { undoable: false })
+  const passUntil = (until: 'endOfTurn' | 'myTurn' | 'nextStep') => b.dispatch({ type: 'passUntil', playerId: meId, until }, { undoable: false })
+  const secondary = [
+    { label: 'Bis Zugende passen', onClick: () => passUntil('endOfTurn'), icon: <FastForward size={14} /> },
+    { label: 'Bis zu meinem Zug', onClick: () => passUntil('myTurn'), icon: <SkipForward size={14} /> },
+  ]
+  const playableCount = Object.values(b.playable).filter((o) => o.some((x) => x.kind !== 'mana')).length
+  const canLand = Object.values(b.playable).some((o) => o.some((x) => x.kind === 'land'))
+
+  if (state.stack.length) {
+    return { label: 'Auflösen lassen', icon: <Check size={18} />, onClick: pass, secondary, hint: showHints ? 'Du kannst noch mit Spontanzaubern antworten.' : undefined }
+  }
+  if (myTurn && state.step === 'main1') {
+    return {
+      label: 'Zum Kampf',
+      icon: <Swords size={18} />,
+      onClick: pass,
+      secondary: [{ label: 'Zug beenden', onClick: () => passUntil('endOfTurn'), icon: <FastForward size={14} /> }],
+      hint: showHints ? (canLand ? 'Ziehe ein Land aufs Schlachtfeld.' : playableCount ? 'Leuchtende Karten kannst du jetzt spielen – einfach hochziehen.' : undefined) : undefined,
+    }
+  }
+  if (myTurn && state.step === 'main2') {
+    return {
+      label: 'Zug beenden',
+      icon: <FastForward size={18} />,
+      onClick: () => passUntil('endOfTurn'),
+      secondary: [{ label: 'Nur weiter', onClick: pass, icon: <SkipForward size={14} /> }],
+      hint: showHints && canLand ? 'Du hast noch kein Land gespielt.' : undefined,
+    }
+  }
+  return { label: 'Weiter', icon: <SkipForward size={18} />, onClick: pass, secondary }
+}
+
+const TONE: Record<NonNullable<Primary['tone']>, string> = {
+  gold: 'bg-gradient-to-b from-gold-2 to-gold text-[#1b1206] shadow-[0_8px_24px_-8px_rgba(240,181,74,.8),inset_0_1px_0_rgba(255,255,255,.5)]',
+  red: 'bg-gradient-to-b from-[#ff8a6a] to-[#e2492b] text-white shadow-[0_8px_24px_-8px_rgba(239,90,60,.8)]',
+  blue: 'bg-gradient-to-b from-[#8cc4ff] to-[#3d8ef0] text-[#04101f] shadow-[0_8px_24px_-8px_rgba(90,167,255,.8)]',
+  muted: 'bg-surface-3 text-ink-2 ring-1 ring-line-strong',
+}
+
+export function ActionBar({ className, layout = 'row' }: { className?: string; layout?: 'row' | 'stack' }) {
+  const p = usePrimary()
+  const [more, setMore] = useState(false)
+  const b = useBoard()
+
+  // Space = primary action
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return
+      if (e.code === 'Space' && p.onClick && !p.disabled) {
+        e.preventDefault()
+        p.onClick()
+      }
+      if (e.key.toLowerCase() === 'a' && b.myDecision?.kind === 'declareAttackers') b.attackAll()
+      if (e.key === 'Escape' && b.targeting) b.cancelTargeting()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [p, b])
+
+  return (
+    <div className={clsx('flex gap-2', layout === 'stack' ? 'flex-col items-stretch' : 'items-center', className)}>
+      {p.hint && layout === 'stack' && <p className="text-center text-xs leading-snug text-ink-2">{p.hint}</p>}
+      <div className="relative flex items-stretch gap-1.5">
+        <motion.button
+          whileTap={{ scale: 0.97 }}
+          disabled={p.disabled || !p.onClick}
+          onClick={p.onClick}
+          className={clsx(
+            'flex h-12 min-w-[150px] flex-1 items-center justify-center gap-2 rounded-2xl px-5 text-[15px] font-semibold transition disabled:cursor-default',
+            TONE[p.tone ?? 'gold'],
+            p.disabled && 'opacity-80',
+          )}
+        >
+          {p.disabled && p.tone === 'muted' && !p.icon ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent" /> : p.icon}
+          {p.label}
+        </motion.button>
+        {p.secondary && p.secondary.length > 0 && (
+          <>
+            <button aria-label="Weitere Optionen" onClick={() => setMore((m) => !m)} className="grid h-12 w-10 place-items-center rounded-2xl bg-surface-3 text-ink-2 ring-1 ring-line-strong hover:text-ink">
+              <ChevronDown size={16} className={clsx('transition', more && 'rotate-180')} />
+            </button>
+            {more && (
+              <div className="glass absolute bottom-[calc(100%+6px)] right-0 z-50 w-56 overflow-hidden rounded-2xl border border-white/10 p-1 shadow-2xl" onMouseLeave={() => setMore(false)}>
+                {p.secondary.map((s) => (
+                  <button
+                    key={s.label}
+                    onClick={() => {
+                      setMore(false)
+                      s.onClick()
+                    }}
+                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-ink-2 hover:bg-white/8 hover:text-ink"
+                  >
+                    {s.icon}
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+      {p.hint && layout === 'row' && <p className="hidden max-w-[260px] text-xs leading-snug text-ink-2 xl:block">{p.hint}</p>}
+    </div>
+  )
+}
+
+export function ManaPoolView() {
+  const { me } = useBoard()
+  const entries = (Object.entries(me.manaPool) as [ManaColor, number][]).filter(([, v]) => v > 0)
+  if (!entries.length) return null
+  return (
+    <div className="flex items-center gap-1 rounded-full bg-black/40 px-2 py-1 ring-1 ring-white/10" title="Manapool">
+      {entries.map(([c, v]) => (
+        <span key={c} className="flex items-center gap-0.5 text-xs font-semibold">
+          <ManaSymbol symbol={`{${c}}`} size={14} />
+          {v}
+        </span>
+      ))}
+    </div>
+  )
+}

@@ -2,6 +2,8 @@ import { lazy, Suspense } from 'react'
 import { HashRouter, Route, Routes, useLocation } from 'react-router'
 import { AppShell } from '@/components/layout/AppShell'
 import { CardPreviewProvider } from '@/components/cards/CardPreview'
+import { CardMenuProvider } from '@/components/cards/CardContextMenu'
+import { PrintPickerHost } from '@/components/deck/PrintPicker'
 import { Toaster } from '@/components/ui/toast'
 import { CardDetailModal } from '@/components/CardDetailModal'
 import { CommandPalette } from '@/components/CommandPalette'
@@ -72,10 +74,13 @@ export default function App() {
   return (
     <HashRouter>
       <CardPreviewProvider>
-        <ShellRoutes />
-        <CardDetailModal />
-        <CommandPalette />
-        <Toaster />
+        <CardMenuProvider>
+          <ShellRoutes />
+          <CardDetailModal />
+          <CommandPalette />
+          <PrintPickerHost />
+          <Toaster />
+        </CardMenuProvider>
       </CardPreviewProvider>
     </HashRouter>
   )
