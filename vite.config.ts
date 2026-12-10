@@ -45,7 +45,8 @@ export default defineConfig({
             options: { cacheName: 'card-images', expiration: { maxEntries: 4000, maxAgeSeconds: 60 * 60 * 24 * 60 }, cacheableResponse: { statuses: [0, 200] } },
           },
           {
-            urlPattern: /^https:\/\/svgs\.scryfall\.io\//,
+            // only plain <img> requests: canvas renders fetch with CORS and must never get an opaque cached copy
+            urlPattern: ({ url, request }) => url.hostname === 'svgs.scryfall.io' && request.mode !== 'cors',
             handler: 'CacheFirst',
             options: { cacheName: 'symbols', expiration: { maxEntries: 1500, maxAgeSeconds: 60 * 60 * 24 * 90 }, cacheableResponse: { statuses: [0, 200] } },
           },
