@@ -185,6 +185,43 @@ export function NewsCard({ n, compact = false }: { n: NewsItem; compact?: boolea
   )
 }
 
+/** Large lead story for the start page. */
+export function FeaturedNews({ n }: { n: NewsItem }) {
+  return (
+    <article className="group relative h-full min-h-[260px] overflow-hidden rounded-3xl border border-line bg-surface md:min-h-[340px]">
+      <div className="absolute inset-0">
+        <NewsImage n={n} className="h-full w-full" />
+      </div>
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/95 via-black/55 to-black/10" />
+      <div className="absolute left-4 top-4 flex gap-1.5">
+        <span className="rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-white ring-1 ring-white/15 backdrop-blur">Aktuell</span>
+        <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 backdrop-blur ${CAT_COLOR[n.category] ?? CAT_COLOR.other}`}>{CAT_LABEL[n.category] ?? n.category}</span>
+      </div>
+      <div className="absolute inset-x-0 bottom-0 p-5 md:p-7">
+        <div className="mb-1.5 text-xs text-white/70">
+          {formatDate(n.date, 'long')} · {n.source}
+        </div>
+        <h2 className="max-w-2xl text-[22px] font-semibold leading-tight tracking-tight text-white md:text-[32px]">
+          <a href={n.url} target="_blank" rel="noreferrer" className="after:absolute after:inset-0 after:content-[''] focus-visible:outline-none group-focus-within:underline">
+            {n.title}
+          </a>
+        </h2>
+        <p className="mt-2 line-clamp-2 max-w-2xl text-sm leading-relaxed text-white/80 md:text-[15px]">{n.summary}</p>
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+          <span className="inline-flex items-center gap-1 font-medium text-gold-2">
+            Weiterlesen <ExternalLink size={13} />
+          </span>
+          {n.setCode && (
+            <Link to={`/sets/${n.setCode}`} className="relative z-10 inline-flex items-center gap-1 text-white/80 hover:text-white">
+              <SetIcon code={n.setCode} rarity="rare" size={13} /> Set ansehen
+            </Link>
+          )}
+        </div>
+      </div>
+    </article>
+  )
+}
+
 /** Image for a news item: set art (+ icon & set name) → card art (`card`) → category illustration. */
 function NewsImage({ n, className, children }: { n: NewsItem; className?: string; children?: ReactNode }) {
   const setName = useSetName(n.setCode)
