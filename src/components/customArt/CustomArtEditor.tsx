@@ -35,7 +35,7 @@ import { blobFromUrl, effectiveDpi, loadCrossOrigin, normaliseSource, pictureFro
 import { COLOR_LABEL, DEFAULT_TRANSFORM, FRAME_HINT, FRAME_LABEL, type ArtTransform, type FrameColor, type FrameStyle } from '@/lib/customArt/types'
 import { customSourceBlob, useCustomArts } from '@/store/customArts'
 import { useDecks } from '@/store/decks'
-import { setUserFont, SLOT_LABEL, userFontNames, type UserFontSlot } from '@/lib/customArt/fonts'
+import { setUserFont, setUserFontFromUrl, SLOT_LABEL, userFontNames, type UserFontSlot } from '@/lib/customArt/fonts'
 import { hasImageDrag, imageFromDataTransfer, type CustomArtTarget } from './editorStore'
 
 const PREVIEW_W = 760
@@ -878,6 +878,26 @@ function FontsSection({ onChange }: { onChange: () => void }) {
       if (Object.keys(n).length) setOpen(true)
     })
   }, [])
+  const [linkSlot, setLinkSlot] = useState<UserFontSlot | null>(null)
+  const [link, setLink] = useState('')
+  const [linkBusy, setLinkBusy] = useState(false)
+  const fromLink = async (slot: UserFontSlot) => {
+    if (!link.trim()) return
+    setLinkBusy(true)
+    try {
+      const name = await setUserFontFromUrl(slot, link)
+      setNames(await userFontNames())
+      onChange()
+      setLinkSlot(null)
+      setLink('')
+      toast.success(`Schrift „${name}“ wird verwendet`)
+    } catch (e) {
+      const msg = e instanceof Error && e.message && !/fetch|network|FontFace|load/i.test(e.message) ? e.message : 'Unter dem Link wurde keine nutzbare Schrift gefunden (die Seite muss den Abruf erlauben)'
+      toast.error(msg)
+    } finally {
+      setLinkBusy(false)
+    }
+  }
   const pick = async (slot: UserFontSlot, file: File | null) => {
     try {
       await setUserFont(slot, file)
@@ -891,7 +911,7 @@ function FontsSection({ onChange }: { onChange: () => void }) {
   return (
     <Section
       title="Schriften"
-      hint="Die offiziellen Magic-Schriften (Beleren, MPlantin) sind lizenziert und dürfen nicht mitgeliefert werden. Wir setzen die Texte mit sehr ähnlichen freien Schriften in den Original-Größen und -Positionen. Wenn du die Schriftdateien selbst hast, kannst du sie hier hinzufügen – sie bleiben nur auf diesem Gerät."
+      hint="Die offiziellen Magic-Schriften (Beleren, MPlantin) sind lizenziert und werden nicht mitgeliefert. Wir setzen die Texte mit sehr ähnlichen freien Schriften in den Original-Größen und -Positionen. Du kannst eigene Schriften als Datei oder per Link (Schriftdatei oder CSS mit @font-face) hinzufügen – sie werden nur auf diesem Gerät gespeichert. Für die Rechte an einer Schrift bist du selbst verantwortlich."
     >
       {!open ? (
         <Button variant="ghost" icon={<Type size={15} />} onClick={() => setOpen(true)}>
@@ -900,13 +920,14 @@ function FontsSection({ onChange }: { onChange: () => void }) {
       ) : (
         <div className="space-y-2">
           {(Object.keys(SLOT_LABEL) as UserFontSlot[]).map((slot) => (
-            <div key={slot} className="flex items-center gap-2 rounded-xl bg-surface-2 px-3 py-2 ring-1 ring-line">
+            <div key={slot} className="rounded-xl bg-surface-2 px-3 py-2 ring-1 ring-line">
+            <div className="flex items-center gap-2">
               <div className="min-w-0 flex-1">
                 <div className="text-xs text-ink-2">{SLOT_LABEL[slot]}</div>
                 <div className="truncate text-sm text-ink">{names[slot] ?? <span className="text-muted">Standard (frei)</span>}</div>
               </div>
               <label className="cursor-pointer rounded-lg px-2.5 py-1.5 text-xs text-gold-2 ring-1 ring-gold/40 hover:bg-gold/10">
-                Datei wählen
+                Datei
                 <input
                   type="file"
                   accept=".ttf,.otf,.woff,.woff2,font/*"
@@ -918,11 +939,44 @@ function FontsSection({ onChange }: { onChange: () => void }) {
                   }}
                 />
               </label>
+              <button
+                type="button"
+                className={clsx('rounded-lg px-2.5 py-1.5 text-xs ring-1', linkSlot === slot ? 'bg-gold/15 text-gold-2 ring-gold/60' : 'text-gold-2 ring-gold/40 hover:bg-gold/10')}
+                onClick={() => {
+                  setLinkSlot(linkSlot === slot ? null : slot)
+                  setLink('')
+                }}
+              >
+                Link
+              </button>
               {names[slot] && (
                 <button type="button" className="grid h-8 w-8 place-items-center rounded-lg text-muted hover:text-ink" aria-label="Schrift entfernen" onClick={() => void pick(slot, null)}>
                   <X size={15} />
                 </button>
               )}
+            </div>
+            {linkSlot === slot && (
+              <form
+                className="mt-2 flex gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  void fromLink(slot)
+                }}
+              >
+                <input
+                  autoFocus
+                  type="url"
+                  inputMode="url"
+                  value={link}
+                  onChange={(e) => setLink(e.target.value)}
+                  placeholder="https://… (.woff, .ttf, .otf oder .css)"
+                  className="min-w-0 flex-1 rounded-lg bg-surface px-2.5 py-1.5 text-sm ring-1 ring-line outline-none focus:ring-gold/60"
+                />
+                <Button size="sm" variant="primary" loading={linkBusy} disabled={!link.trim()} type="submit">
+                  Laden
+                </Button>
+              </form>
+            )}
             </div>
           ))}
         </div>

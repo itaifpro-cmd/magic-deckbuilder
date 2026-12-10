@@ -10,7 +10,7 @@
  * Card text, mana and set symbols come from Scryfall; only picture, name and artist are yours.
  */
 import { setIconUrl, symbolUrl, type ScryfallCard } from '@/lib/scryfall'
-import { INFO_FONT, ITALIC_FONT, loadCardFonts, NAME_FONT, RULES_FONT } from './fonts'
+import { ARTIST_FONT, hasUserFont, INFO_FONT, ITALIC_FONT, loadCardFonts, NAME_FONT, RULES_FONT } from './fonts'
 import { barIsDark, cleanBar, cleanBox, findTemplate, GEO, sample, templateSupported, type Template } from './template'
 import type { ArtTransform, CustomArt, FrameColor, FrameStyle } from './types'
 
@@ -1040,11 +1040,11 @@ function drawInfo(ctx: CanvasRenderingContext2D, W: number, H: number, card: Scr
   let artistCap = cap
   const width = smallCaps(ctx, name, 0, 0, artistCap, 640, NAME_FONT, false)
   if (width > Math.max(W * 0.15, maxArtist)) artistCap *= Math.max(W * 0.15, maxArtist) / width
-  smallCaps(ctx, name, ax, y2, artistCap, 640, NAME_FONT)
-  // right: where the copyright line is printed, same face and size
-  const rf = (z: number) => `400 ${z}px ${RULES_FONT}`
-  ctx.font = rf(cap / capRatio(ctx, rf))
-  ctx.textAlign = 'right'
-  ctx.fillText('Proxy – nicht zum Verkauf', W * (fullArt ? 0.936 : 0.93), H * 0.9644)
+  if (hasUserFont('artist')) {
+    // a real small-caps font: its lower case already are the small capitals
+    const af = (z: number) => `${z}px ${ARTIST_FONT}`
+    ctx.font = af(artistCap / capRatio(ctx, af))
+    ctx.fillText(name, ax, y2)
+  } else smallCaps(ctx, name, ax, y2, artistCap, 640, NAME_FONT)
   ctx.restore()
 }
