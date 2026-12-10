@@ -27,7 +27,7 @@ jobs:
       - run: npm test
       # Bundle without the type-check gate so a deploy is never blocked by work-in-progress types
       # (the CI workflow still runs the full type-check).
-      - run: npx vite build
+      - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
