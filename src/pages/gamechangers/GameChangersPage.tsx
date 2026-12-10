@@ -313,7 +313,7 @@ function DeckRow({ deck, gc, banned }: { deck: Deck; gc: Deck['cards']; banned: 
       {marked.length > 0 && (
         <div className="no-scrollbar mt-3 flex gap-2 overflow-x-auto pb-1">
           {marked.map((c) => (
-            <CardImage key={c.id} className="w-[84px] shrink-0 md:w-[96px]" card={{ name: c.name, id: c.id, image: c.image, backImage: c.backImage, typeLine: c.typeLine }} />
+            <CardImage key={c.id} detail className="w-[84px] shrink-0 md:w-[96px]" card={{ name: c.name, id: c.id, image: c.image, backImage: c.backImage, typeLine: c.typeLine }} />
           ))}
         </div>
       )}

@@ -15,6 +15,7 @@ import { ManaCost, OracleText } from '@/components/cards/ManaCost'
 import { SetIcon } from '@/components/cards/SetIcon'
 import { ColorPips } from '@/components/cards/ColorPips'
 import { ExternalLinks } from '@/components/ExternalLinks'
+import { CommanderDecklists } from '@/components/deck/CommanderDecklists'
 import { toast } from '@/components/ui/toast'
 import { useAsync } from '@/hooks/useAsync'
 import { cardLinks } from '@/lib/links'
@@ -114,6 +115,7 @@ function CardDetailBody({ card, base, onPrint, onClose }: { card: ScryfallCard; 
   }
 
   return (
+    <div className="space-y-6">
     <div className="grid gap-6 md:grid-cols-[minmax(0,300px)_minmax(0,1fr)]">
       <div className="mx-auto w-full max-w-[300px]">
         <div className="relative">
@@ -303,6 +305,8 @@ function CardDetailBody({ card, base, onPrint, onClose }: { card: ScryfallCard; 
 
         <ExternalLinks links={links} />
       </div>
+    </div>
+    {eligible && <CommanderDecklists key={base.oracle_id ?? base.name} name={base.name} />}
     </div>
   )
 }

@@ -88,7 +88,7 @@ export default function CommanderDetail() {
         <div className="absolute inset-0 bg-gradient-to-r from-bg via-bg/85 to-bg/40" />
         <div className="relative flex flex-col gap-6 p-5 md:flex-row md:p-8">
           <div className="mx-auto w-52 shrink-0 md:mx-0 md:w-60">
-            {cardId ? <CardImage card={{ name, id: cardId, image: imageById(cardId, 'large') }} eager /> : <div className="card-frame skeleton rounded-[4.75%/3.5%]" />}
+            {cardId ? <CardImage detail card={{ name, id: cardId, image: imageById(cardId, 'large') }} eager /> : <div className="card-frame skeleton rounded-[4.75%/3.5%]" />}
           </div>
           <div className="min-w-0 flex-1">
             <div className="mb-1 flex items-center gap-2 text-sm font-medium text-gold">
@@ -270,7 +270,7 @@ function FranchiseCheck({ name, variant, variantLabel, deckCards, commanderIds }
                         <div className="mt-4 mb-2 text-xs font-medium uppercase tracking-wider text-muted">Ohne {cov.franchise.name}-Druck ({cov.missing.length})</div>
                         <div className="grid grid-cols-[repeat(auto-fill,minmax(72px,1fr))] gap-1.5">
                           {cov.missing.slice(0, 40).map((c) => (
-                            <CardImage key={c.id} card={{ name: c.name, id: c.id, image: cardImage(c, 'small') }} />
+                            <CardImage key={c.id} detail card={{ name: c.name, id: c.id, image: cardImage(c, 'small'), scryfall: c }} />
                           ))}
                         </div>
                         {cov.missing.length > 40 && <div className="mt-1 text-xs text-muted">+ {cov.missing.length - 40} weitere</div>}

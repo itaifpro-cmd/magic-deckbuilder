@@ -440,6 +440,7 @@ function DeckRowBody({ c, perRow, variant }: { c: EdhrecListCard; perRow: number
           <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${perRow}, minmax(0,1fr))` }}>
             {cards.map((card) => (
               <CardImage
+                detail
                 key={card.name}
                 card={{ name: card.name, id: card.id, image: card.id ? imageById(card.id, 'small') : undefined }}
                 badge={card.qty > 1 ? <span className="rounded-full bg-black/75 px-1 text-[10px] font-bold text-gold-2">{card.qty}×</span> : undefined}

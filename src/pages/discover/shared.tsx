@@ -95,7 +95,7 @@ export function DeckImageList({ groups, perRow, commanderIds, commanderNames }: 
           <GroupHeader title="Commander" count={commanderIds.length} />
           <div className="grid gap-2 md:gap-3" style={cols}>
             {commanderIds.map((id, i) => (
-              <CardImage key={id} card={{ name: commanderNames?.[i] ?? 'Commander', id, image: imageById(id, size) }} />
+              <CardImage key={id} detail card={{ name: commanderNames?.[i] ?? 'Commander', id, image: imageById(id, size) }} />
             ))}
           </div>
         </section>
@@ -106,6 +106,7 @@ export function DeckImageList({ groups, perRow, commanderIds, commanderNames }: 
           <div className="grid gap-2 md:gap-3" style={cols}>
             {g.cards.map((c) => (
               <CardImage
+                detail
                 key={c.name}
                 card={{ name: c.name, id: c.id, image: c.id ? imageById(c.id, size) : undefined }}
                 badge={c.qty > 1 ? <span className="grid h-6 min-w-6 place-items-center rounded-full bg-black/75 px-1.5 text-xs font-bold text-gold-2 ring-1 ring-gold/40">{c.qty}×</span> : undefined}

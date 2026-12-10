@@ -594,7 +594,7 @@ function ClaudePick({ p, index, card, keyCards }: { p: ClaudeAnswer['picks'][num
         {keyCards.length > 0 && (
           <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(64px,1fr))] gap-1.5 sm:max-w-md">
             {keyCards.map((c) => (
-              <CardImage key={c.id} card={cardLikeFromScryfall(c)} />
+              <CardImage key={c.id} detail card={cardLikeFromScryfall(c)} />
             ))}
           </div>
         )}
