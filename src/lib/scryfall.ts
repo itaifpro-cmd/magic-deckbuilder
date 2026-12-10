@@ -191,6 +191,12 @@ export function priceUsd(card: Pick<ScryfallCard, 'prices'>): number | null {
   return p ? Number(p) : null
 }
 
+/** Direct Scryfall image URL from a card id (no API call needed). */
+export function imageById(id: string, size: 'small' | 'normal' | 'large' | 'art_crop' = 'normal', back = false): string {
+  const ext = 'jpg'
+  return `https://cards.scryfall.io/${size}/${back ? 'back' : 'front'}/${id[0]}/${id[1]}/${id}.${ext}`
+}
+
 export function symbolUrl(symbol: string): string {
   // "{2/W}" -> "2W", "{T}" -> "T"
   const s = symbol.replace(/[{}]/g, '').replace(/\//g, '')
