@@ -1,0 +1,77 @@
+# Manaforge – To-do & offene Punkte
+
+Was (noch) nicht geht, warum nicht und wie man es lösen könnte.
+Stand: 10.12.2026
+
+---
+
+## 1. Braucht einen Server / externe Freigabe
+
+### Moxfield-Anbindung (Deck-URL-Import, Decksuche, Account)
+- **Problem:** Moxfield hat keine öffentliche API. Die internen Endpunkte (`api2.moxfield.com`) senden keine CORS-Header und sind hinter Cloudflare. Ein reiner Browser-Client (GitHub Pages) kommt da nicht ran.
+- **Aktuell:** Import per Copy & Paste der Moxfield-Textliste (Export → „Copy for MTGO/Arena“ oder Plain Text). Links zu Moxfield laufen über eine Seitensuche.
+- **Lösung:** kleiner Proxy, z. B. ein Cloudflare Worker (kostenlos), der `moxfield.com/decks/<id>` serverseitig abruft. **Vorher Moxfield um Erlaubnis fragen** – deren AGB verbieten Scraping ohne Zustimmung.
+- Danach möglich: Deck-URL einfügen → Import; Moxfield-Decksuche (nach Commander, Bracket, Views/Likes); „Meine Moxfield-Decks“.
+
+### Archidekt
+- CORS ist nur für `localhost:3000` freigegeben. Gleiche Lösung wie oben (Proxy). Die Archidekt-API ist offiziell nutzbar.
+
+### Scryfall-Account verbinden
+- Scryfall bietet **keine** Account-/OAuth-API (nur Lesezugriff auf Karten). Nicht umsetzbar. Alternative: Export/Import als Text bzw. JSON-Backup (gibt es schon unter Einstellungen).
+
+### EDHREC-Decklisten einzelner User-Decks
+- `json.edhrec.com/pages/decks/<commander>.json` liefert nur Statistiken. Die Einzeldeck-Vorschau (`deckpreview`) antwortet mit 403.
+- **Aktuell:** Durchschnitts-Decks, Themen, Budget-Varianten und Precons von EDHREC.
+
+### Online-Multiplayer
+- Braucht einen Echtzeit-Server für Lobby, Synchronisation und Anti-Cheat bei verdeckten Karten. Optionen:
+  1. **PartyKit / Cloudflare Durable Objects:** Die Engine ist schon serialisierbar (`applyAction(state, action)`), der Server hält den State und schickt jedem Spieler nur seine Sicht (`CardView`). Empfohlen.
+  2. **WebRTC P2P** (z. B. PeerJS) mit einem Host-Spieler. Kein eigener Server nötig, aber der Host sieht alles.
+  3. **Claude-Artefakt mit `room`-Capability:** Echtzeit-Räume gibt es dort. Artefakte blockieren aber externe Bilder (CSP `img-src 'self' data: blob:`). Kartenbilder müssten über die Artefakt-Assets laufen – für alle Karten unrealistisch.
+- Lobby, Invite-Link, Reconnect und Zuschauer-Modus müssen noch gebaut werden.
+
+### Cloud-Sync der Decks
+- Decks, Spieler und Spielstände liegen lokal (IndexedDB/localStorage). Backup gibt es als JSON-Export und -Import.
+- Für geräteübergreifenden Sync: Supabase/Firebase oder ein GitHub-Gist-Sync mit eigenem Token.
+
+---
+
+## 2. Automatisierung
+
+### News & Sets automatisch aktualisieren
+- **Sets:** kommen live von Scryfall (inkl. angekündigter Sets) und sind damit immer aktuell.
+- **News, Bannliste, Game Changers:** stehen in `src/data/news.json`, weil Wizards keinen News-Feed mit CORS anbietet.
+- Aktualisieren:
+  - **manuell** in Claude Code: `/update-news` (recherchiert, aktualisiert die JSON, committet und pusht → GitHub Pages deployt neu);
+  - **automatisch:** eine geplante Claude-Aufgabe (z. B. wöchentlich), die `/update-news` ausführt. Die kann ich einrichten, sag einfach Bescheid.
+- Alternative: GitHub Action mit RSS-Parser (wenn ein Feed existiert) und einem Proxy für CORS.
+
+### Commander-Update vom 14.12.2026
+- Steht noch nicht in `news.json`. Nach dem Termin `/update-news` laufen lassen.
+
+---
+
+## 3. Spiel-Engine (Commander gegen KI)
+
+- **Regelabdeckung:** Die Engine interpretiert die Forge-Kartenskripte (GPL-3.0, zur Laufzeit von GitHub geladen) im Browser. Häufige Effekte sind abgedeckt (Schaden, Ziehen, Zerstören, Exil, Token, Counter, Pump, Mana, Suchen usw.). **Nicht vollständig:** Ersatzeffekte, Layer-System (Abhängigkeiten), Kopiereffekte, komplexe Trigger-Bedingungen und einige Keyword-Mechaniken. Unbekannte Effekte fallen auf manuelle Steuerung zurück (Karte verschieben, Leben und Counter anpassen).
+- **Volle Regeln:** Forge selbst (Java) headless auf einem Server laufen lassen und über WebSocket ansteuern. Ergibt 100 % Regelabdeckung, braucht aber einen Server (siehe Multiplayer).
+- **KI:** heuristisch (Persönlichkeiten Aggro/Midrange/Control/Chaos, drei Schwierigkeitsgrade). Ausbaubar: Lookahead/MCTS, Bluffen, Politik im Multiplayer („greif den Führenden an“).
+
+---
+
+## 4. Deckbuilder / Druck
+
+- Karten per Drag & Drop umsortieren oder zwischen Boards verschieben (Mainboard ↔ Maybeboard).
+- PDF: Duplex-Rückseiten (Kartenrücken) und optionale „PROXY“-Markierung.
+- Die Bracket-Schätzung zählt bisher nur Game Changers. Fehlen noch: Massen-Landzerstörung, Extra-Turns und 2-Karten-Kombos (Commander-Spellbook-API).
+- Franchise-Umwandlung: Promo-Set-Codes (`p…`) mancher Franchises fehlen noch in `src/lib/franchises.ts`.
+- Precon-Boxbilder kommen von `cloudflare.edhrec.com`. Fallback ist die Commander-Art.
+
+---
+
+## 5. App / Plattform
+
+- **Native Apps:** Die PWA ist installierbar (Android: „App installieren“, iOS: „Zum Home-Bildschirm“). Für Play Store bzw. App Store: Capacitor-Wrapper.
+- **Claude-Anbindung ohne eigenen API-Key:** geht im Browser nicht. Aktuell gibt es (a) den eigenen Anthropic-API-Key (lokal gespeichert, direkt an die API), (b) „In Claude öffnen“ mit vorausgefülltem Prompt, (c) einen lokalen Empfehlungs-Algorithmus ohne KI.
+  Mit einem kleinen Backend (Worker) ginge es auch ohne Key, dann aber auf Kosten des Betreibers.
+- **Standard-Branch:** Im Repo unter Settings → General → Default branch auf `main` stellen (über die API von hier aus nicht erlaubt).
