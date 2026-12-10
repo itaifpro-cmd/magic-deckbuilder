@@ -6,7 +6,7 @@
 import { useEffect, useMemo } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { clsx } from 'clsx'
-import { Ban, Layers, Shield, Skull, Sparkles, Swords, Zap } from 'lucide-react'
+import { Ban, Copy, Hand, Layers, Shield, Skull, Sparkles, Swords, Zap } from 'lucide-react'
 import { OracleText } from '@/components/cards/ManaCost'
 import { SPEED_FACTOR, useSettings } from '@/store/settings'
 import { useSpotlight, type Spotlight } from '../spotlight'
@@ -22,6 +22,7 @@ const KIND_ICON = {
   combat: Swords,
   land: Sparkles,
   eliminated: Skull,
+  manual: Hand,
 } as const
 
 function anchorOffset(selector: string | null, fallback: { x: number; y: number }) {
@@ -61,7 +62,8 @@ export function SpotlightLayer({ decisionOpen, isMobile }: { decisionOpen: boole
 
   if (mode === 'off') return null
   const skip = () => useSpotlight.setState({ current: null })
-  const banner = !!current && (decisionOpen || mode === 'compact' || !!current.subtle)
+  // manual-action notes never block the board: always a banner
+  const banner = !!current && (decisionOpen || mode === 'compact' || !!current.subtle || current.kind === 'manual')
 
   return (
     <>
@@ -114,7 +116,7 @@ export function SpotlightLayer({ decisionOpen, isMobile }: { decisionOpen: boole
 }
 
 function Label({ s }: { s: Spotlight }) {
-  const Icon = KIND_ICON[s.kind]
+  const Icon = s.label?.startsWith('Kopie') ? Copy : KIND_ICON[s.kind]
   const tone =
     s.kind === 'attack' || s.kind === 'combat'
       ? 'bg-[#ef5a3c]/20 text-[#ffb3a0] ring-[#ef5a3c]/40'
@@ -122,7 +124,11 @@ function Label({ s }: { s: Spotlight }) {
         ? 'bg-info/20 text-[#b9dcff] ring-info/40'
         : s.kind === 'counter' || s.kind === 'eliminated'
           ? 'bg-danger/20 text-[#ffb4b1] ring-danger/40'
-          : 'bg-gold/15 text-gold-2 ring-gold/40'
+          : s.kind === 'manual'
+            ? 'bg-[#ffcf7a]/15 text-[#ffdf9e] ring-[#ffcf7a]/45'
+            : s.label?.startsWith('Kopie')
+              ? 'bg-[#7cc4ff]/15 text-[#9fd4ff] ring-[#7cc4ff]/40'
+              : 'bg-gold/15 text-gold-2 ring-gold/40'
   const text = s.label ?? (s.kind === 'cast' ? 'Zauber' : s.kind === 'land' ? 'Land' : '')
   if (!text) return null
   return (
@@ -186,7 +192,7 @@ function FullSpot({ s, reduce, isMobile }: { s: Spotlight; reduce: boolean; isMo
           <div className="flex flex-wrap items-center justify-center gap-2">
             {s.color && <span className="h-2 w-2 rounded-full" style={{ background: s.color }} />}
             <span className="text-base font-semibold md:text-lg">{s.title}</span>
-            {s.badge && <span className="rounded-full bg-gold/20 px-2 py-0.5 text-[11px] font-semibold text-gold-2 ring-1 ring-gold/40">{s.badge}</span>}
+            {s.label === 'Kopie' ? <Label s={s} /> : s.badge && <span className="rounded-full bg-gold/20 px-2 py-0.5 text-[11px] font-semibold text-gold-2 ring-1 ring-gold/40">{s.badge}</span>}
           </div>
           {s.targets && <div className="text-sm text-ink-2">→ {s.targets.join(', ')}</div>}
         </div>
@@ -299,7 +305,7 @@ function BannerSpot({ s }: { s: Spotlight }) {
           {s.kind === 'resolve' || s.kind === 'ability' || s.kind === 'trigger' ? s.title : s.title}
           {s.badge && <span className="ml-2 text-xs font-medium text-gold-2">{s.badge}</span>}
         </div>
-        {sub && !s.subtle && <div className="line-clamp-2 text-xs text-ink-2">{sub}</div>}
+        {sub && !s.subtle && <div className={clsx('text-xs', s.kind === 'manual' ? 'line-clamp-3 text-[#ffdf9e]' : 'line-clamp-2 text-ink-2')}>{sub}</div>}
       </div>
     </div>
   )

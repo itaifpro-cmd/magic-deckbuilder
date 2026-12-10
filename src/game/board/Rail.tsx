@@ -4,11 +4,11 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { clsx } from 'clsx'
 import { motion, AnimatePresence } from 'motion/react'
-import { RefreshCw, Sunrise, Layers, Sparkles, Swords, Moon, ArrowDown } from 'lucide-react'
+import { RefreshCw, Sunrise, Layers, Sparkles, Swords, Moon, ArrowDown, Hand } from 'lucide-react'
 import type { LogEntry, Step, TargetRef } from '@/engine/types'
 import { STEP_LABEL } from '@/engine/types'
 import { useCardHover } from '@/components/cards/CardPreview'
-import { cardImageOf, cardName, playerName, refId } from '../engineSafe'
+import { cardImageOf, cardName, isCopyItem, isManualNote, playerName, refId, stripCopyPrefix } from '../engineSafe'
 import { dropClass, useDropState } from '../dnd'
 import { useBoard } from './context'
 
@@ -75,6 +75,7 @@ function StackEntry({ id, index }: { id: string; index: number }) {
   const big = cardImageOf(b.state, item.sourceId, 'large')
   const hover = useCardHover({ name: cardName(b.state, item.sourceId), image: big })
   const owner = b.state.players.find((p) => p.id === item.controller)
+  const copy = isCopyItem(item)
   const dropId = `stack:${item.id}`
   const isTarget = b.legalTargetIds.has(dropId)
   const dropState = useDropState(dropId)
@@ -101,9 +102,10 @@ function StackEntry({ id, index }: { id: string; index: number }) {
         <div className="flex items-center gap-1.5 text-[11px]" style={{ color: owner?.color }}>
           <span className="h-1.5 w-1.5 rounded-full" style={{ background: owner?.color }} />
           {owner?.name}
+          {copy && <span className="rounded-full bg-[#7cc4ff]/15 px-1.5 text-[10px] font-semibold uppercase tracking-wide text-[#9fd4ff] ring-1 ring-[#7cc4ff]/40">Kopie</span>}
           {index === 0 && <span className="ml-auto text-gold">als Nächstes</span>}
         </div>
-        <div className="line-clamp-3 text-xs leading-snug text-ink">{item.description || cardName(b.state, item.sourceId)}</div>
+        <div className="line-clamp-3 text-xs leading-snug text-ink">{(copy ? stripCopyPrefix(item.description) : item.description) || cardName(b.state, item.sourceId)}</div>
         {item.targets.length > 0 && (
           <div className="mt-1 flex flex-wrap items-center gap-1">
             <ArrowDown size={10} className="-rotate-90 text-muted" />
@@ -167,6 +169,16 @@ export function GameLog({ className, limit = 120 }: { className?: string; limit?
     <div ref={ref} className={clsx('space-y-1 overflow-y-auto pr-1 text-xs', className)}>
       {entries.map((e) => {
         const p = e.playerId ? state.players.find((x) => x.id === e.playerId) : undefined
+        if (isManualNote(e))
+          return (
+            <div key={e.id} className="flex items-start gap-2 rounded-lg bg-[#ffcf7a]/10 px-1.5 py-1.5 ring-1 ring-[#ffcf7a]/35">
+              <Hand size={14} className="mt-0.5 shrink-0 text-[#ffcf7a]" />
+              <span className="leading-snug text-[#ffdf9e]">
+                <span className="mr-1 font-semibold uppercase tracking-wide text-[10px] text-[#ffcf7a]">Manuell</span>
+                {e.text}
+              </span>
+            </div>
+          )
         return (
           <div key={e.id} className={clsx('flex items-start gap-2 rounded-lg px-1.5 py-1', e.kind === 'turn' && 'mt-2 bg-white/[.04]')}>
             {e.cardIds?.[0] ? <LogThumb id={e.cardIds[0]} /> : p ? <span className="mt-1 h-2 w-2 shrink-0 rounded-full" style={{ background: p.color }} /> : <RefreshCw size={10} className="mt-1 shrink-0 text-muted" />}

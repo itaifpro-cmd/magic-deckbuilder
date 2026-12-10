@@ -49,7 +49,8 @@ export const useDragStore = create<DragStore>((set) => ({
 
 interface DndConfig {
   getTargets: (p: DragPayload) => Map<string, TargetKind>
-  onDrop: (p: DragPayload, targetId: string | null) => void
+  /** `at` = pointer position of the drop (viewport px) */
+  onDrop: (p: DragPayload, targetId: string | null, at?: { x: number; y: number }) => void
 }
 
 type DndCtxValue = { cfg: React.MutableRefObject<DndConfig> }
@@ -134,7 +135,7 @@ export function useDraggable(payload: DragPayload | null) {
         useDragStore.getState().end()
         if (!d || cancelled) return
         const target = hitTest(ev.clientX, ev.clientY, d.targets)
-        ctx.cfg.current.onDrop(payload, target)
+        ctx.cfg.current.onDrop(payload, target, { x: ev.clientX, y: ev.clientY })
       }
       const up = (ev: PointerEvent) => finish(ev, false)
       const cancel = (ev: PointerEvent) => finish(ev, true)

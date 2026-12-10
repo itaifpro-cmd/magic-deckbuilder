@@ -192,6 +192,15 @@ export const GameCard = memo(function GameCard({
             <StickyNote size={11} />
           </span>
         )}
+        {card.chosenType && (
+          <span
+            className="absolute left-1/2 top-[13%] max-w-[92%] -translate-x-1/2 truncate rounded-md bg-black/85 px-1 text-[9px] font-semibold leading-4 text-[#9fd4ff] ring-1 ring-[#7cc4ff]/45"
+            style={upright}
+            title={`Gewählt: ${card.chosenType}`}
+          >
+            {card.chosenType}
+          </span>
+        )}
         {counters.length > 0 && (
           <div className="absolute left-1 top-[22%] flex flex-col gap-0.5">
             {counters.map(([k, v]) => (

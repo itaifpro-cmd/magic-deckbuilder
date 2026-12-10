@@ -14,7 +14,7 @@ import { useCardHover } from '@/components/cards/CardPreview'
 import { cardImageOf, cardName, defOf } from '../engineSafe'
 import { useBoard } from '../board/context'
 
-function Shell({ title, sub, sourceCardId, children, footer, wide }: { title: string; sub?: ReactNode; sourceCardId?: CardId; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
+function Shell({ title, eyebrow, sub, sourceCardId, children, footer, wide }: { title: string; eyebrow?: string; sub?: ReactNode; sourceCardId?: CardId; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
   const { state } = useBoard()
   const img = sourceCardId ? cardImageOf(state, sourceCardId, 'normal') : undefined
   const hover = useCardHover(img && sourceCardId ? { name: cardName(state, sourceCardId), image: cardImageOf(state, sourceCardId, 'large') } : null)
@@ -32,6 +32,7 @@ function Shell({ title, sub, sourceCardId, children, footer, wide }: { title: st
         <div className="flex items-start gap-3 px-5 pb-3 pt-5">
           {img && <img {...hover} src={img} alt="" className="w-14 shrink-0 rounded-[4.75%/3.5%] ring-1 ring-black/50 md:w-16" />}
           <div className="min-w-0">
+            {eyebrow && <div className="mb-0.5 text-[11px] font-semibold uppercase tracking-wider text-gold-2">{eyebrow}</div>}
             <h2 className="text-lg font-semibold leading-tight">{title}</h2>
             {sub && <div className="mt-1 text-sm text-ink-2">{sub}</div>}
           </div>
@@ -112,6 +113,18 @@ function MulliganDialog({ d }: { d: Extract<Decision, { kind: 'mulligan' }> }) {
   )
 }
 
+const PURPOSE = {
+  search: { heading: 'Karte suchen', button: 'Nehmen' },
+  discard: { heading: 'Abwerfen', button: 'Abwerfen' },
+  sacrifice: { heading: 'Opfern', button: 'Opfern' },
+  dig: { heading: 'Karten anschauen', button: 'Nehmen' },
+  putBack: { heading: 'Zurücklegen', button: 'Zurücklegen' },
+  exile: { heading: 'Exilieren', button: 'Exilieren' },
+  return: { heading: 'Zurückholen', button: 'Zurückholen' },
+  destroy: { heading: 'Zerstören', button: 'Zerstören' },
+  other: { heading: undefined, button: 'Auswählen' },
+} as const satisfies Record<string, { heading?: string; button: string }>
+
 function ChooseCardsDialog({ d, title, count }: { d: Decision & { cardIds?: CardId[] }; title?: string; count?: { min: number; max: number } }) {
   const b = useBoard()
   const answer = useAnswer(d)
@@ -126,11 +139,13 @@ function ChooseCardsDialog({ d, title, count }: { d: Decision & { cardIds?: Card
     return ids.filter((id) => cardName(b.state, id).toLowerCase().includes(s) || defOf(b.state, id)?.typeLine.toLowerCase().includes(s))
   }, [ids, q, b.state])
   const toggle = (id: CardId) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : max === 1 ? [id] : s.length >= max ? s : [...s, id]))
-  const purpose = (d as { purpose?: string }).purpose
-  const label = purpose === 'discard' || d.kind === 'discard' ? 'Abwerfen' : purpose === 'sacrifice' ? 'Opfern' : d.kind === 'mulliganBottom' ? 'Unter die Bibliothek' : 'Auswählen'
+  const purpose = (d as { purpose?: keyof typeof PURPOSE }).purpose
+  const p = purpose ? PURPOSE[purpose] : undefined
+  const label = d.kind === 'discard' ? 'Abwerfen' : d.kind === 'mulliganBottom' ? 'Unter die Bibliothek' : p?.button ?? 'Auswählen'
   return (
     <Shell
       wide
+      eyebrow={d.kind === 'discard' ? 'Abwerfen' : p?.heading}
       title={title ?? d.prompt}
       sourceCardId={d.sourceCardId}
       sub={min === max ? `Wähle genau ${min}.` : `Wähle ${min > 0 ? `${min} bis ${max}` : `bis zu ${max}`}.`}

@@ -424,7 +424,7 @@ function BoardInner({ ctrl }: { ctrl: GameController }) {
   )
 
   const onDrop = useCallback(
-    (p: DragPayload, target: string | null) => {
+    (p: DragPayload, target: string | null, at?: { x: number; y: number }) => {
       if (!target) return
       const card = state.cards[p.cardId]
       if (!card) return
@@ -443,7 +443,13 @@ function BoardInner({ ctrl }: { ctrl: GameController }) {
       if (kind === 'zone') {
         if (zone === 'battlefield') {
           if (card.zone === 'battlefield') return
-          const play = opts.find((o) => o.kind === 'land') ?? opts.find((o) => o.kind === 'cast')
+          const plays = opts.filter((o) => o.kind === 'land' || o.kind === 'cast')
+          // several ways to play it (two-faced land, modal DFC, alternative costs) → let the player pick
+          if (plays.length > 1 && at) {
+            b.openMenu({ cardId: card.id, x: at.x, y: at.y })
+            return
+          }
+          const play = plays[0]
           if (play) {
             b.startPlay(card.id, play)
             return

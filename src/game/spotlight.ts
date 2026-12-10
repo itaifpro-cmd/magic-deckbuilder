@@ -5,9 +5,9 @@
  */
 import { create } from 'zustand'
 import type { CardId, GameEvent, GameState, PlayerId, StackItem, TargetRef } from '@/engine/types'
-import { cardImageOf, cardName, commanderTaxOf, defOf, viewOf } from './engineSafe'
+import { cardImageOf, cardName, commanderTaxOf, defOf, isCopyItem, isManualNote, stripCopyPrefix, viewOf } from './engineSafe'
 
-export type SpotKind = 'cast' | 'resolve' | 'ability' | 'trigger' | 'counter' | 'attack' | 'block' | 'combat' | 'land' | 'eliminated'
+export type SpotKind = 'cast' | 'resolve' | 'ability' | 'trigger' | 'counter' | 'attack' | 'block' | 'combat' | 'land' | 'eliminated' | 'manual'
 
 export interface SpotCard {
   id: CardId
@@ -206,7 +206,7 @@ export function deriveSpotlights(prev: GameState, next: GameState, events: GameE
     switch (e.kind) {
       case 'cast': {
         const w = who(next, e.playerId)
-        const it = next.stack.find((x) => x.sourceId === e.cardId && x.kind === 'spell') ?? [...stack.values()].reverse().find((x) => x.sourceId === e.cardId)
+        const it = next.stack.find((x) => x.sourceId === e.cardId && x.kind === 'spell' && !isCopyItem(x)) ?? [...stack.values()].reverse().find((x) => x.sourceId === e.cardId && !isCopyItem(x))
         const c = next.cards[e.cardId]
         let badge: string | undefined
         if (c?.isCommander) {
@@ -231,12 +231,13 @@ export function deriveSpotlights(prev: GameState, next: GameState, events: GameE
         const it = stack.get(e.stackId)
         const src = e.sourceId
         const kind = it?.kind ?? 'spell'
+        const copy = isCopyItem(it)
         const lines = outcomeLines(next, groupAfter(i), stack, meId)
-        if (kind === 'spell' && isPermanentDef(next, src) && !lines.length) break // the permanent simply appears
+        if (kind === 'spell' && !copy && isPermanentDef(next, src) && !lines.length) break // the permanent simply appears
         const name = cardName(next, src)
         const log = [...newLog].reverse().find((l) => l.cardIds?.includes(src) && (l.kind === 'ability' || l.kind === 'cast'))
         const def = defOf(next, src)
-        let text = it?.description || (log ? cleanText(log.text, name) : '') || (kind === 'spell' ? def?.oracleText : '') || ''
+        let text = (it?.description ? stripCopyPrefix(it.description) : '') || (log ? cleanText(log.text, name) : '') || (kind === 'spell' ? def?.oracleText : '') || ''
         if (text === name) text = kind === 'spell' ? def?.oracleText ?? '' : ''
         if (kind !== 'spell' && !text && !lines.length) break
         const w = who(next, it?.controller ?? next.cards[src]?.controller)
@@ -245,8 +246,8 @@ export function deriveSpotlights(prev: GameState, next: GameState, events: GameE
           kind: kind === 'spell' ? 'resolve' : kind === 'trigger' ? 'trigger' : 'ability',
           playerId: it?.controller,
           color: w.color,
-          label: kind === 'spell' ? 'Löst auf' : kind === 'trigger' ? 'Trigger' : 'Fähigkeit',
-          title: name,
+          label: copy ? 'Kopie löst auf' : kind === 'spell' ? 'Löst auf' : kind === 'trigger' ? 'Trigger' : 'Fähigkeit',
+          title: copy ? `Kopie: ${name}` : name,
           text: text.length > 320 ? `${text.slice(0, 317)}…` : text,
           cards: [card(next, src)],
           targets: it?.targets.length ? it.targets.map((t) => targetLabel(next, t, stack)) : undefined,
@@ -384,6 +385,39 @@ export function deriveSpotlights(prev: GameState, next: GameState, events: GameE
       default:
         break
     }
+  }
+  // copied spells: a new stack item with the same card id (no cast event)
+  const before = new Set(prev.stack.map((x) => x.id))
+  for (const it of next.stack) {
+    if (before.has(it.id) || !isCopyItem(it)) continue
+    const w = who(next, it.controller)
+    out.push({
+      id: ++seq,
+      kind: 'cast',
+      playerId: it.controller,
+      color: w.color,
+      label: 'Kopie',
+      title: `${w.name} ${v(w.human, 'kopierst', 'kopiert')} ${cardName(next, it.sourceId)}`,
+      cards: [card(next, it.sourceId)],
+      targets: it.targets.length ? it.targets.map((t) => targetLabel(next, t, stack)) : undefined,
+      badge: 'Kopie',
+      duration: 1100,
+      mine: w.human,
+    })
+  }
+  // effects the engine couldn't automate – the player must act by hand
+  for (const l of newLog) {
+    if (!isManualNote(l)) continue
+    out.push({
+      id: ++seq,
+      kind: 'manual',
+      color: '#ffcf7a',
+      label: 'Manuell',
+      title: 'Bitte manuell ausführen',
+      text: l.text,
+      cards: l.cardIds?.[0] && next.cards[l.cardIds[0]] ? [card(next, l.cardIds[0])] : [],
+      duration: 2600,
+    })
   }
   // keep the cache small
   if (stack.size > 300) for (const k of [...stack.keys()].slice(0, stack.size - 200)) stack.delete(k)
