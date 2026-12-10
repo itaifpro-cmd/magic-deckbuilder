@@ -150,12 +150,12 @@ function Editor({ deck }: { deck: Deck }) {
   return (
     <Page>
       {/* ---------------- header */}
-      <header className="relative -mx-4 -mt-4 mb-5 overflow-hidden px-4 pb-5 pt-6 md:-mx-6 md:-mt-8 md:px-6 md:pt-10">
+      <header className={clsx('relative -mx-4 -mt-4 mb-5 px-4 pb-5 pt-6 md:-mx-6 md:-mt-8 md:px-6 md:pt-10', menuOpen && 'z-[45]')}>
         {(deck.coverArt ?? deck.commanders[0]?.art) && (
-          <>
+          <div className="pointer-events-none absolute inset-0 overflow-hidden">
             <img src={deck.coverArt ?? deck.commanders[0]?.art} alt="" className="absolute inset-0 h-full w-full scale-110 object-cover object-[center_30%] opacity-50 blur-xl" />
             <div className="absolute inset-0 bg-gradient-to-b from-bg/10 via-bg/55 to-bg" />
-          </>
+          </div>
         )}
         <div className="relative mx-auto flex max-w-[1400px] flex-col gap-5 md:flex-row md:items-end">
           {/* commanders */}
@@ -222,7 +222,7 @@ function Editor({ deck }: { deck: Deck }) {
               {menuOpen && (
                 <>
                   <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
-                  <div className="glass absolute right-0 z-50 mt-2 w-56 rounded-xl border border-white/10 p-1.5 shadow-2xl">
+                  <div className="absolute right-0 z-50 mt-2 w-56 rounded-xl border border-white/10 bg-surface-2 p-1.5 shadow-2xl">
                     {[
                       { icon: <Share2 size={16} />, label: 'Teilen / Exportieren', run: () => setExportOpen(true) },
                       { icon: <BarChart3 size={16} />, label: 'Statistik', run: () => setStatsOpen(true) },
