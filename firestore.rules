@@ -1,0 +1,39 @@
+rules_version = '2';
+// Manaforge – everyone only reads/writes their own data; shared decks are public read-only.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+
+    match /users/{uid} {
+      // public profile (name, photo) – shown on shared decks
+      allow read: if true;
+      allow write: if isOwner(uid) && request.resource.size() < 20000;
+
+      match /decks/{deckId} {
+        allow read, delete: if isOwner(uid);
+        // one deck document, max ~900 KB
+        allow create, update: if isOwner(uid)
+          && request.resource.data.updatedAt is number
+          && request.resource.data.json is string
+          && request.resource.data.json.size() < 900000;
+      }
+      match /meta/{docId} {
+        allow read, write: if isOwner(uid);
+      }
+    }
+
+    match /shared/{shareId} {
+      allow read: if true;
+      allow create: if signedIn()
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.json is string
+        && request.resource.data.json.size() < 900000;
+      allow update: if signedIn()
+        && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.json.size() < 900000;
+      allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
+    }
+  }
+}

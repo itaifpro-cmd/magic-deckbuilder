@@ -1,4 +1,5 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
+import { useAuth } from '@/store/auth'
 import { HashRouter, Route, Routes, useLocation } from 'react-router'
 import { AppShell } from '@/components/layout/AppShell'
 import { CardPreviewProvider } from '@/components/cards/CardPreview'
@@ -26,6 +27,7 @@ const PreconDetail = lazy(() => import('@/pages/precons/PreconDetail'))
 const SettingsPage = lazy(() => import('@/pages/Settings'))
 const PlayHub = lazy(() => import('@/pages/play/PlayHub'))
 const GamePage = lazy(() => import('@/pages/play/GamePage'))
+const SharedDeckPage = lazy(() => import('@/pages/decks/SharedDeck'))
 
 function Fallback() {
   return (
@@ -67,6 +69,7 @@ function ShellRoutes() {
           <Route path="/news" element={<NewsPage />} />
           <Route path="/sets/:code" element={<SetDetail />} />
           <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/s/:id" element={<SharedDeckPage />} />
           <Route path="*" element={<Home />} />
         </Routes>
       </Suspense>
@@ -75,6 +78,7 @@ function ShellRoutes() {
 }
 
 export default function App() {
+  useEffect(() => useAuth.getState().init(), [])
   return (
     <HashRouter>
       <CardPreviewProvider>

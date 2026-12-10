@@ -1,0 +1,8 @@
+{
+  "indexes": [],
+  "fieldOverrides": [
+    { "collectionGroup": "decks", "fieldPath": "json", "indexes": [] },
+    { "collectionGroup": "shared", "fieldPath": "json", "indexes": [] },
+    { "collectionGroup": "meta", "fieldPath": "sections", "indexes": [] }
+  ]
+}

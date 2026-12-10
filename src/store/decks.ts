@@ -28,6 +28,8 @@ export interface Deck {
   /** art_crop url for tiles */
   coverArt?: string
   notes?: string
+  /** id of the public snapshot in Firestore (shared/{shareId}) when the deck is shared */
+  shareId?: string
 }
 
 export function boardList(d: Deck, board: Board): DeckCard[] {

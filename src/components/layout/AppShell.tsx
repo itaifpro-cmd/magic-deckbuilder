@@ -2,10 +2,10 @@ import { useEffect, type ReactNode } from 'react'
 import { Link, NavLink, useLocation } from 'react-router'
 import { motion } from 'motion/react'
 import { clsx } from 'clsx'
-import { Search, Settings } from 'lucide-react'
+import { Search } from 'lucide-react'
+import { AccountButton } from '@/components/account/Account'
 import { NAV } from './nav'
 import { useUi } from '@/store/ui'
-import { usePlayers } from '@/store/players'
 
 export function Logo({ compact = false }: { compact?: boolean }) {
   return (
@@ -19,7 +19,6 @@ export function Logo({ compact = false }: { compact?: boolean }) {
 function TopNav() {
   const { pathname } = useLocation()
   const setPalette = useUi((s) => s.setPalette)
-  const me = usePlayers((s) => s.me)
   return (
     <header className="glass safe-top sticky top-0 z-50 hidden border-b border-line md:block">
       <div className="mx-auto flex h-16 max-w-[1400px] items-center gap-6 px-6">
@@ -45,13 +44,7 @@ function TopNav() {
             <span className="hidden flex-1 text-left xl:inline">Karten, Commander suchen…</span>
             <kbd className="hidden rounded-md xl:inline bg-white/5 px-1.5 py-0.5 text-[11px] text-muted ring-1 ring-line">Strg K</kbd>
           </button>
-          <Link to="/settings" title="Profil & Einstellungen" className="flex h-10 items-center gap-2 rounded-xl px-2 text-ink-2 hover:bg-white/6 hover:text-ink">
-            {me.avatar ? (
-              <img src={me.avatar} alt="" className="h-8 w-8 rounded-full object-cover ring-2" style={{ ['--tw-ring-color' as string]: me.color }} />
-            ) : (
-              <Settings size={18} />
-            )}
-          </Link>
+          <AccountButton />
         </div>
       </div>
     </header>
@@ -60,7 +53,6 @@ function TopNav() {
 
 function MobileTopBar() {
   const setPalette = useUi((s) => s.setPalette)
-  const me = usePlayers((s) => s.me)
   return (
     <header className="glass safe-top sticky top-0 z-50 border-b border-line md:hidden">
       <div className="flex h-14 items-center justify-between px-4">
@@ -69,9 +61,7 @@ function MobileTopBar() {
           <button aria-label="Suchen" onClick={() => setPalette(true)} className="grid h-10 w-10 place-items-center rounded-xl text-ink-2 hover:bg-white/8">
             <Search size={20} />
           </button>
-          <Link to="/settings" aria-label="Profil & Einstellungen" className="grid h-10 w-10 place-items-center rounded-xl text-ink-2 hover:bg-white/8">
-            {me.avatar ? <img src={me.avatar} alt="" className="h-7 w-7 rounded-full object-cover" /> : <Settings size={20} />}
-          </Link>
+          <AccountButton mobile />
         </div>
       </div>
     </header>

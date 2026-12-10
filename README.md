@@ -30,6 +30,10 @@ Die App nutzt Hash-Routing und relative Pfade, läuft also auf jedem statischen 
 
 **Als App installieren:** Seite im Browser öffnen → „Zum Home-Bildschirm“ (iOS/Android) bzw. Installieren-Symbol in der Adressleiste (Chrome/Edge).
 
+### Firebase (Konten, Sync, Teilen, Hosting)
+Optional. Ohne Konfiguration läuft alles lokal. Einrichtung Schritt für Schritt: [`FIREBASE.md`](FIREBASE.md).
+Workflow `.github/workflows/firebase.yml` deployt App + `firestore.rules`, sobald das Secret `FIREBASE_SERVICE_ACCOUNT` gesetzt ist.
+
 ## Architektur
 
 ```

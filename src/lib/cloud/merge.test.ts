@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest'
+import { localDiff, mergeDecks } from './merge'
+import type { Deck } from '@/store/decks'
+
+const deck = (id: string, updatedAt: number, name = id): Deck => ({
+  id,
+  name,
+  commanders: [],
+  cards: [],
+  side: [],
+  maybe: [],
+  createdAt: 0,
+  updatedAt,
+  source: 'manual',
+  tags: [],
+})
+
+describe('mergeDecks', () => {
+  it('first login: uploads local decks and downloads remote ones', () => {
+    const r = mergeDecks([deck('a', 5)], [{ id: 'b', updatedAt: 7, deck: deck('b', 7) }], {})
+    expect(r.upload.map((d) => d.id)).toEqual(['a'])
+    expect(r.local.map((d) => d.id).sort()).toEqual(['a', 'b'])
+    expect(r.localChanged).toBe(true)
+    expect(r.meta.b).toBe(7)
+  })
+
+  it('newer side wins', () => {
+    const r = mergeDecks([deck('a', 5, 'local'), deck('b', 9, 'local')], [
+      { id: 'a', updatedAt: 8, deck: deck('a', 8, 'remote') },
+      { id: 'b', updatedAt: 3, deck: deck('b', 3, 'remote') },
+    ], { a: 5, b: 3 })
+    expect(r.local.find((d) => d.id === 'a')!.name).toBe('remote')
+    expect(r.local.find((d) => d.id === 'b')!.name).toBe('local')
+    expect(r.upload.map((d) => d.id)).toEqual(['b'])
+  })
+
+  it('remote tombstone removes the local deck', () => {
+    const r = mergeDecks([deck('a', 5)], [{ id: 'a', updatedAt: 6, deleted: true }], { a: 5 })
+    expect(r.local).toEqual([])
+    expect(r.meta.a).toBeUndefined()
+  })
+
+  it('local edit after remote deletion survives', () => {
+    const r = mergeDecks([deck('a', 9)], [{ id: 'a', updatedAt: 6, deleted: true }], { a: 5 })
+    expect(r.local.map((d) => d.id)).toEqual(['a'])
+    expect(r.upload.map((d) => d.id)).toEqual(['a'])
+  })
+
+  it('deck deleted locally since last sync becomes a tombstone', () => {
+    const r = mergeDecks([], [{ id: 'a', updatedAt: 5, deck: deck('a', 5) }], { a: 5 })
+    expect(r.tombstones).toEqual(['a'])
+    expect(r.local).toEqual([])
+  })
+
+  it('deck changed remotely after local deletion comes back', () => {
+    const r = mergeDecks([], [{ id: 'a', updatedAt: 8, deck: deck('a', 8) }], { a: 5 })
+    expect(r.tombstones).toEqual([])
+    expect(r.local.map((d) => d.id)).toEqual(['a'])
+  })
+})
+
+describe('localDiff', () => {
+  it('finds changed, new and deleted decks', () => {
+    const r = localDiff([deck('a', 5), deck('b', 9), deck('c', 1)], { a: 5, b: 4, x: 3 })
+    expect(r.upload.map((d) => d.id)).toEqual(['b', 'c'])
+    expect(r.tombstones).toEqual(['x'])
+  })
+})
