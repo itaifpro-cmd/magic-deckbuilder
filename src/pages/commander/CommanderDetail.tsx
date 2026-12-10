@@ -124,6 +124,8 @@ export default function CommanderDetail() {
               </div>
             )}
 
+            {page && Object.keys(page.typeCounts).length > 0 && <DeckProfile page={page} />}
+
             <div className="mt-5 flex flex-wrap gap-2">
               <Button variant="primary" icon={<Download size={16} />} loading={isBusy(name, variant || undefined, 'open')} onClick={() => create(name, variant || undefined, variantLabel !== 'Durchschnitt' ? variantLabel : undefined, 'open')}>
                 Als Deck übernehmen
@@ -188,6 +190,61 @@ export default function CommanderDetail() {
       {page && page.similar.length > 0 && <Similar names={page.similar} />}
       {page && (page.combos.length > 0 || page.articles.length > 0) && <CombosArticles page={page} />}
     </Page>
+  )
+}
+
+const PROFILE_TYPES: { key: string; label: string; color: string }[] = [
+  { key: 'creature', label: 'Kreaturen', color: '#5fb57a' },
+  { key: 'instant', label: 'Spontanzauber', color: '#5aa6e0' },
+  { key: 'sorcery', label: 'Hexereien', color: '#d46a5a' },
+  { key: 'artifact', label: 'Artefakte', color: '#a7a9ad' },
+  { key: 'enchantment', label: 'Verzauberungen', color: '#d8b75a' },
+  { key: 'planeswalker', label: 'Planeswalker', color: '#b07ad8' },
+  { key: 'battle', label: 'Schlachten', color: '#e0975a' },
+  { key: 'land', label: 'Länder', color: '#8a6d4f' },
+]
+
+/** "Typisches Deck": average card types and mana curve of all decks with this commander. */
+function DeckProfile({ page }: { page: EdhrecCommanderPage }) {
+  const types = PROFILE_TYPES.filter((t) => (page.typeCounts[t.key] ?? 0) > 0)
+  const total = types.reduce((s, t) => s + (page.typeCounts[t.key] ?? 0), 0) || 1
+  const curve = Object.entries(page.manaCurve)
+    .map(([k, v]) => [Number(k), Number(v)] as const)
+    .filter(([k]) => Number.isFinite(k))
+    .sort((a, b) => a[0] - b[0])
+  const max = Math.max(1, ...curve.map(([, v]) => v))
+  return (
+    <div className="mt-4 grid max-w-2xl gap-4 sm:grid-cols-[1fr_auto]">
+      <div>
+        <div className="mb-1 text-xs text-muted">Typisches Deck</div>
+        <div className="flex h-2.5 overflow-hidden rounded-full bg-surface-3">
+          {types.map((t) => (
+            <div key={t.key} title={`${page.typeCounts[t.key]} ${t.label}`} style={{ width: `${(100 * (page.typeCounts[t.key] ?? 0)) / total}%`, background: t.color }} className="h-full" />
+          ))}
+        </div>
+        <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-ink-2">
+          {types.map((t) => (
+            <span key={t.key} className="flex items-center gap-1">
+              <span className="h-2 w-2 rounded-full" style={{ background: t.color }} />
+              {page.typeCounts[t.key]} {t.label}
+            </span>
+          ))}
+        </div>
+      </div>
+      {curve.length > 0 && (
+        <div title="Manakurve (ohne Länder) des Durchschnittsdecks">
+          <div className="mb-1 text-xs text-muted">Manakurve</div>
+          <div className="flex h-12 items-end gap-1">
+            {curve.map(([k, v]) => (
+              <div key={k} className="flex w-5 flex-col items-center gap-0.5">
+                <div className="w-full rounded-t bg-gradient-to-t from-gold-deep to-gold-2" style={{ height: `${Math.max(2, (v / max) * 36)}px` }} title={`${v} Karten mit Manawert ${k}`} />
+                <span className="text-[9px] leading-none text-muted">{k >= 7 ? '7+' : k}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
   )
 }
 

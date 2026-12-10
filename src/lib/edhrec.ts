@@ -258,6 +258,8 @@ export interface EdhrecListCard {
   /** % of potential decks (top lists / commander pages) */
   inclusion?: number
   synergy?: number
+  /** how much more often than in other decks of these colours (EDHREC "lift", 1 = as often) */
+  lift?: number
   salt?: number
   trend?: number
   rank: number
@@ -273,6 +275,7 @@ function toListCard(c: Raw, i: number): EdhrecListCard {
     potentialDecks: c.potential_decks || undefined,
     inclusion: c.potential_decks ? Math.round((100 * num) / c.potential_decks) : undefined,
     synergy: typeof c.synergy === 'number' ? c.synergy : undefined,
+    lift: typeof c.lift === 'number' ? c.lift : undefined,
     salt: typeof c.salt === 'number' ? c.salt : undefined,
     trend: typeof c.trend_zscore === 'number' ? c.trend_zscore : undefined,
     rank: i + 1,
@@ -521,4 +524,104 @@ export async function getCommanderDecks(name: string, variant?: string): Promise
     budgetCounts: parseMaybe<Record<string, number>>(d.budget_counts, {}),
     tags: parseMaybe<EdhrecTag[]>(d.tag_counts, []),
   }
+}
+
+// ------------------------------------------------------------------ card pages
+
+export interface EdhrecVendorPrice {
+  vendor: string
+  price: number
+  currency: '€' | '$'
+}
+
+export interface EdhrecCardPage {
+  name: string
+  id?: string
+  /** decks that play the card */
+  numDecks: number
+  /** decks that could play it (colour identity fits) */
+  potentialDecks: number
+  /** numDecks / potentialDecks in % */
+  inclusion?: number
+  salt?: number
+  similar: string[]
+  /** colour identities of the decks that play it, most first */
+  colors: { slug: string; label: string; count: number }[]
+  topCommanders: EdhrecListCard[]
+  newCommanders: EdhrecListCard[]
+  /** cards often played together with it (top, high lift, per type) */
+  lists: { header: string; tag: string; cards: EdhrecListCard[] }[]
+  prices: EdhrecVendorPrice[]
+  articles: EdhrecArticle[]
+  url: string
+}
+
+const VENDORS: { key: string; label: string; currency: '€' | '$' }[] = [
+  { key: 'cardmarket', label: 'Cardmarket', currency: '€' },
+  { key: 'tcgplayer', label: 'TCGplayer', currency: '$' },
+  { key: 'cardkingdom', label: 'Card Kingdom', currency: '$' },
+  { key: 'manapool', label: 'Mana Pool', currency: '$' },
+  { key: 'scg', label: 'Star City Games', currency: '$' },
+]
+
+/** EDHREC's page of a single card: how often and with which commanders it is played. */
+export async function getCardPage(name: string): Promise<EdhrecCardPage> {
+  const slug = edhrecSlug(name)
+  const d: Raw = await getJson(`cards/${slug}.json`)
+  const jd = d?.container?.json_dict ?? {}
+  const card = jd.card ?? {}
+  const lists: Raw[] = jd.cardlists ?? []
+  const pick = (tag: string) => (lists.find((l) => l.tag === tag)?.cardviews ?? []).map(toListCard) as EdhrecListCard[]
+  const num = Number(card.num_decks ?? 0)
+  const pot = Number(card.potential_decks ?? 0)
+  const prices: EdhrecVendorPrice[] = []
+  for (const v of VENDORS) {
+    const p = card.prices?.[v.key]?.price
+    if (typeof p === 'number' && p > 0) prices.push({ vendor: v.label, price: p, currency: v.currency })
+  }
+  const panels = d.panels ?? {}
+  return {
+    name: card.name ?? name,
+    id: card.id,
+    numDecks: num,
+    potentialDecks: pot,
+    inclusion: pot ? (100 * num) / pot : undefined,
+    salt: typeof card.salt === 'number' ? card.salt : undefined,
+    similar: parseMaybe<string[]>(d.similar, []),
+    colors: ((panels.colorlinks ?? []) as Raw[]).map((c) => ({ slug: c.slug, label: c.value, count: Number(c.count ?? 0) })),
+    topCommanders: pick('topcommanders'),
+    newCommanders: pick('newcommanders'),
+    lists: lists
+      .filter((l) => !/commanders$/.test(l.tag ?? ''))
+      .map((l) => ({ header: edhrecGroupLabel(l.header), tag: l.tag, cards: ((l.cardviews ?? []) as Raw[]).map(toListCard) }))
+      .filter((l) => l.cards.length),
+    prices,
+    articles: ((panels.articles ?? []) as Raw[]).map((a) => ({ title: a.value, url: a.href, date: a.date, author: a.author?.name })),
+    url: `https://edhrec.com/cards/${slug}`,
+  }
+}
+
+/**
+ * Combos that contain a card: EDHREC's top combos of the card's own colour identity and of every
+ * identity with one more colour (combos pages are per exact identity).
+ */
+export async function combosWithCard(name: string, colors: string[]): Promise<EdhrecColorCombo[]> {
+  const ci = 'WUBRG'.split('').filter((c) => colors.includes(c))
+  const slugs = [colorSlug(ci), ...'WUBRG'.split('').filter((c) => !ci.includes(c)).map((c) => colorSlug([...ci, c]))]
+  const res = await Promise.allSettled(slugs.map((s) => getColorCombos(s)))
+  const n = name.split(' // ')[0].toLowerCase()
+  const seen = new Set<string>()
+  const out: EdhrecColorCombo[] = []
+  for (const r of res) {
+    if (r.status !== 'fulfilled') continue
+    for (const c of r.value) {
+      if (!c.cards.some((x) => x.split(' // ')[0].toLowerCase() === n)) continue
+      const key = [...c.cards].sort().join('|')
+      if (seen.has(key)) continue
+      seen.add(key)
+      out.push(c)
+    }
+  }
+  if (!out.length && res.every((r) => r.status === 'rejected')) throw new Error('Combos konnten nicht geladen werden')
+  return out.sort((a, b) => a.cards.length - b.cards.length || b.count - a.count)
 }

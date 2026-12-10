@@ -16,6 +16,7 @@ import { SetIcon } from '@/components/cards/SetIcon'
 import { ColorPips } from '@/components/cards/ColorPips'
 import { ExternalLinks } from '@/components/ExternalLinks'
 import { CommanderDecklists } from '@/components/deck/CommanderDecklists'
+import { CardInsights } from '@/components/cards/CardInsights'
 import { toast } from '@/components/ui/toast'
 import { useAsync } from '@/hooks/useAsync'
 import { cardLinks } from '@/lib/links'
@@ -306,6 +307,7 @@ function CardDetailBody({ card, base, onPrint, onClose }: { card: ScryfallCard; 
         <ExternalLinks links={links} />
       </div>
     </div>
+    <CardInsights key={`ins-${base.oracle_id ?? base.name}`} card={base} onClose={onClose} />
     {eligible && <CommanderDecklists key={base.oracle_id ?? base.name} name={base.name} />}
     </div>
   )
