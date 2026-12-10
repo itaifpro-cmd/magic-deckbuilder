@@ -38,6 +38,8 @@ export interface DeckCard {
   category?: string
   /** own artwork ("Eigene Artworks", id) shown and printed instead of the official image – stays on this device */
   custom?: string
+  /** the user picked this printing (print picker, favourite print, franchise conversion) – not an automatic default */
+  chosen?: boolean
 }
 
 export type Board = 'commander' | 'main' | 'side' | 'maybe'

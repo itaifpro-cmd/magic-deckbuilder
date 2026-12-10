@@ -218,13 +218,15 @@ export async function computeTaste(allDecks: Deck[], opts: { onProgress?: (p: Ta
   const wSum = infos.reduce((s, d) => s + d.weight, 0) || 1
   for (const d of infos) for (const c of d.colors) colorW[c] += d.weight / wSum
 
-  // franchises: commander printing counts strongly, the printings you chose for the cards (incl. basics) too
+  // franchises: commander printing counts strongly, printings you picked yourself (incl. basics) too –
+  // automatic default prints (newest printing on import) say nothing about taste
   const frW = new Map<string, { w: number; decks: Set<string> }>()
   decks.forEach((d, i) => {
     const counts = new Map<string, number>()
     let total = 0
     for (const c of d.cards) {
       total += c.qty
+      if (!c.chosen) continue
       const f = franchiseForSet(c.set, undefined, c.collector)
       if (f) counts.set(f.id, (counts.get(f.id) ?? 0) + c.qty)
     }
