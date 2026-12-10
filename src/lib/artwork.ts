@@ -4,6 +4,8 @@
  *  - set art: one search per ≤20 sets `(e:a or e:b …) not:reprint -t:basic`, EDHREC order; the best
  *    candidate per set wins (mythic/rare, creatures/legends, commanders in commander sets; no lands).
  *    Sets missing from that page (reprint-only sets, page cap) get a second round without `not:reprint`.
+ *    Still missing: child sets (tokens, art series, promos …) take the art of their parent set, the
+ *    rest get one query of their own – so every set that has any card gets a picture.
  *  - card art: `/cards/collection` (75 names per request).
  * Requests are collected for ~60 ms so all tiles that become visible together share one request.
  * Cache: memory + localStorage (`mf-cache-art-sets`, `mf-cache-art-cards`); "no art" expires after a day
@@ -11,6 +13,7 @@
  */
 import { useEffect, useSyncExternalStore } from 'react'
 import { getCardsByNames, searchCards, type ScryfallCard } from './scryfall'
+import { loadSetMap } from './prints'
 
 export interface Artwork {
   /** art_crop url */
@@ -25,7 +28,7 @@ type Entry = { a: Artwork | null; t: number }
 const DAY = 86_400_000
 const TTL_FOUND = 60 * DAY
 const TTL_NONE = DAY
-const SET_KEY = 'mf-cache-art-sets'
+const SET_KEY = 'mf-cache-art-sets-v2'
 const CARD_KEY = 'mf-cache-art-cards'
 
 function load(key: string): Map<string, Entry> {
@@ -144,8 +147,30 @@ const sets = makeLoader(
   SET_KEY,
   async (codes) => {
     const out = await pickForSets(codes, 'not:reprint -t:basic')
-    const missing = codes.filter((c) => !out.has(c))
+    let missing = codes.filter((c) => !out.has(c))
     if (missing.length) (await pickForSets(missing, '-t:basic')).forEach((v, k) => out.set(k, v))
+    missing = codes.filter((c) => !out.has(c))
+    if (missing.length) {
+      // child sets (tokens, art series, promos, commander decks …): the parent set's art
+      const setMap = await loadSetMap().catch(() => undefined)
+      const parentOf = new Map(missing.map((c) => [c, setMap?.get(c)?.parent_set_code?.toLowerCase()] as const).filter((x): x is [string, string] => !!x[1]))
+      const parents = [...new Set(parentOf.values())].filter((p) => !out.has(p) && !sets.cache.get(p)?.a)
+      const parentArt = new Map<string, Artwork | null>()
+      for (const p of [...new Set(parentOf.values())]) {
+        const a = out.get(p) ?? sets.cache.get(p)?.a
+        if (a) parentArt.set(p, a)
+      }
+      if (parents.length) (await pickForSets(parents, '-t:basic').catch(() => new Map<string, Artwork | null>())).forEach((v, k) => v && parentArt.set(k, v))
+      for (const [c, p] of parentOf) {
+        const a = parentArt.get(p)
+        if (a) out.set(c, a)
+      }
+      // the rest: one query per set, any card
+      for (const c of codes.filter((x) => !out.has(x))) {
+        const r = await pickForSets([c], '').catch(() => new Map<string, Artwork | null>())
+        out.set(c, r.get(c) ?? null)
+      }
+    }
     for (const c of codes) if (!out.has(c)) out.set(c, null)
     return out
   },

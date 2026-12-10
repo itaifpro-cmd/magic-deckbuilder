@@ -109,7 +109,7 @@ export function groupCards(list: DeckCard[], mode: GroupMode): CardGroup[] {
         icon = c.set
         break
       case 'franchise': {
-        const f = franchiseForSet(c.set, peekSet(c.set)?.parent_set_code)
+        const f = franchiseForSet(c.set, peekSet(c.set)?.parent_set_code, c.collector)
         key = f?.id ?? 'zz-other'
         label = f?.name ?? 'Ohne Franchise'
         icon = f?.icon

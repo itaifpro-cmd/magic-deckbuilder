@@ -310,7 +310,7 @@ function ProfilePanel({ profile, onRefresh, busy }: { profile: TasteProfile; onR
         <div>
           <div className="text-xs font-medium uppercase tracking-wider text-gold">Dein Commander-Profil</div>
           <p className="mt-1 text-sm text-ink-2">
-            Aus {profile.decks.length} {profile.decks.length === 1 ? 'Deck' : 'Decks'} und {profile.cardsTotal.toLocaleString('de-DE')} verschiedenen Karten
+            Aus {profile.decks.length} {profile.decks.length === 1 ? 'Deck' : 'Decks'}{profile.franchises.length > 0 && <> · Franchises: {profile.franchises.slice(0, 3).map((f) => f.name).join(', ')}</>}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -358,16 +358,16 @@ function ProfilePanel({ profile, onRefresh, busy }: { profile: TasteProfile; onR
               <p>Alles wird lokal in deinem Browser berechnet, aus den öffentlichen Daten von EDHREC (wie oft Karten und Themen in echten Decks vorkommen). Ein Konto oder API-Key ist nicht nötig.</p>
               <ul className="list-disc space-y-1 pl-5 text-ink-2">
                 <li>
-                  <b className="text-ink">Ähnliche Commander (32 %):</b> EDHREC nennt zu jedem deiner Commander ähnliche. Wird ein Commander von <i>mehreren</i> deiner Decks genannt, zählt das deutlich mehr.
+                  <b className="text-ink">Ähnliche Commander (34 %):</b> EDHREC nennt zu jedem deiner Commander ähnliche. Wird ein Commander von <i>mehreren</i> deiner Decks genannt, zählt das deutlich mehr.
                 </li>
                 <li>
-                  <b className="text-ink">Themen (30 %):</b> Aus allen deinen Commandern entsteht ein Themen-Mix (z. B. Tokens, +1/+1-Marken). Jeder Kandidat wird damit verglichen.
+                  <b className="text-ink">Themen (32 %):</b> Aus allen deinen Commandern entsteht ein Themen-Mix (z. B. Tokens, +1/+1-Marken). Jeder Kandidat wird damit verglichen.
                 </li>
                 <li>
-                  <b className="text-ink">Karten, die du schon hast (22 %):</b> Wie viele der typischen Synergie-Karten des Kandidaten schon in deinen Decks stecken – und aus wie vielen verschiedenen Decks. Allerwelts-Karten wie Sol Ring zählen nicht.
+                  <b className="text-ink">Franchise (16 %):</b> Aus welchen Welten deine Decks stammen – Commander und die Drucke, die du für die Karten gewählt hast (z. B. Final Fantasy, Warhammer 40K, Innistrad). Beliebte Commander deiner stärksten Franchises kommen als Kandidaten dazu. Ohne Franchise-Decks verteilt sich das Gewicht auf Ähnlichkeit und Themen. Welche Karten du schon hast, zählt nicht – du druckst sie ja ohnehin.
                 </li>
                 <li>
-                  <b className="text-ink">Gegenseitig ähnlich (8 %), Farben (5 %), Datenmenge (3 %).</b>
+                  <b className="text-ink">Gegenseitig ähnlich (9 %), Farben (6 %), Datenmenge (3 %).</b>
                 </li>
               </ul>
               <p className="text-muted">
@@ -387,7 +387,7 @@ function ProfilePanel({ profile, onRefresh, busy }: { profile: TasteProfile; onR
 const PARTS: { key: keyof CommanderMatch['parts']; label: string }[] = [
   { key: 'similar', label: 'Ähnlich zu deinen Commandern' },
   { key: 'themes', label: 'Themen-Übereinstimmung' },
-  { key: 'cards', label: 'Synergie-Karten, die du hast' },
+  { key: 'franchise', label: 'Dein Franchise' },
   { key: 'mutual', label: 'Gegenseitig ähnlich' },
   { key: 'colors', label: 'Deine Farben' },
 ]
@@ -431,15 +431,8 @@ function MatchCard({ m, index, decks }: { m: CommanderMatch; index: number; deck
           ))}
         </ul>
 
-        {m.owned.length > 0 && (
-          <div className="mt-2 flex items-center gap-1" title={`Schon in deinen Decks: ${m.owned.map((o) => o.name).join(', ')}`}>
-            {m.owned.slice(0, 5).map((o) => (
-              <button key={o.name} type="button" onClick={() => openCard({ name: o.name, id: o.id })} className="w-8 shrink-0 transition hover:-translate-y-0.5 md:w-9">
-                {o.id ? <img src={imageById(o.id, 'small')} alt={o.name} loading="lazy" className="card-frame w-full rounded-[4.75%/3.5%] ring-1 ring-white/10" /> : <span className="card-frame block w-full rounded bg-surface-3" />}
-              </button>
-            ))}
-            {m.owned.length > 5 && <span className="ml-1 text-[11px] text-muted">+{m.owned.length - 5}</span>}
-          </div>
+        {m.franchise && (
+          <span className="mt-2 inline-flex w-fit items-center rounded-full bg-gold/10 px-2 py-0.5 text-[11px] text-gold-2 ring-1 ring-gold/30">{m.franchise}</span>
         )}
 
         <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 pt-2 text-xs">
@@ -476,7 +469,6 @@ function MatchCard({ m, index, decks }: { m: CommanderMatch; index: number; deck
                     ))}
                   </div>
                 )}
-                {m.owned.length > 0 && <p className="text-[11px] text-muted">Schon in deinen Decks: {m.owned.slice(0, 12).map((o) => o.name).join(', ')}{m.owned.length > 12 ? ' …' : ''}</p>}
               </div>
             </motion.div>
           )}

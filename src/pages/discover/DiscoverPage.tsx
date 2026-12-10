@@ -10,10 +10,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { clsx } from 'clsx'
 import { motion } from 'motion/react'
-import { ArrowRight, Crown, Dices, Download, Info, LayoutGrid, ListTree, Package, Printer, Search, Sparkles, Wand2, X } from 'lucide-react'
+import { ArrowDownWideNarrow, ArrowRight, ArrowUpNarrowWide, Crown, Dices, Download, Info, LayoutGrid, ListTree, Package, Printer, Search, Sparkles, Wand2, X } from 'lucide-react'
 import { Page, PageTitle } from '@/components/layout/AppShell'
 import { Button } from '@/components/ui/Button'
 import { Chip, Segmented, Spinner } from '@/components/ui/controls'
+import { ChipScroller } from '@/components/ui/ChipScroller'
 import { ErrorState } from '@/components/ui/ErrorState'
 import { Sheet } from '@/components/ui/Sheet'
 import { CardImage } from '@/components/cards/CardImage'
@@ -25,8 +26,9 @@ import {
   EDHREC_BRACKETS, EDHREC_THEMES, edhrecSlug, getAverageDeckDetailed, getCommanderList, getSetCommanders, getTopCards, getTopCommanders,
   type EdhrecBracket, type EdhrecListCard, type Timeframe, type TopCardList,
 } from '@/lib/edhrec'
-import { getCardsByIds, imageById, searchCards } from '@/lib/scryfall'
+import { getCardsByIds, imageById, priceEur, priceUsd, searchCards, type ScryfallCard } from '@/lib/scryfall'
 import { getFranchise } from '@/lib/franchises'
+import { getFranchiseCommanders } from '@/lib/franchiseCommanders'
 import { listVariants } from '@/components/ui/motion'
 import { ForYou } from './ForYou'
 import { RandomDecks } from './RandomDecks'
@@ -171,6 +173,40 @@ function CommanderSearch() {
 
 const COLOR_KEYS = ['W', 'U', 'B', 'R', 'G'] as const
 
+type DiscoverSort = 'decks' | 'trend' | 'name' | 'new' | 'cmc' | 'price' | 'colors'
+const DISCOVER_SORTS: { value: DiscoverSort; label: string; desc: boolean; needsCards?: boolean }[] = [
+  { value: 'decks', label: 'Beliebtheit (Decks)', desc: true },
+  { value: 'trend', label: 'Im Trend', desc: true },
+  { value: 'new', label: 'Neueste', desc: true, needsCards: true },
+  { value: 'name', label: 'Name', desc: false },
+  { value: 'cmc', label: 'Manawert', desc: false, needsCards: true },
+  { value: 'colors', label: 'Anzahl Farben', desc: false, needsCards: true },
+  { value: 'price', label: 'Preis', desc: true, needsCards: true },
+]
+
+function sortCommanders(list: EdhrecListCard[], sort: DiscoverSort, desc: boolean, cards: Map<string, ScryfallCard> | undefined): EdhrecListCard[] {
+  const card = (c: EdhrecListCard) => (c.id ? cards?.get(c.id) : undefined)
+  const key = (c: EdhrecListCard): number | string | undefined => {
+    switch (sort) {
+      case 'decks': return c.numDecks
+      case 'trend': return c.trend
+      case 'name': return c.name.toLowerCase()
+      case 'new': return card(c)?.released_at
+      case 'cmc': return card(c)?.cmc
+      case 'colors': { const x = card(c); return x ? x.color_identity.length : undefined }
+      case 'price': { const x = card(c); return x ? (priceEur(x) ?? priceUsd(x) ?? undefined) : undefined }
+    }
+  }
+  const keyed = list.map((c, i) => ({ c, i, k: key(c) }))
+  keyed.sort((a, b) => {
+    // missing values always last, ties keep EDHREC order
+    if (a.k == null || b.k == null) return a.k == null && b.k == null ? a.i - b.i : a.k == null ? 1 : -1
+    const d = typeof a.k === 'string' ? a.k.localeCompare(b.k as string, 'de') : a.k - (b.k as number)
+    return (desc ? -d : d) || a.i - b.i
+  })
+  return keyed.map((x) => x.c)
+}
+
 function CommanderBrowser() {
   const [params, setParams] = useSearchParams()
   const isMobile = useIsMobile()
@@ -180,6 +216,9 @@ function CommanderBrowser() {
   const franchise = params.get('fr') ?? ''
   const timeframe = (params.get('tf') as Timeframe) || 'week'
   const view = parseView(params.get('view'))
+  const sort = (DISCOVER_SORTS.find((o) => o.value === params.get('sort'))?.value ?? 'decks') as DiscoverSort
+  const sortDef = DISCOVER_SORTS.find((o) => o.value === sort)!
+  const desc = params.get('dir') ? params.get('dir') === 'desc' : sortDef.desc
   const [perRow, setPerRow] = usePerRow(view === 'deck' ? 'discover-deck' : 'discover', view === 'deck' ? 10 : 6)
   const [frSheet, setFrSheet] = useState(false)
   const [limit, setLimit] = useState(30)
@@ -205,10 +244,7 @@ function CommanderBrowser() {
     if (franchise) {
       const f = getFranchise(franchise)
       if (!f) return []
-      const lists = await Promise.allSettled(f.sets.map((s) => getSetCommanders(s)))
-      const merged = new Map<string, EdhrecListCard>()
-      for (const r of lists) if (r.status === 'fulfilled') for (const c of r.value) if (!merged.has(c.name) || merged.get(c.name)!.numDecks < c.numDecks) merged.set(c.name, c)
-      let out = [...merged.values()].sort((a, b) => b.numDecks - a.numDecks)
+      let out = await getFranchiseCommanders(f)
       if (colors) {
         const cards = await getCardsByIds(out.map((c) => c.id!).filter(Boolean))
         const want = colorList.join('')
@@ -221,10 +257,22 @@ function CommanderBrowser() {
     return getCommanderList({ colors: hasColors ? colorList : undefined, theme: theme || undefined, bracket: hasColors && !theme && bracket ? bracket : undefined, timeframe })
   }, [colors, theme, bracket, franchise, timeframe])
 
+  const hasTrend = !!list.data?.some((c) => c.trend != null)
+  const cardData = useAsync(
+    async () => new Map((await getCardsByIds((list.data ?? []).map((c) => c.id!).filter(Boolean))).map((c) => [c.id, c])),
+    [list.data],
+    !!sortDef.needsCards && !!list.data?.length,
+  )
+  const sorted = useMemo(
+    () => (list.data && sort !== 'decks' ? sortCommanders(list.data, sort, desc, cardData.data) : list.data && desc === false ? [...list.data].reverse() : list.data),
+    [list.data, sort, desc, cardData.data],
+  )
+  const sortLoading = !!sortDef.needsCards && !cardData.data && !cardData.error
+
   const bracketDisabled = !colors || !!theme || !!franchise
   const fr = franchise ? getFranchise(franchise) : undefined
   const cols = isMobile ? Math.min(perRow, view === 'deck' ? 6 : 3) : perRow
-  const desc = [
+  const descParts = [
     fr ? `${fr.name}` : null,
     theme ? EDHREC_THEMES.find((t) => t.slug === theme)?.label : null,
     !fr && !theme && !colors ? { week: 'diese Woche', month: 'diesen Monat', year: 'dieses Jahr' }[timeframe] : null,
@@ -270,16 +318,13 @@ function CommanderBrowser() {
             />
           )}
         </div>
-        <div className="flex items-center gap-2">
-          <span className="w-16 shrink-0 text-xs font-medium uppercase tracking-wider text-muted">Thema</span>
-          <div className="no-scrollbar flex min-w-0 gap-1.5 overflow-x-auto">
-            {EDHREC_THEMES.map((t) => (
-              <Chip key={t.slug} active={theme === t.slug} onClick={() => set({ theme: theme === t.slug ? null : t.slug, fr: null })}>
-                {t.label}
-              </Chip>
-            ))}
-          </div>
-        </div>
+        <ChipScroller className="gap-2" label={<span className="w-16 shrink-0 text-xs font-medium uppercase tracking-wider text-muted">Thema</span>}>
+          {EDHREC_THEMES.map((t) => (
+            <Chip key={t.slug} active={theme === t.slug} onClick={() => set({ theme: theme === t.slug ? null : t.slug, fr: null })}>
+              {t.label}
+            </Chip>
+          ))}
+        </ChipScroller>
         <div className="no-scrollbar flex items-center gap-2 overflow-x-auto md:flex-wrap">
           <span className="w-16 shrink-0 text-xs font-medium uppercase tracking-wider text-muted">Bracket</span>
           {EDHREC_BRACKETS.map((b) => (
@@ -310,11 +355,37 @@ function CommanderBrowser() {
         <div className="mr-auto text-sm text-muted">
           {list.data ? (
             <>
-              <b className="font-semibold text-ink">{list.data.length}</b> Commander{desc.length ? ` · ${desc.join(' · ')}` : ''}
+              <b className="font-semibold text-ink">{list.data.length}</b> Commander{descParts.length ? ` · ${descParts.join(' · ')}` : ''}
             </>
           ) : (
             'Lade …'
           )}
+        </div>
+        <div className="flex h-9 items-center rounded-xl bg-surface-2 ring-1 ring-line">
+          {sortLoading && <Spinner className="ml-2.5 h-3.5 w-3.5" />}
+          <select
+            aria-label="Sortierung"
+            value={sort}
+            onChange={(e) => {
+              const v = e.target.value as DiscoverSort
+              set({ sort: v === 'decks' ? null : v, dir: null })
+            }}
+            className="h-full max-w-[11rem] cursor-pointer appearance-none bg-transparent pl-3 pr-2 text-sm outline-none [&>option]:bg-surface-2"
+          >
+            {DISCOVER_SORTS.filter((o) => o.value !== 'trend' || hasTrend || sort === 'trend').map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            title={desc ? 'Absteigend' : 'Aufsteigend'}
+            onClick={() => set({ dir: desc === sortDef.desc ? (desc ? 'asc' : 'desc') : null })}
+            className="grid h-full w-9 place-items-center border-l border-line text-ink-2 hover:text-ink"
+          >
+            {desc ? <ArrowDownWideNarrow size={16} /> : <ArrowUpNarrowWide size={16} />}
+          </button>
         </div>
         <ViewToggle value={view} onChange={(v) => set({ view: v === 'img' ? null : v })} layoutId="discover-view" />
         {view !== 'spot' && <PerRowSlider value={perRow} onChange={setPerRow} min={view === 'deck' ? 6 : 2} max={view === 'deck' ? 16 : 10} />}
@@ -332,19 +403,19 @@ function CommanderBrowser() {
         <div className="rounded-2xl border border-dashed border-line-strong px-6 py-12 text-center text-sm text-muted">Keine Commander für diese Filter gefunden.</div>
       ) : view === 'img' ? (
         <motion.div variants={listVariants} initial="hidden" animate="show" className="grid gap-3 md:gap-4" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0,1fr))` }}>
-          {list.data.slice(0, limit).map((c, i) => (
+          {sorted!.slice(0, limit).map((c, i) => (
             <CommanderTile key={c.name} c={c} index={i} variant={bracket && !bracketDisabled ? bracket : theme || undefined} />
           ))}
         </motion.div>
       ) : view === 'spot' ? (
         <SpotlightGrid>
-          {list.data.slice(0, Math.min(limit, 24)).map((c, i) => (
+          {sorted!.slice(0, Math.min(limit, 24)).map((c, i) => (
             <CommanderSpotlight key={c.name} c={c} index={i} variant={bracket && !bracketDisabled ? bracket : theme || undefined} />
           ))}
         </SpotlightGrid>
       ) : (
         <div className="space-y-4">
-          {list.data.slice(0, Math.min(limit, 20)).map((c) => (
+          {sorted!.slice(0, Math.min(limit, 20)).map((c) => (
             <CommanderDeckRow key={c.name} c={c} perRow={cols} variant={bracket && !bracketDisabled ? bracket : theme || undefined} />
           ))}
         </div>

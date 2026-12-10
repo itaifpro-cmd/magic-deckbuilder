@@ -10,7 +10,7 @@ import { SetIcon } from '@/components/cards/SetIcon'
 import { Chip, Segmented, TextInput, Toggle } from '@/components/ui/controls'
 import { useAsync } from '@/hooks/useAsync'
 import { COLORS, getSets, MAIN_SET_TYPES, RARITY_COLOR, type Color } from '@/lib/scryfall'
-import { FRANCHISES } from '@/lib/franchises'
+import { FRANCHISES, franchiseScope, isSecretLairOnly, type Franchise } from '@/lib/franchises'
 import { KEYWORD_OPTIONS, RARITY_OPTIONS, TYPE_OPTIONS, countActiveFilters, defaultFilters, type SearchFilters } from '@/lib/searchQuery'
 
 type Patch = (p: Partial<SearchFilters>) => void
@@ -202,8 +202,13 @@ export function FilterPanel({ filters, onChange, embedded = false, deckIdentity 
 }
 
 export function FranchisePicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const [kind, setKind] = useState<'universes-beyond' | 'plane'>(() => (FRANCHISES.find((f) => f.id === value)?.kind ?? 'universes-beyond'))
-  const list = FRANCHISES.filter((f) => f.kind === kind)
+  type Kind = 'universes-beyond' | 'secret-lair' | 'plane'
+  const kindOf = (f: Franchise): Kind => (isSecretLairOnly(f) ? 'secret-lair' : f.kind)
+  const [kind, setKind] = useState<Kind>(() => {
+    const f = FRANCHISES.find((x) => x.id === value)
+    return f ? kindOf(f) : 'universes-beyond'
+  })
+  const list = FRANCHISES.filter((f) => kindOf(f) === kind)
   return (
     <div>
       <Segmented
@@ -214,6 +219,7 @@ export function FranchisePicker({ value, onChange }: { value: string; onChange: 
         layoutId={`franchise-kind-${value || 'x'}`}
         options={[
           { value: 'universes-beyond', label: 'Universes Beyond' },
+          { value: 'secret-lair', label: 'Secret Lair' },
           { value: 'plane', label: 'Magic-Welten' },
         ]}
       />
@@ -229,7 +235,7 @@ export function FranchisePicker({ value, onChange }: { value: string; onChange: 
             >
               <SetIcon code={f.icon} rarity={on ? 'mythic' : 'common'} size={18} />
               <span className="min-w-0 flex-1 truncate">{f.name}</span>
-              <span className="text-[11px] text-muted">{f.sets.length} Sets</span>
+              <span className="text-[11px] text-muted">{franchiseScope(f)}</span>
               {on && <Check size={14} />}
             </button>
           )

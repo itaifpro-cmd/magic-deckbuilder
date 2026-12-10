@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/Button'
 import { SearchInput, Spinner, Toggle } from '@/components/ui/controls'
 import { toast } from '@/components/ui/toast'
 import { SetIcon } from '@/components/cards/SetIcon'
-import { FRANCHISES, type Franchise } from '@/lib/franchises'
+import { FRANCHISES, isSecretLairOnly, type Franchise } from '@/lib/franchises'
 import { printsByQuery, printsInFranchise } from '@/lib/prints'
 import { cardImage, getCardsByIdentifiers, priceEur, type ScryfallCard } from '@/lib/scryfall'
 import { useDecks, type Board, type Deck, type DeckCard } from '@/store/decks'
@@ -155,7 +155,8 @@ export function DeckTools({ open, onClose, deck }: { open: boolean; onClose: () 
 
   const filtered = FRANCHISES.filter((f) => !q || f.name.toLowerCase().includes(q.toLowerCase()) || f.sets.some((s) => s === q.toLowerCase()))
   const groups: [string, Franchise[]][] = [
-    ['Universes Beyond', filtered.filter((f) => f.kind === 'universes-beyond')],
+    ['Universes Beyond', filtered.filter((f) => f.kind === 'universes-beyond' && !isSecretLairOnly(f))],
+    ['Secret-Lair-Crossover', filtered.filter(isSecretLairOnly)],
     ['Magic-Ebenen', filtered.filter((f) => f.kind === 'plane')],
   ]
 
@@ -250,6 +251,7 @@ export function DeckTools({ open, onClose, deck }: { open: boolean; onClose: () 
                             <SetIcon key={s} code={s} size={12} title={s.toUpperCase()} />
                           ))}
                           {f.sets.length > 6 && <span>+{f.sets.length - 6}</span>}
+                          {f.sld?.length ? <span>{f.sets.length ? '+ Secret Lair' : 'Secret Lair'}</span> : null}
                         </span>
                       </span>
                       <ArrowRight size={16} className="text-muted transition group-hover:translate-x-0.5 group-hover:text-gold" />
