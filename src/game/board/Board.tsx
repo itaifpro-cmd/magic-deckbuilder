@@ -32,6 +32,7 @@ import { CardBack } from './GameCard'
 import { DecisionLayer } from '../decisions/DecisionLayer'
 import type { GameController } from '../useGameController'
 import '../game.css'
+import { SpotlightLayer } from './Spotlight'
 
 const clamp = (min: number, v: number, max: number) => Math.round(Math.max(min, Math.min(max, v)))
 
@@ -297,6 +298,19 @@ function GameMenu({ open, onClose, onTokens, onLog, onHelp }: { open: boolean; o
             className="w-full"
             layoutId="speed-seg"
           />
+          <div className="mb-2 mt-4 text-sm font-medium">Ereignisse in der Mitte anzeigen</div>
+          <Segmented
+            value={s.eventSpotlight ?? 'full'}
+            onChange={(v) => s.set({ eventSpotlight: v })}
+            options={[
+              { value: 'full', label: 'Groß' },
+              { value: 'compact', label: 'Kompakt' },
+              { value: 'off', label: 'Aus' },
+            ]}
+            className="w-full"
+            layoutId="spot-seg"
+          />
+          <p className="mt-1.5 text-xs text-muted">Zauber, Auflösungen, Angriffe und Trigger werden kurz groß eingeblendet – tippen überspringt.</p>
           <div className="mt-2 divide-y divide-line">
             <Toggle checked={s.showHints} onChange={(v) => s.set({ showHints: v })} label="Hinweise anzeigen" />
             <Toggle checked={s.hoverPreview} onChange={(v) => s.set({ hoverPreview: v })} label="Karten-Zoom beim Überfahren" />
@@ -342,11 +356,14 @@ function TargetingBar() {
   )
 }
 
+/** Decisions shown as a modal dialog (the spotlight must not cover them). */
+const DIALOG_DECISIONS = new Set(['mulligan', 'mulliganBottom', 'discard', 'chooseCards', 'scry', 'orderCards', 'chooseMode', 'chooseOption', 'yesNo', 'chooseNumber', 'chooseColor'])
+
 function MobileStackChip({ onOpen }: { onOpen: () => void }) {
   const { state } = useBoard()
   if (!state.stack.length) return null
   return (
-    <button onClick={onOpen} className="glass absolute right-2 top-2 z-30 flex items-center gap-1.5 rounded-full border border-gold/40 px-3 py-1.5 text-xs font-medium text-gold-2 shadow-lg">
+    <button onClick={onOpen} data-spot-anchor="stack" className="glass absolute right-2 top-2 z-30 flex items-center gap-1.5 rounded-full border border-gold/40 px-3 py-1.5 text-xs font-medium text-gold-2 shadow-lg">
       <Layers size={13} /> Stapel ({state.stack.length})
     </button>
   )
@@ -407,7 +424,7 @@ function BoardInner({ ctrl }: { ctrl: GameController }) {
   )
 
   const onDrop = useCallback(
-    (p: DragPayload, target: string | null) => {
+    (p: DragPayload, target: string | null, at?: { x: number; y: number }) => {
       if (!target) return
       const card = state.cards[p.cardId]
       if (!card) return
@@ -426,7 +443,13 @@ function BoardInner({ ctrl }: { ctrl: GameController }) {
       if (kind === 'zone') {
         if (zone === 'battlefield') {
           if (card.zone === 'battlefield') return
-          const play = opts.find((o) => o.kind === 'land') ?? opts.find((o) => o.kind === 'cast')
+          const plays = opts.filter((o) => o.kind === 'land' || o.kind === 'cast')
+          // several ways to play it (two-faced land, modal DFC, alternative costs) → let the player pick
+          if (plays.length > 1 && at) {
+            b.openMenu({ cardId: card.id, x: at.x, y: at.y })
+            return
+          }
+          const play = plays[0]
           if (play) {
             b.startPlay(card.id, play)
             return
@@ -457,6 +480,7 @@ function BoardInner({ ctrl }: { ctrl: GameController }) {
       <BoardMenu />
       <ZoneViewer />
       <DecisionLayer />
+      <SpotlightLayer decisionOpen={!!b.myDecision && DIALOG_DECISIONS.has(b.myDecision.kind)} isMobile={metrics.isMobile} />
       <GameMenu open={menuOpen} onClose={() => setMenuOpen(false)} onTokens={() => setTokens(true)} onLog={() => setLogOpen(true)} onHelp={() => setHelpOpen(true)} />
       <TokenDialog open={tokens} onClose={() => setTokens(false)} />
       <Sheet open={logOpen} onClose={() => setLogOpen(false)} title="Spielverlauf">

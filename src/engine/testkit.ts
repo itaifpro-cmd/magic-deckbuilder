@@ -140,6 +140,43 @@ add(defFromScript(S([
   'T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Battlefield | Execute$ TrigGain | TriggerDescription$ At the beginning of your upkeep, you gain 1 life.',
   'SVar:TrigGain:DB$ GainLife | Defined$ You | LifeAmount$ 1',
 ])))
+add(defFromScript(S([
+  'Name:Mizzium Test', 'ManaCost:R', 'Types:Sorcery', 'K:Overload:3 R',
+  'A:SP$ DealDamage | ValidTgts$ Creature.OppCtrl | TgtPrompt$ Select target creature you don\'t control | NumDmg$ 4 | SpellDescription$ CARDNAME deals 4 damage to target creature you don\'t control.',
+])))
+add(defFromScript(S([
+  'Name:Gempalm Test', 'ManaCost:1 R', 'Types:Creature Goblin', 'PT:2/1', 'K:Cycling:1 R',
+  'T:Mode$ Cycled | ValidCard$ Card.Self | Execute$ TrigDamage | TriggerDescription$ When you cycle CARDNAME, it deals 2 damage to target creature.',
+  'SVar:TrigDamage:DB$ DealDamage | ValidTgts$ Creature | NumDmg$ 2',
+])))
+add(defFromScript(S([
+  'Name:Target Watcher', 'ManaCost:1 G', 'Types:Creature Elf', 'PT:1/4',
+  'T:Mode$ BecomesTarget | ValidTarget$ Card.Self | ValidSource$ Spell | TriggerZones$ Battlefield | Execute$ TrigDraw | TriggerDescription$ Whenever CARDNAME becomes the target of a spell, draw a card.',
+  'SVar:TrigDraw:DB$ Draw | Defined$ You | NumCards$ 1',
+])))
+add(defFromScript(S([
+  'Name:Repeat Test', 'ManaCost:B', 'Types:Sorcery',
+  'A:SP$ RepeatEach | RepeatPlayers$ Player | RepeatSubAbility$ DBLose | SpellDescription$ Each player loses 2 life.',
+  'SVar:DBLose:DB$ LoseLife | Defined$ Remembered | LifeAmount$ 2',
+])))
+add(defFromScript(S([
+  'Name:Counter Doubler', 'ManaCost:G', 'Types:Instant',
+  'A:SP$ MultiplyCounter | ValidTgts$ Creature | CounterType$ P1P1 | SpellDescription$ Double the number of +1/+1 counters on target creature.',
+])))
+add(defFromScript(S([
+  'Name:Twincast Test', 'ManaCost:U U', 'Types:Instant',
+  'A:SP$ CopySpellAbility | TargetType$ Spell | ValidTgts$ Instant,Sorcery | SpellDescription$ Copy target instant or sorcery spell.',
+])))
+add(defFromScript(S([
+  'Name:Warchief Test', 'ManaCost:1 R R', 'Types:Creature Goblin', 'PT:2/2',
+  'S:Mode$ ReduceCost | ValidCard$ Goblin | Type$ Spell | Activator$ You | Amount$ 1 | Description$ Goblin spells you cast cost {1} less to cast.',
+])))
+add(defFromScript(S([
+  'Name:Horn Test', 'ManaCost:1', 'Types:Artifact',
+  'K:ETBReplacement:Other:ChooseCT',
+  'SVar:ChooseCT:DB$ ChooseType | Defined$ You | Type$ Creature | AILogic$ MostProminentInComputerDeck | SpellDescription$ As CARDNAME enters, choose a creature type.',
+  'S:Mode$ ReduceCost | ValidCard$ Creature.ChosenType | Type$ Spell | Activator$ You | Amount$ 1 | Description$ Creature spells you cast of the chosen type cost {1} less to cast.',
+])))
 
 export const ALL_DEFS: Record<string, CardDef> = FIXTURES
 
@@ -208,6 +245,7 @@ export function passUntil(s: GameState, pred: (s: GameState) => boolean, max = 3
       const d = s.pending
       if (d.kind === 'declareAttackers') s = act(s, { type: 'answer', playerId: h, decisionId: d.id, answer: { kind: 'attackers', attackers: [] } })
       else if (d.kind === 'declareBlockers') s = act(s, { type: 'answer', playerId: h, decisionId: d.id, answer: { kind: 'blockers', blocks: [] } })
+      else if (d.kind === 'chooseCards') s = act(s, { type: 'answer', playerId: h, decisionId: d.id, answer: { kind: 'cards', cardIds: d.cardIds.slice(0, d.min) } })
       else throw new Error(`unexpected decision ${d.kind}`)
     } else s = act(s, { type: 'pass', playerId: h })
   }
@@ -227,8 +265,15 @@ export function place(s: GameState, pid: PlayerId, name: string, zone: ZoneName,
     const ii = internal(d)
     const prev = ii.phase
     ii.phase = 'mulligan'
-    const id = Object.values(d.cards).find((c) => c.owner === pid && d.defs[c.defKey]?.name === name && c.zone !== zone)?.id
-    if (!id) throw new Error(`no free ${name} for ${pid}`)
+    const cands = Object.values(d.cards).filter((c) => c.owner === pid && d.defs[c.defKey]?.name === name)
+    const id = (cands.find((c) => c.zone === 'library') ?? cands.find((c) => c.zone !== zone && c.zone !== 'battlefield'))?.id
+    if (!id) {
+      if (cands.some((c) => c.zone === zone)) {
+        ii.phase = prev
+        return
+      }
+      throw new Error(`no free ${name} for ${pid}`)
+    }
     moveCard(d, id, zone, { silent: true, tapped: opts.tapped })
     if (zone === 'battlefield') d.cards[id].summoningSick = !!opts.sick
     ii.phase = prev

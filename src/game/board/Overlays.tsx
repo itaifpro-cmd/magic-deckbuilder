@@ -7,6 +7,8 @@ import { AnimatePresence, motion } from 'motion/react'
 import type { GameEvent, TargetRef } from '@/engine/types'
 import { refId } from '../engineSafe'
 import { useBoard } from './context'
+import { useSpotlight } from '../spotlight'
+import { useSettings } from '@/store/settings'
 
 function centerOf(dropId: string): { x: number; y: number } | null {
   const el = document.querySelector(`[data-drop-id="${CSS.escape(dropId)}"], [data-card-id="${CSS.escape(dropId.replace(/^card:/, ''))}"]`) as HTMLElement | null
@@ -191,9 +193,14 @@ export function TurnBanner() {
     return () => window.clearTimeout(t)
   }, [state.turn, state.activePlayerId, state.players])
 
+  // a full-screen event spotlight owns the centre – don't stack the turn banner underneath it
+  const spotFull = useSpotlight((s) => !!s.current && !s.current.subtle)
+  const spotMode = useSettings((s) => s.eventSpotlight ?? 'full')
+  const hidden = spotFull && spotMode === 'full'
+
   return (
     <AnimatePresence>
-      {show && (
+      {show && !hidden && (
         <motion.div
           key={show.key}
           className="pointer-events-none fixed inset-x-0 top-[38%] z-[75] flex justify-center"

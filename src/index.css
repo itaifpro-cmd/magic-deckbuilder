@@ -87,7 +87,9 @@
   * { min-width: 0; }
   ::selection { background: rgb(240 181 74 / 0.35); }
   :focus-visible { outline: 2px solid var(--color-gold); outline-offset: 2px; border-radius: 6px; }
-  img { user-select: none; -webkit-user-drag: none; }
+  img { -webkit-user-select: none; user-select: none; -webkit-user-drag: none; -webkit-touch-callout: none; }
+  /* Long-press zoom on cards must not start Android/iOS text selection or the callout menu */
+  .card-frame, [data-card], [data-card] * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
   input, select, textarea, button { font: inherit; color: inherit; }
   input, select, textarea { font-size: max(16px, 1em); }
   button { cursor: pointer; }

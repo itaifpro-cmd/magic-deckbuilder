@@ -47,6 +47,7 @@ function resetOnLeave(c: CardInstance) {
   c.activatedThisTurn = false
   c.controller = c.owner
   c.castFace = undefined
+  c.chosenType = undefined
   c.exileOnLeave = undefined
 }
 
@@ -71,7 +72,7 @@ export function moveCard(s: GameState, cid: CardId, toIn: ZoneName, opts: MoveOp
 
   // leave old zone
   if (from === 'stack') {
-    const i = s.stack.findIndex((x) => x.sourceId === cid && x.kind === 'spell')
+    const i = s.stack.findIndex((x) => x.sourceId === cid && x.kind === 'spell' && !(x.ctx as { copy?: boolean } | undefined)?.copy)
     if (i >= 0) s.stack.splice(i, 1)
   } else {
     detach(s, cid)
@@ -158,6 +159,13 @@ export function enterBattlefield(s: GameState, c: CardInstance, controller: Play
       c.counters[key] = (c.counters[key] ?? 0) + n
     }
   }
+  // "As CARDNAME enters, choose a creature type" (K:ETBReplacement:Other:ChooseCT)
+  for (const k of script.keywords) {
+    const m = k.match(/^ETBReplacement:\w+:(\w+)/)
+    if (!m) continue
+    const ab = svarAbility(script, m[1])
+    if (ab?.api === 'ChooseType') chooseTypeOnEntry(s, c, controller)
+  }
   // ETB replacement effects of the card itself (enters tapped / with counters)
   for (const r of script.replacements) {
     if (r.Event !== 'Moved' || !/Battlefield/.test(r.Destination ?? '') || !/Card\.Self/.test(r.ValidCard ?? '')) continue
@@ -192,11 +200,33 @@ export function enterBattlefield(s: GameState, c: CardInstance, controller: Play
       const n = amountBase(s, ab.params.CounterNum ?? '1', script, ctx, 1)
       const key = counterKey(ab.params.CounterType ?? 'P1P1')
       c.counters[key] = (c.counters[key] ?? 0) + n
+    } else if (ab.api === 'ChooseType') {
+      chooseTypeOnEntry(s, c, controller)
     } else {
       warnUnsupported(s, `etbReplace:${ab.api}`)
     }
   }
   if (script.svars.__synthetic && /enters (the battlefield )?tapped\.?$/im.test(fd.def.oracleText) && !/unless/i.test(fd.def.oracleText)) c.tapped = true
+}
+
+/** Creature types of a player's cards, most frequent first. */
+export function creatureTypesByFrequency(s: GameState, pid: PlayerId): string[] {
+  const p = player(s, pid)
+  const counts = new Map<string, number>()
+  for (const id of [...p.library, ...p.hand, ...p.graveyard, ...p.command, ...s.battlefield.filter((x) => s.cards[x].controller === pid)]) {
+    const tl = defOf(s, id).typeLine ?? ''
+    const [types, subs] = tl.split(/\s+[—-]\s+/)
+    if (!subs || !/Creature|Kindred|Tribal/.test(types)) continue
+    for (const st of subs.split(/\s+/)) if (st) counts.set(st, (counts.get(st) ?? 0) + 1)
+  }
+  return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k)
+}
+
+/** Replacement "as this enters, choose a creature type": chosen automatically (most prominent type). */
+function chooseTypeOnEntry(s: GameState, c: CardInstance, controller: PlayerId): void {
+  const t = creatureTypesByFrequency(s, controller)[0] ?? 'Human'
+  c.chosenType = t
+  log(s, `${cardName(s, c.id)}: gewählter Kreaturentyp ${t} (automatisch).`, 'info', controller, [c.id])
 }
 
 export function shuffleLibrary(s: GameState, pid: PlayerId): void {
@@ -262,7 +292,7 @@ export function dealDamage(s: GameState, sourceId: CardId | undefined, target: T
       emitUi(s, { kind: 'life', playerId: p.id, delta: -amount })
     }
     if (combat && src?.isCommander && sourceId) p.commanderDamage[sourceId] = (p.commanderDamage[sourceId] ?? 0) + amount
-    fireEvent(s, { mode: 'LifeLost', playerId: p.id, amount })
+    if (!infect) fireEvent(s, { mode: 'LifeLost', playerId: p.id, amount })
   } else if (target.kind === 'card') {
     const t = s.cards[target.id]
     if (!t || t.zone !== 'battlefield') return 0
@@ -282,6 +312,7 @@ export function dealDamage(s: GameState, sourceId: CardId | undefined, target: T
   if (src && s.stats[src.controller]) s.stats[src.controller].damageDealt += amount
   if (lifelink && src) gainLife(s, src.controller, amount)
   fireEvent(s, { mode: 'DamageDone', sourceId, target, amount, combat })
+  if (!combat) fireEvent(s, { mode: 'DamageBatch', combat: false, hits: [{ sourceId, target, amount }] })
   return amount
 }
 

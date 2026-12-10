@@ -231,8 +231,50 @@ export function compare(v: number, expr: string): boolean {
   return true
 }
 
-function applyStatics(s: GameState, cid: CardId, ch: Characteristics) {
+const sourcesCache = new WeakMap<object, CardId[]>()
+
+/** Battlefield permanents with continuous static abilities (cached for frozen states). */
+function staticSources(s: GameState): CardId[] {
+  const frozen = Object.isFrozen(s.cards)
+  if (frozen) {
+    const hit = sourcesCache.get(s.cards)
+    if (hit) return hit
+  }
+  const out: CardId[] = []
   for (const sid of s.battlefield) {
+    if (!s.cards[sid]) continue
+    const script = faceData(s, sid).script
+    if (script?.statics.some((st) => st.Mode === 'Continuous')) out.push(sid)
+  }
+  if (frozen) sourcesCache.set(s.cards, out)
+  return out
+}
+
+const modeCache = new WeakMap<object, Map<string, CardId[]>>()
+
+/** Battlefield permanents having a static ability of one of the given modes (cached for frozen states). */
+export function permanentsWithStatic(s: GameState, modes: string[]): CardId[] {
+  const key = modes.join(',')
+  const frozen = Object.isFrozen(s.cards)
+  let m: Map<string, CardId[]> | undefined
+  if (frozen) {
+    m = modeCache.get(s.cards)
+    if (!m) modeCache.set(s.cards, (m = new Map()))
+    const hit = m.get(key)
+    if (hit) return hit
+  }
+  const out: CardId[] = []
+  for (const sid of s.battlefield) {
+    if (!s.cards[sid]) continue
+    const script = faceData(s, sid).script
+    if (script?.statics.some((st) => modes.includes(st.Mode))) out.push(sid)
+  }
+  m?.set(key, out)
+  return out
+}
+
+function applyStatics(s: GameState, cid: CardId, ch: Characteristics) {
+  for (const sid of staticSources(s)) {
     const src = s.cards[sid]
     if (!src) continue
     const script = faceData(s, sid).script

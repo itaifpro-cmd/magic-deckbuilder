@@ -4,7 +4,8 @@
  */
 import type { CardId, GameState, PlayerId, TargetRef } from './types'
 import type { PendingTrigger, TriggerEvent } from './internal'
-import { internal, warnUnsupported } from './util'
+import { defOf, internal, warnUnsupported } from './util'
+import { scriptOf } from './scripts'
 import { faceData, compare } from './views'
 import { matchCard, matchPlayer, matchTarget, type FilterCtx } from './filters'
 import { amountBase } from './amounts'
@@ -28,6 +29,7 @@ const SUPPORTED_MODES = new Set([
   'ChangesZone', 'ChangesZoneAll', 'Phase', 'Attacks', 'AttackersDeclared', 'SpellCast', 'SpellCastOrCopy', 'Drawn', 'DamageDone',
   'DamageDoneOnce', 'LandPlayed', 'CounterAdded', 'CounterAddedOnce', 'Sacrificed', 'LifeGained', 'LifeLost', 'Discarded', 'Blocks',
   'AttackerBlocked', 'AttackerUnblocked', 'TokenCreated', 'Taps', 'Untaps', 'NewTurn', 'TurnBegin',
+  'DamageAll', 'Cycled', 'SearchedLibrary', 'Proliferate', 'BecomesTarget', 'BecomesTargetOnce',
 ])
 
 const zoneName = (z: string | undefined) => {
@@ -87,8 +89,30 @@ function matches(s: GameState, sourceId: CardId, controller: PlayerId, t: Record
       if (e.mode !== 'Drawn') return false
       if (t.ValidPlayer && !relPlayer(t.ValidPlayer, e.playerId, controller, s, ctx)) return false
       return validCard(t.ValidCard, e.cardId)
-    case 'DamageDone':
+    case 'DamageAll':
     case 'DamageDoneOnce':
+      return !!batchHit(s, t, e, validCard, ctx)
+    case 'Cycled':
+      return e.mode === 'Cycled' && validCard(t.ValidCard, e.cardId) && relPlayer(t.ValidPlayer, e.playerId, controller, s, ctx)
+    case 'SearchedLibrary':
+    case 'Proliferate':
+      return e.mode === t.Mode && relPlayer(t.ValidPlayer, e.playerId, controller, s, ctx)
+    case 'BecomesTarget':
+    case 'BecomesTargetOnce': {
+      if (e.mode !== 'BecomesTarget') return false
+      if (t.SourceType === 'Spell' && !e.spell) return false
+      if (t.ValidSource) {
+        let f = t.ValidSource
+        if (/^Spell/.test(f)) {
+          if (!e.spell) return false
+          f = f.replace(/^Spell/, 'Card')
+        }
+        if (!validCard(f, e.sourceId)) return false
+      }
+      if (e.cardId) return validCard(t.ValidTarget ?? 'Card', e.cardId)
+      return !!t.ValidTarget && /^(You|Player|Opponent)/.test(t.ValidTarget) && relPlayer(t.ValidTarget, e.playerId, controller, s, ctx)
+    }
+    case 'DamageDone':
       if (e.mode !== 'DamageDone') return false
       if (t.CombatDamage === 'True' && !e.combat) return false
       if (t.CombatDamage === 'False' && e.combat) return false
@@ -122,6 +146,16 @@ function matches(s: GameState, sourceId: CardId, controller: PlayerId, t: Record
       return e.mode === t.Mode && validCard(t.ValidCard, e.cardId)
   }
   return false
+}
+
+/** First hit of a simultaneous damage batch matching a "one or more … deal damage" trigger. */
+function batchHit(
+  s: GameState, t: Record<string, string>, e: TriggerEvent, validCard: (f: string | undefined, id: CardId | undefined) => boolean, ctx: FilterCtx,
+): { sourceId?: CardId; target: TargetRef; amount: number } | undefined {
+  if (e.mode !== 'DamageBatch' || !e.hits) return undefined
+  if (t.CombatDamage === 'True' && !e.combat) return undefined
+  if (t.CombatDamage === 'False' && e.combat) return undefined
+  return e.hits.find((h) => (!t.ValidSource || validCard(t.ValidSource, h.sourceId)) && (!t.ValidTarget || matchTarget(s, h.target, t.ValidTarget, ctx)))
 }
 
 function interveningIf(s: GameState, sourceId: CardId, controller: PlayerId, t: Record<string, string>, face: 0 | 1): boolean {
@@ -161,12 +195,16 @@ export function fireEvent(s: GameState, e: TriggerEvent): void {
   }
   s.battlefield.forEach(add)
   if (e.mode === 'ChangesZone' && e.from === 'battlefield') ii.lkiLeft.forEach(add)
+  if (e.mode === 'Cycled' && e.cardId) add(e.cardId)
   for (const p of s.players) {
     if (p.eliminated) continue
     p.command.forEach(add)
     p.graveyard.forEach(add)
   }
   for (const sid of candidates) {
+    // quick reject: neither face has triggers (most tokens and lands)
+    const def = defOf(s, sid)
+    if (!scriptOf(def, 0)?.triggers.length && !(def.back && scriptOf(def, 1)?.triggers.length)) continue
     const c = s.cards[sid]
     const fd = faceData(s, sid)
     const script = fd.script
@@ -176,7 +214,9 @@ export function fireEvent(s: GameState, e: TriggerEvent): void {
     script.triggers.forEach((t, idx) => {
       if (t.Static === 'True') return
       const zones = (t.TriggerZones ?? 'Battlefield').split(',').map((x) => x.trim())
-      const inZone = leftNow ? zones.includes('Battlefield') : zones.includes(zoneName(c.zone))
+      // "when you cycle CARDNAME" looks back at the card that just went to the graveyard
+      const selfCycle = e.mode === 'Cycled' && sid === e.cardId && t.Mode === 'Cycled'
+      const inZone = selfCycle || (leftNow ? zones.includes('Battlefield') : zones.includes(zoneName(c.zone)))
       if (!inZone) return
       // look-back triggers of cards that already left only for leave events
       if (leftNow && !(e.mode === 'ChangesZone' && e.from === 'battlefield')) return
@@ -187,7 +227,12 @@ export function fireEvent(s: GameState, e: TriggerEvent): void {
       if (!matches(s, sid, controller, t, e)) return
       if (!interveningIf(s, sid, controller, t, fd.face)) return
       if (!t.Execute) return
-      ii.pendingTriggers.push({ sourceId: sid, controller, triggerIndex: idx, face: fd.face, event: e })
+      let ev = e
+      if (e.mode === 'DamageBatch') {
+        const h = batchHit(s, t, e, (f, id) => !f || (!!id && !!s.cards[id] && matchCard(s, id, f, { controller, sourceId: sid })), { controller, sourceId: sid })
+        if (h) ev = { ...e, sourceId: h.sourceId, target: h.target, amount: h.amount, playerId: h.target.kind === 'player' ? h.target.id : e.playerId }
+      }
+      ii.pendingTriggers.push({ sourceId: sid, controller, triggerIndex: idx, face: fd.face, event: ev })
     })
   }
   // delayed triggers
@@ -208,6 +253,7 @@ function eventCouldMatch(mode: string, evMode: string): boolean {
   // avoid counting unsupported trigger modes on every unrelated event: count once per related event family
   if (mode.startsWith('ChangesZone')) return evMode === 'ChangesZone'
   if (mode === 'Phase') return evMode === 'Phase'
+  if (mode === 'Exploited' || mode === 'Explored') return evMode === 'ChangesZone'
   return evMode === 'SpellCast' // sample unsupported modes at a stable, moderate rate
 }
 

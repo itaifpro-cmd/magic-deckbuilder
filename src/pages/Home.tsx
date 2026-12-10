@@ -6,7 +6,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { motion } from 'motion/react'
 import { clsx } from 'clsx'
-import { ArrowRight, Compass, Crown, Layers, Newspaper, Plus, Printer, Search, Sparkles, Swords, Upload, Wand2, Library, Images, Play } from 'lucide-react'
+import { ArrowRight, Compass, Crown, Layers, Newspaper, Package, Plus, Printer, Search, Sparkles, Swords, Upload, Wand2, Library, Images, Play } from 'lucide-react'
 import { Page } from '@/components/layout/AppShell'
 import { ForgeHero } from '@/components/illustrations/ForgeHero'
 import { Carousel } from '@/components/ui/Carousel'
@@ -21,7 +21,7 @@ import { edhrecSlug, getTopCommanders, type Timeframe } from '@/lib/edhrec'
 import { cardsUrl } from '@/lib/searchQuery'
 import { ForYou } from '@/pages/discover/ForYou'
 import { ListCardTile, formatDecks } from '@/pages/discover/shared'
-import { NEWS, NewsCard, UpcomingList } from '@/pages/news/NewsPage'
+import { NEWS, NewsCard, PreconTeaser, UpcomingList } from '@/pages/news/NewsPage'
 
 export default function Home() {
   const decks = useDecks((s) => s.decks)
@@ -142,16 +142,18 @@ function QuickActions({ lastDeck }: { lastDeck?: Deck }) {
       text: lastDeck ? `„${lastDeck.name}“ drucken` : 'Proxies als PDF/PNG',
       tone: 'text-success',
     },
+    { to: '/precons', icon: <Package size={20} />, title: 'Precons', short: 'Precons', text: 'Fertige Commander-Decks', tone: 'text-[#7fd4ff]' },
     { to: '/sets', icon: <Library size={20} />, title: 'Sets', short: 'Sets', text: 'Erschienen & demnächst', tone: 'text-[#ff9b7a]' },
+    { to: '/news', icon: <Newspaper size={20} />, title: 'News', short: 'News', text: 'Bannliste & Neuheiten', tone: 'text-[#e6e1d3]' },
     { to: '/play', icon: <Swords size={20} />, title: 'Spielen', short: 'Spielen', text: 'Commander gegen die KI', tone: 'text-[#ff7ab6]' },
   ]
   return (
-    <motion.nav variants={listVariants} initial="hidden" animate="show" className="-mt-4 grid grid-cols-3 gap-2 sm:gap-2.5 md:-mt-6 lg:grid-cols-6" aria-label="Schnellzugriff">
+    <motion.nav variants={listVariants} initial="hidden" animate="show" className="-mt-4 grid grid-cols-4 gap-2 sm:gap-2.5 md:-mt-6" aria-label="Schnellzugriff">
       {items.map((it) => (
         <motion.div key={it.title} variants={{ hidden: { opacity: 0, y: 8 }, show: { opacity: 1, y: 0 } }}>
           <Link
             to={it.to}
-            className="group flex h-full flex-col items-center gap-2 rounded-2xl border border-line bg-surface px-2 py-3 text-center transition hover:-translate-y-0.5 hover:border-line-strong hover:bg-surface-2 sm:items-start sm:gap-3 sm:p-4 sm:text-left"
+            className="group flex h-full flex-col items-center gap-2 rounded-2xl border border-line bg-surface px-1.5 py-3 text-center transition hover:-translate-y-0.5 hover:border-line-strong hover:bg-surface-2 sm:flex-row sm:gap-3 sm:p-3.5 sm:text-left"
           >
             <span className={clsx('grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-surface-3 ring-1 ring-line transition group-hover:scale-105', it.tone)}>{it.icon}</span>
             <span className="w-full min-w-0">
@@ -366,14 +368,15 @@ function WhatsNew() {
           }
           className="mb-4"
         />
-        <motion.div variants={listVariants} initial="hidden" animate="show" className="space-y-3">
+        <motion.div variants={listVariants} initial="hidden" animate="show" className="grid gap-3 sm:grid-cols-3">
           {latest.map((n) => (
             <NewsCard key={n.url + n.title} n={n} compact />
           ))}
         </motion.div>
       </div>
-      <aside className="min-w-0 lg:pt-[52px]">
-        <UpcomingList limit={5} />
+      <aside className="min-w-0 space-y-4 lg:pt-[52px]">
+        <UpcomingList limit={4} />
+        <PreconTeaser />
       </aside>
     </section>
   )

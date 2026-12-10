@@ -10,7 +10,7 @@ import { Crown, Hourglass, Shield, StickyNote, Swords } from 'lucide-react'
 import type { CardId } from '@/engine/types'
 import { useCardHover } from '@/components/cards/CardPreview'
 import { cardImageOf, cardName, defOf, viewOf } from '../engineSafe'
-import { dropClass, mergeHandlers, useDraggable, useDropState, useIsDragging } from '../dnd'
+import { dropClass, lastPointerType, mergeHandlers, useDraggable, useDropState, useIsDragging } from '../dnd'
 import { useBoard } from './context'
 
 export const CARD_RATIO = 680 / 488
@@ -61,21 +61,6 @@ export const GameCard = memo(function GameCard({
   const canDrag = interactive && draggable && !!mine && !!card && card.zone !== 'library'
   const drag = useDraggable(canDrag ? { cardId: id, image, name } : null)
 
-  const extra = useMemo(() => {
-    if (!card || !def) return undefined
-    const bits: string[] = []
-    if (view?.isCreature && view.power != null) {
-      const base = `${view.basePower ?? '?'}/${view.baseToughness ?? '?'}`
-      const now = `${view.power}/${view.toughness}`
-      if (base !== now) bits.push(`Aktuell ${now} (Basis ${base})`)
-    }
-    if (card.damage > 0) bits.push(`${card.damage} Schaden`)
-    for (const [k, v] of Object.entries(card.counters)) if (v) bits.push(`${v}× ${k}-Marke`)
-    if (view && view.keywords.length) bits.push(view.keywords.join(', '))
-    if (card.note) bits.push(`Notiz: ${card.note}`)
-    if (card.isCommander) bits.push('Commander')
-    return bits.length ? <div className="space-y-0.5 text-ink-2">{bits.map((t, i) => <div key={i}>{t}</div>)}</div> : undefined
-  }, [card, def, view])
 
   const hover = useCardHover(
     def
@@ -83,7 +68,6 @@ export const GameCard = memo(function GameCard({
           name,
           image: large ?? image,
           backImage: def.back?.image ? (card?.transformed ? def.image.normal : def.back.image.normal) : undefined,
-          extra,
         }
       : null,
   )
@@ -134,6 +118,9 @@ export const GameCard = memo(function GameCard({
         },
         onContextMenu: (e: React.MouseEvent) => {
           e.preventDefault()
+          // touch long-press = zoom (handled by the hover handlers); menus only for real right-clicks
+          const pt = (e.nativeEvent as PointerEvent).pointerType || lastPointerType()
+          if (pt !== 'mouse') return
           b.openMenu({ cardId: id, x: e.clientX, y: e.clientY })
         },
       })
@@ -150,7 +137,7 @@ export const GameCard = memo(function GameCard({
       data-drop-id={card.zone === 'battlefield' ? dropId : undefined}
       data-card-id={id}
       data-playable={playableGlow ? opts.map((o) => o.kind).join(' ') : undefined}
-      className={clsx('relative shrink-0 select-none', className)}
+      className={clsx('mf-card relative shrink-0 select-none', className)}
       style={{
         width: fluid ? '100%' : tapped ? `calc(${w} * ${CARD_RATIO})` : w,
         height: fluid ? undefined : `calc(${w} * ${CARD_RATIO})`,
@@ -203,6 +190,15 @@ export const GameCard = memo(function GameCard({
         {card.note && (
           <span className="absolute right-1 top-7 grid h-5 w-5 place-items-center rounded-full bg-gold text-[#1b1206]" title={card.note}>
             <StickyNote size={11} />
+          </span>
+        )}
+        {card.chosenType && (
+          <span
+            className="absolute left-1/2 top-[13%] max-w-[92%] -translate-x-1/2 truncate rounded-md bg-black/85 px-1 text-[9px] font-semibold leading-4 text-[#9fd4ff] ring-1 ring-[#7cc4ff]/45"
+            style={upright}
+            title={`Gewählt: ${card.chosenType}`}
+          >
+            {card.chosenType}
           </span>
         )}
         {counters.length > 0 && (

@@ -1,77 +1,90 @@
 /**
- * "Für dich" – suggestions computed locally from the saved decks:
- *  - commanders similar to the ones you play (EDHREC "similar", weighted by how often they come up)
- *  - high-synergy / top cards your decks don't contain yet (one tap to add)
- * Works without any account or API key. The KI-Berater can refine this further.
+ * "Für dich" – suggestions from a taste profile over ALL saved decks (see lib/taste.ts):
+ *  - commanders that match your profile, with a match % and the reasons behind it
+ *    (several of your decks point to it, same themes, synergy cards you already own …)
+ *  - "Gleicher Stil, neue Farben" – same play style in colours you haven't played yet
+ *  - high-synergy cards your most recent decks don't contain yet (one tap to add)
+ * Works without any account or API key; the KI-Berater can refine further.
  */
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { Check, Plus, Sparkles, Wand2 } from 'lucide-react'
+import { AnimatePresence, motion } from 'motion/react'
+import { clsx } from 'clsx'
+import { Check, ChevronDown, Info, Layers, Palette, Plus, RefreshCw, Sparkles, Wand2 } from 'lucide-react'
 import { Carousel } from '@/components/ui/Carousel'
 import { Spinner } from '@/components/ui/controls'
-import { CardTile } from '@/components/cards/CardTile'
+import { CardImage } from '@/components/cards/CardImage'
+import { ColorPips } from '@/components/cards/ColorPips'
+import { ManaSymbol } from '@/components/cards/ManaCost'
 import { toast } from '@/components/ui/toast'
 import { useAsync } from '@/hooks/useAsync'
 import { useDecks, type Deck } from '@/store/decks'
-import { commanderCardLists, edhrecSlug, getCommanderPage, getTopCommanders } from '@/lib/edhrec'
-import { getCardById, getCardsByNames } from '@/lib/scryfall'
-import { ListCardTile, formatDecks } from './shared'
+import { useUi } from '@/store/ui'
+import { edhrecSlug, getTopCommanders } from '@/lib/edhrec'
+import { getCardById, imageById } from '@/lib/scryfall'
+import { computeTaste, readTasteCache, tasteKey, writeTasteCache, type CommanderMatch, type TasteProfile, type TasteProgress, type TasteResult } from '@/lib/taste'
+import { ListCardTile, formatDecks, useEdhrecDeckCreate } from './shared'
 
-export interface DeckSuggestion {
-  deck: Deck
-  cards: { id?: string; name: string; inclusion?: number; synergy?: number }[]
+// ------------------------------------------------------------------ data hook
+
+function useTaste(decks: Deck[], enabled: boolean) {
+  const key = useMemo(() => tasteKey(decks), [decks])
+  const [result, setResult] = useState<TasteResult | undefined>(() => readTasteCache(key))
+  const [progress, setProgress] = useState<TasteProgress | undefined>()
+  const [error, setError] = useState<string | undefined>()
+  const [tick, setTick] = useState(0)
+  const decksRef = useRef(decks)
+  decksRef.current = decks
+
+  useEffect(() => {
+    if (!enabled) return
+    const cached = tick === 0 ? readTasteCache(key) : undefined
+    if (cached) {
+      setResult(cached)
+      setProgress(undefined)
+      return
+    }
+    let alive = true
+    setError(undefined)
+    computeTaste(decksRef.current, {
+      onProgress: (p) => alive && setProgress(p),
+      onPartial: (r) => alive && setResult(r),
+    })
+      .then((r) => {
+        if (!alive) return
+        setResult(r)
+        writeTasteCache(r)
+      })
+      .catch((e) => alive && setError(e instanceof Error ? e.message : String(e)))
+      .finally(() => alive && setProgress(undefined))
+    return () => {
+      alive = false
+    }
+  }, [key, enabled, tick])
+
+  return { result, progress, error, refresh: () => setTick((t) => t + 1) }
 }
 
-/** Load suggestions for the most recently edited decks (max 3 EDHREC requests). */
-export async function suggestionsForDecks(decks: Deck[]) {
-  const recent = [...decks].filter((d) => d.commanders.length).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 3)
-  const own = new Set(decks.flatMap((d) => d.commanders.map((c) => c.name)))
-  const similarScore = new Map<string, { score: number; because: string }>()
-  const perDeck: DeckSuggestion[] = []
-  await Promise.all(
-    recent.map(async (deck) => {
-      const cmd = deck.commanders[0].name
-      try {
-        const page = await getCommanderPage(cmd)
-        page.similar.forEach((n, i) => {
-          if (own.has(n)) return
-          const prev = similarScore.get(n)
-          similarScore.set(n, { score: (prev?.score ?? 0) + (10 - Math.min(i, 9)), because: prev?.because ?? cmd })
-        })
-        const inDeck = new Set([...deck.cards, ...deck.commanders].map((c) => c.name))
-        const lists = commanderCardLists(page)
-        const pick = [...(lists.find((l) => /highlift|highsynergy/.test(l.tag))?.cards ?? []), ...(lists.find((l) => l.tag === 'topcards')?.cards ?? []), ...(lists.find((l) => l.tag === 'newcards')?.cards ?? [])]
-        const seen = new Set<string>()
-        const cards = pick.filter((c) => !inDeck.has(c.name) && !seen.has(c.name) && seen.add(c.name)).slice(0, 12)
-        if (cards.length) perDeck.push({ deck, cards })
-      } catch {
-        /* commander without EDHREC page */
-      }
-    }),
-  )
-  const similar = [...similarScore.entries()].sort((a, b) => b[1].score - a[1].score).slice(0, 12).map(([name, v]) => ({ name, because: v.because }))
-  return { similar, perDeck: perDeck.sort((a, b) => b.deck.updatedAt - a.deck.updatedAt) }
-}
+// ------------------------------------------------------------------ page section
 
 export function ForYou({ compact = false }: { compact?: boolean }) {
   const navigate = useNavigate()
   const decks = useDecks((s) => s.decks)
-  const key = decks
-    .filter((d) => d.commanders.length)
-    .map((d) => `${d.id}:${d.commanders[0].name}:${d.cards.length}`)
-    .join('|')
-  const sugg = useAsync(() => suggestionsForDecks(decks), [key], decks.some((d) => d.commanders.length))
-  const similarCards = useAsync(() => getCardsByNames((sugg.data?.similar ?? []).map((s) => s.name)), [sugg.data?.similar.map((s) => s.name).join('|')], !!sugg.data?.similar.length)
-  const top = useAsync(() => getTopCommanders('week'), [], !decks.some((d) => d.commanders.length))
+  const hasDecks = decks.some((d) => d.commanders.length)
+  const { result, progress, error, refresh } = useTaste(decks, hasDecks)
+  const top = useAsync(() => getTopCommanders('week'), [], !hasDecks)
 
-  if (!decks.some((d) => d.commanders.length))
+  if (!hasDecks)
     return (
       <div>
         <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-dashed border-line-strong bg-surface/50 p-4 text-sm text-ink-2">
           <Sparkles size={18} className="text-gold" />
-          <span className="flex-1">Speichere oder importiere ein Deck – dann schlagen wir dir passende Commander und fehlende Karten vor.</span>
+          <span className="flex-1">Speichere oder importiere ein Deck mit Commander – dann bauen wir daraus dein Profil und schlagen dir passende Commander und fehlende Karten vor.</span>
           <Link to="/decks?import=1" className="font-medium text-gold hover:underline">
             Deck importieren
+          </Link>
+          <Link to="/precons" className="font-medium text-gold hover:underline">
+            Precon übernehmen
           </Link>
           <Link to="/advisor" className="font-medium text-gold hover:underline">
             KI-Berater
@@ -90,52 +103,323 @@ export function ForYou({ compact = false }: { compact?: boolean }) {
       </div>
     )
 
-  if (sugg.loading && !sugg.data)
+  if (!result)
+    return error ? (
+      <div className="rounded-2xl border border-line bg-surface/60 p-4 text-sm text-ink-2">
+        Vorschläge konnten nicht geladen werden ({error}).{' '}
+        <button type="button" onClick={refresh} className="font-medium text-gold hover:underline">
+          Erneut versuchen
+        </button>
+      </div>
+    ) : (
+      <ProgressLine progress={progress ?? { step: 'Analysiere deine Decks …' }} />
+    )
+
+  const deckById = new Map(decks.map((d) => [d.id, d]))
+  const perDeck = result.perDeck.map((p) => ({ deck: deckById.get(p.deckId), cards: p.cards })).filter((p): p is { deck: Deck; cards: typeof p.cards } => !!p.deck)
+
+  if (compact)
     return (
-      <div className="flex items-center gap-2 py-6 text-sm text-muted">
-        <Spinner className="h-4 w-4" /> Analysiere deine Decks …
+      <div className="space-y-8">
+        {result.matches.length > 0 && (
+          <div>
+            <SectionHead title="Commander, die zu dir passen" sub={profileLine(result.profile)} progress={progress} />
+            <Carousel itemClassName="w-[38%] sm:w-[160px]">
+              {result.matches.map((m, i) => (
+                <ListCardTile
+                  key={m.name}
+                  card={m}
+                  index={i}
+                  onClick={() => navigate(`/commander/${edhrecSlug(m.name)}`)}
+                  stat={<span className={clsx('font-semibold', m.rough ? 'text-muted' : 'text-gold-2')}>{m.rough ? '…' : `${m.percent} % Match`}</span>}
+                  sub={<span className="line-clamp-2 text-muted">{m.reasons[0] ?? ''}</span>}
+                />
+              ))}
+            </Carousel>
+          </div>
+        )}
+        {perDeck.slice(0, 1).map((s) => (
+          <MissingCards key={s.deck.id} deck={s.deck} cards={s.cards} />
+        ))}
       </div>
     )
 
   return (
-    <div className="space-y-8">
-      {(similarCards.data?.found.length ?? 0) > 0 && (
-        <div>
-          <div className="mb-3 flex items-end justify-between gap-2">
-            <div>
-              <h3 className="text-base font-semibold">Commander, die zu dir passen</h3>
-              <p className="text-xs text-muted">Ähnlich zu den Commandern deiner Decks</p>
-            </div>
-            <Link to="/advisor" className="flex shrink-0 items-center gap-1 whitespace-nowrap text-sm text-gold hover:underline">
-              <Wand2 size={14} /> <span className="max-sm:hidden">Mit KI verfeinern</span>
-              <span className="sm:hidden">KI-Berater</span>
-            </Link>
+    <div className="space-y-10">
+      <ProfilePanel profile={result.profile} onRefresh={refresh} busy={!!progress} />
+
+      <section>
+        <SectionHead title="Commander, die zu dir passen" sub="Sortiert nach Übereinstimmung mit allen deinen Decks" progress={progress} />
+        {result.matches.length ? (
+          <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
+            {result.matches.map((m, i) => (
+              <MatchCard key={m.name} m={m} index={i} decks={deckById} />
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-muted">Für deine Commander hat EDHREC noch keine Vergleichsdaten.</p>
+        )}
+      </section>
+
+      {result.discovery.length > 0 && (
+        <section>
+          <div className="mb-3">
+            <h3 className="flex items-center gap-2 text-base font-semibold">
+              <Palette size={16} className="text-gold" /> Gleicher Stil, neue Farben
+            </h3>
+            <p className="text-xs text-muted">Passt zu deinen Themen – in Farben, die du noch nicht spielst</p>
           </div>
           <Carousel itemClassName="w-[38%] sm:w-[160px]">
-            {similarCards.data!.found.map((c, i) => {
-              const because = sugg.data?.similar.find((s) => s.name === c.name)?.because
-              return (
-                <CardTile
-                  key={c.id}
-                  card={c}
-                  index={i}
-                  sub={
-                    <Link to={`/commander/${edhrecSlug(c.name)}`} className="line-clamp-1 text-gold hover:underline" title={because ? `Weil du ${because} spielst` : undefined}>
-                      {because ? `wie ${because.split(',')[0]}` : 'Commander-Seite'}
-                    </Link>
-                  }
-                />
-              )
-            })}
+            {result.discovery.map((m, i) => (
+              <ListCardTile
+                key={m.name}
+                card={m}
+                index={i}
+                onClick={() => navigate(`/commander/${edhrecSlug(m.name)}`)}
+                stat={
+                  <span className="inline-flex items-center gap-1">
+                    <span className="font-semibold text-gold-2">{m.percent} %</span>
+                    <ColorPips colors={m.colors} size={11} />
+                  </span>
+                }
+                sub={<span className="line-clamp-2 text-muted">{m.themes.length ? `Themen: ${m.themes.join(', ')}` : m.reasons[0]}</span>}
+              />
+            ))}
           </Carousel>
-        </div>
+        </section>
       )}
-      {sugg.data?.perDeck.slice(0, compact ? 1 : 3).map((s) => <MissingCards key={s.deck.id} s={s} />)}
+
+      {perDeck.map((s) => (
+        <MissingCards key={s.deck.id} deck={s.deck} cards={s.cards} />
+      ))}
     </div>
   )
 }
 
-function MissingCards({ s }: { s: DeckSuggestion }) {
+function profileLine(p: TasteProfile) {
+  const n = p.decks.length
+  const t = p.themes.slice(0, 2).map((x) => x.label)
+  return `Aus ${n} ${n === 1 ? 'Deck' : 'Decks'}${t.length ? ` · ${t.join(', ')}` : ''}`
+}
+
+function SectionHead({ title, sub, progress }: { title: string; sub?: string; progress?: TasteProgress }) {
+  return (
+    <div className="mb-3 flex items-end justify-between gap-2">
+      <div className="min-w-0">
+        <h3 className="text-base font-semibold">{title}</h3>
+        {progress ? <ProgressLine progress={progress} small /> : sub && <p className="truncate text-xs text-muted">{sub}</p>}
+      </div>
+      <Link to="/advisor" className="flex shrink-0 items-center gap-1 whitespace-nowrap text-sm text-gold hover:underline">
+        <Wand2 size={14} /> <span className="max-sm:hidden">Mit KI verfeinern</span>
+        <span className="sm:hidden">KI-Berater</span>
+      </Link>
+    </div>
+  )
+}
+
+function ProgressLine({ progress, small }: { progress: TasteProgress; small?: boolean }) {
+  return (
+    <div className={clsx('flex items-center gap-2 text-muted', small ? 'text-xs' : 'py-6 text-sm')}>
+      <Spinner className={small ? 'h-3 w-3' : 'h-4 w-4'} />
+      <span className="truncate">
+        {progress.step}
+        {progress.total ? ` ${progress.done ?? 0}/${progress.total}` : ''}
+      </span>
+    </div>
+  )
+}
+
+// ------------------------------------------------------------------ profile
+
+function ProfilePanel({ profile, onRefresh, busy }: { profile: TasteProfile; onRefresh: () => void; busy: boolean }) {
+  const [how, setHow] = useState(false)
+  const maxShare = Math.max(...profile.themes.map((t) => t.share), 0.01)
+  const missing = profile.decks.filter((d) => !d.found)
+  return (
+    <section className="panel overflow-hidden p-4 md:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div className="text-xs font-medium uppercase tracking-wider text-gold">Dein Commander-Profil</div>
+          <p className="mt-1 text-sm text-ink-2">
+            Aus {profile.decks.length} {profile.decks.length === 1 ? 'Deck' : 'Decks'} und {profile.cardsTotal.toLocaleString('de-DE')} verschiedenen Karten
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={() => setHow((v) => !v)} className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs text-ink-2 ring-1 ring-line hover:text-ink hover:ring-line-strong">
+            <Info size={13} /> So funktioniert's
+          </button>
+          <button type="button" onClick={onRefresh} disabled={busy} className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs text-ink-2 ring-1 ring-line hover:text-ink hover:ring-line-strong disabled:opacity-50">
+            <RefreshCw size={13} className={busy ? 'animate-spin' : ''} /> Neu berechnen
+          </button>
+        </div>
+      </div>
+
+      <div className="mt-4 grid gap-5 md:grid-cols-[1fr_auto]">
+        <div>
+          <div className="mb-2 text-xs text-muted">Deine Themen (nach EDHREC)</div>
+          <div className="grid gap-x-8 gap-y-1.5 sm:grid-cols-2">
+            {profile.themes.slice(0, 8).map((t) => (
+              <div key={t.slug} className="flex items-center gap-2 text-sm" title={t.decks.length ? `In: ${t.decks.join(', ')}` : undefined}>
+                <span className="w-32 shrink-0 truncate text-ink-2">{t.label}</span>
+                <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-3">
+                  <motion.span className="block h-full rounded-full bg-gradient-to-r from-gold-deep to-gold-2" initial={{ width: 0 }} animate={{ width: `${(t.share / maxShare) * 100}%` }} transition={{ duration: 0.6 }} />
+                </span>
+                <span className="w-9 shrink-0 text-right text-xs tabular-nums text-muted">{Math.round(t.share * 100)} %</span>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div>
+          <div className="mb-2 text-xs text-muted">Farben (Anteil der Decks)</div>
+          <div className="flex gap-3">
+            {(['W', 'U', 'B', 'R', 'G'] as const).map((c) => (
+              <div key={c} className={clsx('flex flex-col items-center gap-1', !profile.colors[c] && 'opacity-35')} title="Anteil deiner Decks mit dieser Farbe">
+                <ManaSymbol symbol={`{${c}}`} size={22} />
+                <span className="text-[11px] tabular-nums text-muted">{Math.round((profile.colors[c] ?? 0) * 100)} %</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <AnimatePresence initial={false}>
+        {how && (
+          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
+            <div className="mt-4 space-y-2 border-t border-line pt-4 text-sm text-ink-2">
+              <p>Alles wird lokal in deinem Browser berechnet, aus den öffentlichen Daten von EDHREC (wie oft Karten und Themen in echten Decks vorkommen). Ein Konto oder API-Key ist nicht nötig.</p>
+              <ul className="list-disc space-y-1 pl-5 text-ink-2">
+                <li>
+                  <b className="text-ink">Ähnliche Commander (32 %):</b> EDHREC nennt zu jedem deiner Commander ähnliche. Wird ein Commander von <i>mehreren</i> deiner Decks genannt, zählt das deutlich mehr.
+                </li>
+                <li>
+                  <b className="text-ink">Themen (30 %):</b> Aus allen deinen Commandern entsteht ein Themen-Mix (z. B. Tokens, +1/+1-Marken). Jeder Kandidat wird damit verglichen.
+                </li>
+                <li>
+                  <b className="text-ink">Karten, die du schon hast (22 %):</b> Wie viele der typischen Synergie-Karten des Kandidaten schon in deinen Decks stecken – und aus wie vielen verschiedenen Decks. Allerwelts-Karten wie Sol Ring zählen nicht.
+                </li>
+                <li>
+                  <b className="text-ink">Gegenseitig ähnlich (8 %), Farben (5 %), Datenmenge (3 %).</b>
+                </li>
+              </ul>
+              <p className="text-muted">
+                Genutzt: die {profile.decks.length} zuletzt bearbeiteten bzw. favorisierten Decks (max. 12), Ergebnis 12 Stunden zwischengespeichert.
+                {missing.length > 0 && ` Ohne EDHREC-Daten: ${missing.map((d) => d.commander).join(', ')}.`}
+              </p>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </section>
+  )
+}
+
+// ------------------------------------------------------------------ match card
+
+const PARTS: { key: keyof CommanderMatch['parts']; label: string }[] = [
+  { key: 'similar', label: 'Ähnlich zu deinen Commandern' },
+  { key: 'themes', label: 'Themen-Übereinstimmung' },
+  { key: 'cards', label: 'Synergie-Karten, die du hast' },
+  { key: 'mutual', label: 'Gegenseitig ähnlich' },
+  { key: 'colors', label: 'Deine Farben' },
+]
+
+function MatchCard({ m, index, decks }: { m: CommanderMatch; index: number; decks: Map<string, Deck> }) {
+  const openCard = useUi((s) => s.openCard)
+  const { create, isBusy } = useEdhrecDeckCreate()
+  const [open, setOpen] = useState(false)
+  const slug = edhrecSlug(m.name)
+  return (
+    <motion.article
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: Math.min(index, 10) * 0.04 }}
+      className={clsx('panel flex gap-3 p-3 md:gap-4', m.rough && 'opacity-80')}
+    >
+      <div className="relative w-28 shrink-0 md:w-32">
+        <CardImage card={{ name: m.name, id: m.id, image: m.id ? imageById(m.id) : undefined }} onClick={() => openCard({ name: m.name, id: m.id })} />
+        <span className="absolute -left-1.5 -top-1.5 grid h-10 w-10 place-items-center rounded-full bg-bg text-xs font-bold text-gold-2 shadow-lg ring-2 ring-gold/60">
+          {m.rough ? <Spinner className="h-3.5 w-3.5" /> : `${m.percent}%`}
+        </span>
+      </div>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex items-start gap-2">
+          <Link to={`/commander/${slug}`} className="line-clamp-2 min-w-0 flex-1 font-semibold leading-snug hover:text-gold-2" title={m.name}>
+            {m.name}
+          </Link>
+          {m.colors.length > 0 && <ColorPips colors={m.colors} size={14} />}
+        </div>
+        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-3">
+          <motion.div className="h-full rounded-full bg-gradient-to-r from-gold-deep to-gold-2" initial={{ width: 0 }} animate={{ width: `${m.rough ? 20 : m.percent}%` }} transition={{ duration: 0.7, delay: 0.1 }} />
+        </div>
+
+        <ul className="mt-2 space-y-1 text-xs text-ink-2">
+          {m.reasons.slice(0, 3).map((r) => (
+            <li key={r} className="flex gap-1.5">
+              <Check size={13} className="mt-px shrink-0 text-success" />
+              <span className="line-clamp-2">{r}</span>
+            </li>
+          ))}
+        </ul>
+
+        {m.owned.length > 0 && (
+          <div className="mt-2 flex items-center gap-1" title={`Schon in deinen Decks: ${m.owned.map((o) => o.name).join(', ')}`}>
+            {m.owned.slice(0, 5).map((o) => (
+              <button key={o.name} type="button" onClick={() => openCard({ name: o.name, id: o.id })} className="w-8 shrink-0 transition hover:-translate-y-0.5 md:w-9">
+                {o.id ? <img src={imageById(o.id, 'small')} alt={o.name} loading="lazy" className="card-frame w-full rounded-[4.75%/3.5%] ring-1 ring-white/10" /> : <span className="card-frame block w-full rounded bg-surface-3" />}
+              </button>
+            ))}
+            {m.owned.length > 5 && <span className="ml-1 text-[11px] text-muted">+{m.owned.length - 5}</span>}
+          </div>
+        )}
+
+        <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 pt-2 text-xs">
+          <button type="button" onClick={() => create(m.name, undefined, undefined, 'stay')} disabled={isBusy(m.name, undefined, 'stay')} className="inline-flex items-center gap-1 font-medium text-gold hover:underline disabled:opacity-50">
+            {isBusy(m.name, undefined, 'stay') ? <Spinner className="h-3 w-3" /> : <Layers size={13} />} Durchschnittsdeck speichern
+          </button>
+          {!m.rough && (
+            <button type="button" onClick={() => setOpen((v) => !v)} className="inline-flex items-center gap-0.5 text-muted hover:text-ink">
+              Warum? <ChevronDown size={13} className={clsx('transition', open && 'rotate-180')} />
+            </button>
+          )}
+          {m.numDecks != null && <span className="ml-auto text-muted">{formatDecks(m.numDecks)}</span>}
+        </div>
+
+        <AnimatePresence initial={false}>
+          {open && (
+            <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
+              <div className="mt-2 space-y-1.5 border-t border-line pt-2">
+                {PARTS.map((p) => (
+                  <div key={p.key} className="flex items-center gap-2 text-[11px]">
+                    <span className="w-40 shrink-0 truncate text-muted">{p.label}</span>
+                    <span className="h-1 flex-1 overflow-hidden rounded-full bg-surface-3">
+                      <span className="block h-full rounded-full bg-gold/80" style={{ width: `${Math.round(m.parts[p.key] * 100)}%` }} />
+                    </span>
+                    <span className="w-8 text-right tabular-nums text-muted">{Math.round(m.parts[p.key] * 100)}</span>
+                  </div>
+                ))}
+                {m.via.length > 0 && (
+                  <div className="flex flex-wrap gap-1 pt-1">
+                    {m.via.map((v) => (
+                      <Link key={v.deckId} to={`/decks/${v.deckId}`} className="rounded-full bg-surface-3 px-2 py-0.5 text-[11px] text-ink-2 hover:text-gold-2" title={`EDHREC-Platz ${v.rank} bei ${v.commander}`}>
+                        {decks.get(v.deckId)?.name ?? v.deck} · #{v.rank}
+                      </Link>
+                    ))}
+                  </div>
+                )}
+                {m.owned.length > 0 && <p className="text-[11px] text-muted">Schon in deinen Decks: {m.owned.slice(0, 12).map((o) => o.name).join(', ')}{m.owned.length > 12 ? ' …' : ''}</p>}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    </motion.article>
+  )
+}
+
+// ------------------------------------------------------------------ missing cards
+
+function MissingCards({ deck, cards }: { deck: Deck; cards: { id?: string; name: string; inclusion?: number; synergy?: number }[] }) {
   const addCard = useDecks((st) => st.addCard)
   const [added, setAdded] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState<string | null>(null)
@@ -144,23 +428,25 @@ function MissingCards({ s }: { s: DeckSuggestion }) {
     setBusy(name)
     try {
       const card = await getCardById(id)
-      addCard(s.deck.id, card)
+      addCard(deck.id, card)
       setAdded((a) => new Set(a).add(name))
-      toast.success(`${name} → „${s.deck.name}“`)
+      toast.success(`${name} → „${deck.name}“`)
     } catch {
       toast.error(`${name} konnte nicht geladen werden`)
     } finally {
       setBusy(null)
     }
   }
-  const cards = useMemo(() => s.cards, [s.cards])
   return (
     <div>
       <div className="mb-3">
         <h3 className="text-base font-semibold">
-          Fehlt in <Link to={`/decks/${s.deck.id}`} className="text-gold hover:underline">„{s.deck.name}“</Link>
+          Fehlt in{' '}
+          <Link to={`/decks/${deck.id}`} className="text-gold hover:underline">
+            „{deck.name}“
+          </Link>
         </h3>
-        <p className="text-xs text-muted">Hohe Synergie mit {s.deck.commanders[0].name} laut EDHREC – tippe auf + zum Hinzufügen</p>
+        <p className="text-xs text-muted">Hohe Synergie mit {deck.commanders[0].name} laut EDHREC – tippe auf + zum Hinzufügen</p>
       </div>
       <Carousel itemClassName="w-[38%] sm:w-[150px]">
         {cards.map((c, i) => (

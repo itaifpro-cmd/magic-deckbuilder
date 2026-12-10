@@ -49,10 +49,13 @@ export const useDragStore = create<DragStore>((set) => ({
 
 interface DndConfig {
   getTargets: (p: DragPayload) => Map<string, TargetKind>
-  onDrop: (p: DragPayload, targetId: string | null) => void
+  /** `at` = pointer position of the drop (viewport px) */
+  onDrop: (p: DragPayload, targetId: string | null, at?: { x: number; y: number }) => void
 }
 
-const DndCtx = createContext<{ cfg: React.MutableRefObject<DndConfig> } | null>(null)
+type DndCtxValue = { cfg: React.MutableRefObject<DndConfig> }
+const gDnd = globalThis as unknown as { __mfDndCtx?: React.Context<DndCtxValue | null> }
+const DndCtx = (gDnd.__mfDndCtx ??= createContext<DndCtxValue | null>(null))
 
 export function DndProvider({ children, getTargets, onDrop }: DndConfig & { children: ReactNode }) {
   const cfg = useRef<DndConfig>({ getTargets, onDrop })
@@ -132,7 +135,7 @@ export function useDraggable(payload: DragPayload | null) {
         useDragStore.getState().end()
         if (!d || cancelled) return
         const target = hitTest(ev.clientX, ev.clientY, d.targets)
-        ctx.cfg.current.onDrop(payload, target)
+        ctx.cfg.current.onDrop(payload, target, { x: ev.clientX, y: ev.clientY })
       }
       const up = (ev: PointerEvent) => finish(ev, false)
       const cancel = (ev: PointerEvent) => finish(ev, true)
@@ -213,6 +216,16 @@ function DragGhost() {
 }
 
 /** Merge several handler objects (e.g. hover preview + drag) into one props object. */
+// last pointer type (contextmenu events don't reliably carry one on Android)
+let lastPointer: string = 'mouse'
+if (typeof window !== 'undefined') {
+  window.addEventListener('pointerdown', (e) => (lastPointer = e.pointerType || 'mouse'), { capture: true, passive: true })
+}
+/** 'mouse' | 'touch' | 'pen' of the most recent pointerdown. */
+export function lastPointerType() {
+  return lastPointer
+}
+
 export function mergeHandlers(...objs: (object | undefined | null)[]) {
   const out: Record<string, unknown> = {}
   for (const o of objs) {

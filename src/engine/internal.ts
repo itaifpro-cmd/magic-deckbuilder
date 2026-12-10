@@ -22,6 +22,10 @@ export interface TriggerEvent {
   counter?: string
   /** spell cast: activating player */
   activator?: PlayerId
+  /** BecomesTarget: the targeting object is a spell */
+  spell?: boolean
+  /** DamageBatch: all damage dealt simultaneously */
+  hits?: { sourceId?: CardId; target: TargetRef; amount: number }[]
 }
 
 export interface PendingTrigger {
@@ -79,6 +83,8 @@ export interface Resolution {
   queue: string[]
   /** extra context */
   remembered: CardId[]
+  /** player remembered by RepeatEach (Defined$ Remembered) */
+  rememberedPlayer?: PlayerId
   /** answers for decisions raised while resolving, by decision id */
   answers: Record<string, DecisionAnswer>
   /** decision id currently waited for */

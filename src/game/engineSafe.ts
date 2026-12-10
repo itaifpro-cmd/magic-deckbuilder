@@ -158,3 +158,18 @@ export function cardImageOf(state: GameState, id: CardId, size: 'small' | 'norma
   if (!img) return undefined
   return (size === 'large' ? img.large ?? img.normal : img[size]) || img.normal
 }
+
+/** A copied spell is a second stack item with the same card id (ctx.copy). */
+export function isCopyItem(item: { ctx?: Record<string, unknown> } | undefined): boolean {
+  return !!(item?.ctx as { copy?: boolean } | undefined)?.copy
+}
+
+/** Strip the engine's "Kopie: " prefix (shown as a badge instead). */
+export function stripCopyPrefix(text: string): string {
+  return text.replace(/^Kopie:\s*/, '')
+}
+
+/** Log lines for effects the engine can't automate – the player has to act by hand. */
+export function isManualNote(e: { kind: string; text: string }): boolean {
+  return e.kind === 'warn' || /nicht automatisiert|bitte manuell/i.test(e.text)
+}

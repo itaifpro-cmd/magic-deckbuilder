@@ -3,13 +3,14 @@
  * actions, keeps undo snapshots and autosaves to IndexedDB.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { GameAction, GameEvent, GameState } from '@/engine/types'
+import type { GameAction, GameEvent, GameState, StackItem } from '@/engine/types'
 import { loadGameState, saveGameState, useGames } from '@/store/games'
 import { usePlayers } from '@/store/players'
 import { SPEED_FACTOR, useSettings } from '@/store/settings'
 import { toast } from '@/components/ui/toast'
 import { applySafe, humanToActSafe, stepSafe } from './engineSafe'
 import { buildMatchRecord, buildMeta } from './meta'
+import { deriveSpotlights, useSpotlight, type Spotlight } from './spotlight'
 
 const MAX_UNDO = 20
 
@@ -39,6 +40,23 @@ export function useGameController(id: string): GameController {
   const speed = useSettings((s) => s.gameSpeed)
   const factor = SPEED_FACTOR[speed]
   const isDemo = id === 'demo' || id === 'demo-end'
+  const spotMode = useSettings((s) => s.eventSpotlight ?? 'full')
+  const spotOn = spotMode !== 'off'
+  // engine waits while announcements are queued (the one on screen may still run)
+  const spotBusy = useSpotlight((s) => s.queue.length > 0)
+  const stackCache = useRef(new Map<string, StackItem>())
+  const announce = useCallback(
+    (prev: GameState, next: GameState, events: GameEvent[] | undefined): Spotlight[] => {
+      if (!spotOn || !events?.length || prev === next) return []
+      try {
+        return deriveSpotlights(prev, next, events, stackCache.current)
+      } catch (e) {
+        if (import.meta.env.DEV) console.warn('[spotlight]', e)
+        return []
+      }
+    },
+    [spotOn],
+  )
 
   const persist = useCallback(
     (s: GameState) => {
@@ -108,12 +126,15 @@ export function useGameController(id: string): GameController {
   useEffect(() => {
     if (!state || state.finished) return
     if (humanToActSafe(state)) return
+    if (spotOn && spotBusy) return // let the announcements catch up first
     const t = window.setTimeout(() => {
       let s = stateRef.current
       if (!s || s !== state) return
       const collected: GameEvent[] = []
+      const spots: Spotlight[] = []
       let delay = 0
       for (let i = 0; i < 400; i++) {
+        const before = s
         const r = stepSafe(s)
         if (!r) {
           setError('Die Regel-Engine ist auf einen Fehler gestoßen. Du kannst mit Rückgängig weitermachen.')
@@ -124,19 +145,31 @@ export function useGameController(id: string): GameController {
           break
         }
         s = r.state
-        if (s.events?.length) collected.push(...s.events)
+        if (s.events?.length) {
+          collected.push(...s.events)
+          spots.push(...announce(before, s, s.events))
+        }
         if (r.delay > 40) {
           delay = r.delay
           break
         }
         if (s.finished || humanToActSafe(s)) break
+        if (spots.some((x) => !x.subtle)) break // show it before the AI continues
       }
       nextDelay.current = delay
+      if (spots.length) useSpotlight.getState().push(spots)
       if (s !== stateRef.current) commit(s, collected)
     }, nextDelay.current * factor)
     nextDelay.current = 0
     return () => window.clearTimeout(t)
-  }, [state, factor, commit])
+  }, [state, factor, commit, spotOn, spotBusy, announce])
+
+  // announcements belong to this game only
+  useEffect(() => {
+    useSpotlight.getState().clear()
+    stackCache.current.clear()
+    return () => useSpotlight.getState().clear()
+  }, [id])
 
   // record result once
   useEffect(() => {
@@ -165,10 +198,12 @@ export function useGameController(id: string): GameController {
         setUndoCount(undoStack.current.length)
       }
       setError(null)
+      const spots = announce(s, r.state, r.state.events)
+      if (spots.length) useSpotlight.getState().push(spots)
       commit(r.state)
       return true
     },
-    [commit],
+    [commit, announce],
   )
 
   const undo = useCallback(() => {
@@ -177,6 +212,7 @@ export function useGameController(id: string): GameController {
     if (!prev) return
     nextDelay.current = 0
     setError(null)
+    useSpotlight.getState().clear()
     commit(prev, [])
     toast.info('Rückgängig gemacht')
   }, [commit])

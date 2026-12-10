@@ -3,12 +3,12 @@
  * (Implementation lives in the sibling modules.)
  */
 export * from './types'
-import { produce, setAutoFreeze } from 'immer'
+import { freeze, produce, setAutoFreeze } from 'immer'
 import type {
   ActionResult, CardDef, CardId, CardView, GameAction, GameSetup, GameState, PlayableMap, PlayerId, TargetRef,
 } from './types'
 import { applyActionInner } from './actions'
-import { settle, unit } from './turn'
+import { settle, unit, type UnitResult } from './turn'
 import { createGame as createGameImpl } from './create'
 import { loadDefinitions as loadDefinitionsImpl } from './load'
 import { getPlayable as getPlayableImpl } from './playable'
@@ -30,7 +30,7 @@ export async function loadDefinitions(
 
 /** Build a fresh game: shuffled libraries, commanders in command zone, mulligan decisions pending. */
 export function createGame(setup: GameSetup, defs: Record<string, CardDef>): GameState {
-  const s = createGameImpl(setup, defs)
+  const s = freeze(createGameImpl(setup, defs), true)
   // run the AI mulligans up to the first human decision so the UI can show it right away
   return produce(s, (d) => {
     for (let i = 0; i < 20; i++) {
@@ -45,6 +45,7 @@ export function createGame(setup: GameSetup, defs: Record<string, CardDef>): Gam
 export function applyAction(state: GameState, action: GameAction): ActionResult {
   let error: string | undefined
   try {
+    ensureFrozen(state)
     const next = produce(state, (d) => {
       d.events = []
       const r = applyActionInner(d, action)
@@ -63,10 +64,6 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
   }
 }
 
-function hasHumanTurn(s: GameState): boolean {
-  return humanToAct(s) !== null
-}
-
 /**
  * Advance the game by one automatic unit (step transition, trigger, resolution or one AI decision)
  * when no human input is required. `delay` is a suggested pause (ms) before the next call so the
@@ -75,33 +72,44 @@ function hasHumanTurn(s: GameState): boolean {
  */
 export function step(state: GameState): { state: GameState; changed: boolean; delay: number } {
   if (state.finished) return { state, changed: false, delay: 0 }
+  ensureFrozen(state)
+  let s = state
   let changed = false
   let delay = 0
   try {
-    const next = produce(state, (d) => {
-      d.events = []
-      const t0 = Date.now()
-      for (let i = 0; i < 60; i++) {
-        if (hasHumanTurn(d)) break
-        const u = unit(d)
-        if (!u.changed) break
-        changed = true
-        if (u.delay > 0) {
-          delay = u.delay
-          break
-        }
-        if (d.finished) break
-        if (Date.now() - t0 > 15) break
+    const t0 = Date.now()
+    for (let i = 0; i < 200; i++) {
+      let u: UnitResult = { changed: false, delay: 0 }
+      const base = s
+      const first = i === 0
+      const next = produce(base, (d) => {
+        if (first) d.events = []
+        u = unit(d, base)
+        if (u.changed) d.updatedAt = Date.now()
+      })
+      if (!u.changed) break
+      s = next
+      changed = true
+      if (s.finished) break
+      // a human holding priority may still auto-pass: never stop there (the UI waits for humans)
+      const humanPrio = !s.pending && !!s.priorityPlayerId && !!s.players.find((p) => p.id === s.priorityPlayerId)?.isHuman
+      if (u.delay > 0) {
+        delay = Math.max(delay, u.delay)
+        if (!humanPrio) break
       }
-      if (settle(d)) changed = true
-      if (changed) d.updatedAt = Date.now()
-    })
+      if (Date.now() - t0 > 12 && !humanPrio) break
+    }
     if (!changed) return { state, changed: false, delay: 0 }
-    return { state: next, changed: true, delay }
+    return { state: s, changed: true, delay }
   } catch (e) {
     console.error('[engine] step failed', e)
-    return recover(state)
+    return recover(changed ? s : state)
   }
+}
+
+/** Characteristics are cached for frozen states – make sure states loaded from storage are frozen. */
+function ensureFrozen(s: GameState) {
+  if (!Object.isFrozen(s) || !Object.isFrozen(s.cards)) freeze(s, true)
 }
 
 /** Last resort when a unit throws: drop whatever is stuck so the game can continue. */

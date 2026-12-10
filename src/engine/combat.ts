@@ -114,15 +114,19 @@ export function attackersAgainst(s: GameState, pid: PlayerId): CardId[] {
 }
 
 /** Validate and commit attackers. Returns an error text if invalid. */
-export function commitAttackers(s: GameState, list: { cardId: CardId; target: TargetRef }[]): string | undefined {
+export function commitAttackers(s: GameState, list: { cardId: CardId; target: TargetRef }[], ro: GameState = s): string | undefined {
   const seen = new Set<CardId>()
   const valid: { cardId: CardId; target: TargetRef }[] = []
+  // legal targets only depend on the attacker's controller
+  const byController = new Map<PlayerId, TargetRef[]>()
   for (const a of list) {
     if (seen.has(a.cardId)) continue
     seen.add(a.cardId)
-    if (!canAttack(s, a.cardId)) return `${cardName(s, a.cardId)} kann nicht angreifen.`
-    const target = a.target ?? defaultAttackTarget(s, a.cardId)
-    if (!target || !attackTargets(s, a.cardId).some((t) => t.kind === target.kind && t.id === target.id)) return `${cardName(s, a.cardId)}: ungültiges Angriffsziel.`
+    if (!ro.cards[a.cardId] || !canAttack(ro, a.cardId)) return `${cardName(s, a.cardId)} kann nicht angreifen.`
+    const target = a.target ?? defaultAttackTarget(ro, a.cardId)
+    const ctrl = ro.cards[a.cardId].controller
+    if (!byController.has(ctrl)) byController.set(ctrl, attackTargets(ro, a.cardId))
+    if (!target || !byController.get(ctrl)!.some((t) => t.kind === target.kind && t.id === target.id)) return `${cardName(s, a.cardId)}: ungültiges Angriffsziel.`
     valid.push({ cardId: a.cardId, target })
   }
   s.combat = { attackers: valid, blockers: [], blocksDeclared: [] }
@@ -146,7 +150,7 @@ export function commitAttackers(s: GameState, list: { cardId: CardId; target: Ta
 }
 
 /** Validate and commit blockers of one defending player. */
-export function commitBlockers(s: GameState, pid: PlayerId, blocks: { blockerId: CardId; attackerId: CardId }[]): string | undefined {
+export function commitBlockers(s: GameState, pid: PlayerId, blocks: { blockerId: CardId; attackerId: CardId }[], ro: GameState = s): string | undefined {
   if (!s.combat) return 'Kein Kampf.'
   const seen = new Set<CardId>()
   const valid: { blockerId: CardId; attackerId: CardId }[] = []
@@ -154,13 +158,13 @@ export function commitBlockers(s: GameState, pid: PlayerId, blocks: { blockerId:
     if (seen.has(b.blockerId)) continue
     seen.add(b.blockerId)
     if (s.cards[b.blockerId]?.controller !== pid) return `${cardName(s, b.blockerId)} gehört dir nicht.`
-    if (!canBlockAttacker(s, b.blockerId, b.attackerId)) return `${cardName(s, b.blockerId)} kann ${cardName(s, b.attackerId)} nicht blocken.`
+    if (!canBlockAttacker(ro, b.blockerId, b.attackerId)) return `${cardName(s, b.blockerId)} kann ${cardName(s, b.attackerId)} nicht blocken.`
     valid.push(b)
   }
   // menace: needs two or more blockers
   for (const aid of new Set(valid.map((v) => v.attackerId))) {
     const n = valid.filter((v) => v.attackerId === aid).length + s.combat.blockers.filter((v) => v.attackerId === aid).length
-    if (n === 1 && hasKeyword(s, aid, 'menace')) return `${cardName(s, aid)} hat Bedrohlich und muss von mindestens zwei Kreaturen geblockt werden.`
+    if (n === 1 && hasKeyword(ro, aid, 'menace')) return `${cardName(s, aid)} hat Bedrohlich und muss von mindestens zwei Kreaturen geblockt werden.`
   }
   s.combat.blockers.push(...valid)
   s.combat.blocksDeclared.push(pid)
@@ -252,6 +256,7 @@ export function combatDamage(s: GameState, first: boolean): void {
     if (h.target.kind === 'player') summary.set(h.target.id, (summary.get(h.target.id) ?? 0) + h.amount)
   }
   for (const [pid, n] of summary) log(s, `${playerName(s, pid)} erleidet ${n} Kampfschaden (Leben: ${player(s, pid).life}).`, 'damage', pid)
+  fireEvent(s, { mode: 'DamageBatch', combat: true, hits: hits.map((h) => ({ sourceId: h.source, target: h.target, amount: h.amount })) })
   void nextId
 }
 
