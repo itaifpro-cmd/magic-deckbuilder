@@ -23,7 +23,7 @@ Kosten: Der Gratis-Tarif (Spark) reicht; keine Kreditkarte nötig.
 ## 3. Login aktivieren
 1. Menü **Build → Authentication → Jetzt starten**.
 2. Reiter **Sign-in method**: **Google** aktivieren (Support-E-Mail wählen) und **E-Mail/Passwort** aktivieren.
-3. Reiter **Einstellungen → Autorisierte Domains**: `commandzone.web.app` und `itaifpro-cmd.github.io` hinzufügen (damit der Login auf beiden Adressen funktioniert). `<projekt>.web.app` und `localhost` sind schon drin.
+3. Reiter **Einstellungen → Autorisierte Domains**: `commandzone.web.app` hinzufügen. `<projekt>.web.app` und `localhost` sind schon drin.
 
 ## 3b. Google-Login unter commandzone.web.app
 Damit im Google-Anmeldefenster `commandzone.web.app` statt der Projekt-ID steht (`authDomain` in `src/firebase.config.ts`):
