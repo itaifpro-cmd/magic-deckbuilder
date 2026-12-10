@@ -12,14 +12,9 @@ import { price, primaryType, TYPE_ORDER } from './grouping'
 import { Link } from 'react-router'
 import { cardStatusOf } from '@/lib/cardStatus'
 import { formatMoney } from '@/pages/decks/DeckEditor'
+import { bracketInfo, rangeLabel, useDeckBracket } from '@/lib/bracket'
 
 const GC = new Set<string>((news as { banlist?: { gameChangers?: string[] } }).banlist?.gameChangers ?? [])
-
-export function bracketEstimate(gcCount: number) {
-  if (gcCount === 0) return { bracket: '1–2', label: 'Exhibition / Core', text: 'Keine Game Changers – typisch für Precons und lockere Runden (Bracket 1–2).' }
-  if (gcCount <= 3) return { bracket: '3', label: 'Upgraded', text: `${gcCount} Game Changer – bis zu drei sind in Bracket 3 erlaubt.` }
-  return { bracket: '4+', label: 'Optimized / cEDH', text: `${gcCount} Game Changers – mehr als drei bedeutet Bracket 4 oder höher.` }
-}
 
 export function gameChangers(deck: Deck) {
   return [...deck.commanders, ...deck.cards].filter((c, i, arr) => (c.gameChanger || GC.has(c.name) || cardStatusOf(c.name, undefined, c) === 'gc') && arr.findIndex((x) => x.name === c.name) === i)
@@ -53,7 +48,8 @@ export function DeckStats({ deck }: { deck: Deck }) {
   }, [all])
   const maxCurve = Math.max(1, ...stats.curve)
   const gc = gameChangers(deck)
-  const br = bracketEstimate(gc.length)
+  const { estimate, target } = useDeckBracket(deck)
+  const brName = estimate.range.map((n) => bracketInfo(n).name).filter((n, i, a) => a.indexOf(n) === i).join(' / ')
   const top = [...all].sort((a, b) => price(b, currency) - price(a, currency)).slice(0, 6)
   const pipTotal = Object.values(stats.pips).reduce((a, b) => a + b, 0) || 1
   const landAdvice = stats.lands < 33 ? 'eher wenig – üblich sind 35–38 (mit viel Ramp ca. 33)' : stats.lands > 40 ? 'eher viel – prüfe, ob du Länder gegen Spells tauschen willst' : 'im üblichen Bereich'
@@ -124,10 +120,16 @@ export function DeckStats({ deck }: { deck: Deck }) {
 
       <section className="rounded-xl bg-surface-2 p-4 ring-1 ring-line">
         <div className="flex flex-wrap items-center gap-3">
-          <span className="grid h-12 w-12 place-items-center rounded-xl bg-gold/15 text-lg font-bold text-gold-2 ring-1 ring-gold/30">{br.bracket}</span>
+          <span className="grid h-12 min-w-12 place-items-center rounded-xl bg-gold/15 px-1.5 text-lg font-bold text-gold-2 ring-1 ring-gold/30">{rangeLabel(estimate)}</span>
           <div className="min-w-0 flex-1">
-            <div className="text-sm font-semibold">Geschätztes Commander-Bracket: {br.label}</div>
-            <div className="text-xs text-muted">{br.text} Schätzung nur anhand der Game-Changers-Liste – Combos, Extra-Züge und Massen-Landzerstörung prüfst du selbst.{' '}<Link to="/gamechangers" className="text-gold hover:underline">Alle Game Changer</Link></div>
+            <div className="text-sm font-semibold">
+              Geschätztes Commander-Bracket: {brName}
+              {target && <span className="ml-2 font-normal text-muted">· Ziel: Bracket {target}</span>}
+            </div>
+            <div className="text-xs text-muted">
+              {estimate.reasons.map((r) => r.title).join(' · ')}. Geprüft werden Game Changer, Massen-Landzerstörung, Extra-Züge und die häufigsten 2-Karten-Combos.{' '}
+              <Link to="/gamechangers" className="text-gold hover:underline">Alle Game Changer</Link>
+            </div>
           </div>
         </div>
         {gc.length > 0 && (

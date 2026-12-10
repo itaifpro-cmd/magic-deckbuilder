@@ -65,6 +65,7 @@ export function SpotlightGrid({ children }: { children: ReactNode }) {
 export function CommanderSpotlight({
   c,
   variant,
+  variantLabel,
   index = 0,
   badge,
   extra,
@@ -75,6 +76,8 @@ export function CommanderSpotlight({
     trend?: number
   }
   variant?: string
+  /** label of the variant (deck name when taken over) */
+  variantLabel?: string
   index?: number
   /** round badge on the card (rank or match %) */
   badge?: ReactNode
@@ -120,10 +123,10 @@ export function CommanderSpotlight({
           </div>
           {extra && <div className="mt-2">{extra}</div>}
           <div className="mt-auto flex flex-wrap gap-1.5 pt-3">
-            <Button size="sm" variant="primary" icon={<Download size={14} />} loading={isBusy(c.name, variant, 'open')} onClick={() => create(c.name, variant, undefined, 'open')}>
+            <Button size="sm" variant="primary" icon={<Download size={14} />} loading={isBusy(c.name, variant, 'open')} onClick={() => create(c.name, variant, variantLabel, 'open')}>
               Übernehmen
             </Button>
-            <Button size="sm" variant="secondary" icon={<Printer size={14} />} loading={isBusy(c.name, variant, 'print')} onClick={() => create(c.name, variant, undefined, 'print')}>
+            <Button size="sm" variant="secondary" icon={<Printer size={14} />} loading={isBusy(c.name, variant, 'print')} onClick={() => create(c.name, variant, variantLabel, 'print')}>
               Drucken
             </Button>
             <Link to={href} className="inline-flex h-8 items-center gap-1 px-1.5 text-xs text-gold hover:underline">
@@ -190,6 +193,7 @@ export function CommanderDeckRow({
   c,
   perRow,
   variant,
+  variantLabel,
   badge,
   extra,
 }: {
@@ -198,13 +202,14 @@ export function CommanderDeckRow({
   }
   perRow: number
   variant?: string
+  variantLabel?: string
   badge?: ReactNode
   extra?: ReactNode
 }) {
   return (
     <div className="rounded-2xl border border-line bg-surface p-3 md:p-4">
       <InView placeholder={<div className="skeleton h-56 rounded-xl" />}>
-        <DeckRowBody c={c} perRow={perRow} variant={variant} badge={badge} extra={extra} />
+        <DeckRowBody c={c} perRow={perRow} variant={variant} variantLabel={variantLabel} badge={badge} extra={extra} />
       </InView>
     </div>
   )
@@ -214,6 +219,7 @@ function DeckRowBody({
   c,
   perRow,
   variant,
+  variantLabel,
   badge,
   extra,
 }: {
@@ -222,6 +228,7 @@ function DeckRowBody({
   }
   perRow: number
   variant?: string
+  variantLabel?: string
   badge?: ReactNode
   extra?: ReactNode
 }) {
@@ -240,7 +247,7 @@ function DeckRowBody({
               id: c.id,
               image: c.id ? imageById(c.id) : undefined,
             }}
-            onClick={() => navigate(`/commander/${slug}`)}
+            onClick={() => navigate(`/commander/${slug}${variant ? `?v=${variant}` : ''}`)}
           />
           {badge && <span className="absolute -left-1.5 -top-1.5 grid h-10 min-w-10 place-items-center rounded-full bg-bg px-1 text-xs font-bold text-gold-2 shadow-lg ring-2 ring-gold/60">{badge}</span>}
         </div>
@@ -255,10 +262,10 @@ function DeckRowBody({
           </div>
           {extra && <div className="mt-2">{extra}</div>}
           <div className="mt-2 flex flex-wrap gap-1.5">
-            <Button size="sm" variant="primary" icon={<Download size={14} />} loading={isBusy(c.name, variant, 'open')} onClick={() => create(c.name, variant, undefined, 'open')}>
+            <Button size="sm" variant="primary" icon={<Download size={14} />} loading={isBusy(c.name, variant, 'open')} onClick={() => create(c.name, variant, variantLabel, 'open')}>
               Übernehmen
             </Button>
-            <Button size="sm" variant="secondary" icon={<Printer size={14} />} loading={isBusy(c.name, variant, 'print')} onClick={() => create(c.name, variant, undefined, 'print')}>
+            <Button size="sm" variant="secondary" icon={<Printer size={14} />} loading={isBusy(c.name, variant, 'print')} onClick={() => create(c.name, variant, variantLabel, 'print')}>
               Drucken
             </Button>
           </div>

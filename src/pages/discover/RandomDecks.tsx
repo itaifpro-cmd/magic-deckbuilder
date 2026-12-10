@@ -1,24 +1,22 @@
 /**
- * "Zufall" – random deck inspiration: a random commander (optionally within chosen colours)
- * with a random theme variant of its EDHREC average deck. Roll again with one click;
- * the last rolls stay in a small history strip.
+ * "Zufall" – random deck inspiration as a list: several random commanders (optionally within
+ * chosen colours), each with a random theme variant of its EDHREC average deck. "Neu würfeln"
+ * replaces the list, "Mehr würfeln" appends more. All three discover views work here.
  */
-import { useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
-import { AnimatePresence, motion } from 'motion/react'
+import { useEffect, useRef, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router'
+import { motion } from 'motion/react'
 import { clsx } from 'clsx'
-import { Crown, Dices, Download, ExternalLink, Printer } from 'lucide-react'
+import { Dices, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Spinner } from '@/components/ui/controls'
-import { CardImage } from '@/components/cards/CardImage'
 import { ManaSymbol } from '@/components/cards/ManaCost'
-import { useAsync } from '@/hooks/useAsync'
-import { edhrecSlug, getAverageDeckDetailed, getCommanderList, getCommanderPage, type EdhrecListCard } from '@/lib/edhrec'
-import { imageById } from '@/lib/scryfall'
-import { DeckImageList, PerRowSlider, formatDecks, useEdhrecDeckCreate, usePerRow } from './shared'
-import { SignatureCards, ViewToggle, parseView, type DiscoverView } from './views'
+import { edhrecSlug, getCommanderList, getCommanderPage, type EdhrecListCard } from '@/lib/edhrec'
+import { ListCardTile, PerRowSlider, formatDecks, usePerRow } from './shared'
+import { CommanderDeckRow, CommanderSpotlight, SpotlightGrid, ViewToggle, parseView, type DiscoverView } from './views'
 
 const COLORS = ['W', 'U', 'B', 'R', 'G'] as const
+const BATCH = 6
 
 interface Roll {
   c: EdhrecListCard
@@ -26,18 +24,23 @@ interface Roll {
   label: string
 }
 
-const pickOne = <T,>(l: T[]): T => l[Math.floor(Math.random() * l.length)]
+/** Fisher–Yates on a copy, first n. */
+function sample<T>(list: T[], n: number): T[] {
+  const a = [...list]
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[a[i], a[j]] = [a[j], a[i]]
+  }
+  return a.slice(0, n)
+}
 
-async function rollDeck(colors: string[], avoid?: string): Promise<Roll> {
-  const pool = (await getCommanderList(colors.length ? { colors } : { timeframe: 'year' })).filter((c) => c.name !== avoid && c.numDecks >= 50)
-  if (!pool.length) throw new Error('Keine Commander in dieser Farbkombination gefunden')
-  const c = pickOne(pool)
-  // a random theme (weighted towards popular ones) – sometimes just the plain average deck
+/** A random theme (weighted towards popular ones) – sometimes just the plain average deck. */
+async function withTheme(c: EdhrecListCard): Promise<Roll> {
   try {
     const page = await getCommanderPage(c.name)
     const themes = (page.tags ?? []).filter((t) => t.count >= 30).slice(0, 12)
     if (themes.length && Math.random() < 0.75) {
-      const t = pickOne(themes)
+      const t = themes[Math.floor(Math.random() * themes.length)]
       return { c, variant: t.slug, label: t.value }
     }
   } catch {
@@ -46,13 +49,20 @@ async function rollDeck(colors: string[], avoid?: string): Promise<Roll> {
   return { c, label: 'Durchschnittsdeck' }
 }
 
+async function rollDecks(colors: string[], n: number, avoid: Set<string>): Promise<Roll[]> {
+  const pool = (await getCommanderList(colors.length ? { colors } : { timeframe: 'year' })).filter((c) => !avoid.has(c.name) && c.numDecks >= 50)
+  if (!pool.length) throw new Error(avoid.size ? 'Keine weiteren Commander in dieser Farbkombination' : 'Keine Commander in dieser Farbkombination gefunden')
+  return Promise.all(sample(pool, n).map(withTheme))
+}
+
 export function RandomDecks() {
+  const navigate = useNavigate()
   const [colors, setColors] = useState<string[]>([])
-  const [roll, setRoll] = useState<Roll | null>(null)
-  const [history, setHistory] = useState<Roll[]>([])
-  const [busy, setBusy] = useState(false)
+  const [rolls, setRolls] = useState<Roll[]>([])
+  const [busy, setBusy] = useState<'new' | 'more' | null>(null)
   const [err, setErr] = useState<string>()
-  const [perRow, setPerRow] = usePerRow('random', 8)
+  const [perRow, setPerRow] = usePerRow('random', 10)
+  const [imgPerRow, setImgPerRow] = usePerRow('random-img', 6)
   const [params, setParams] = useSearchParams()
   const view = parseView(params.get('view'), 'deck')
   const setView = (v: DiscoverView) => {
@@ -61,34 +71,40 @@ export function RandomDecks() {
     else next.set('view', v)
     setParams(next, { replace: true })
   }
+  const narrow = typeof window !== 'undefined' && window.innerWidth < 768
+  const run = useRef(0)
 
-  const dice = async () => {
-    setBusy(true)
+  const dice = async (mode: 'new' | 'more') => {
+    const id = ++run.current
+    setBusy(mode)
     setErr(undefined)
     try {
-      const r = await rollDeck(colors, roll?.c.name)
-      setRoll(r)
-      setHistory((h) => [r, ...h.filter((x) => x.c.name !== r.c.name)].slice(0, 8))
+      const avoid = new Set(mode === 'more' ? rolls.map((r) => r.c.name) : [])
+      const next = await rollDecks(colors, BATCH, avoid)
+      if (id !== run.current) return
+      setRolls((r) => (mode === 'more' ? [...r, ...next] : next))
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Fehler')
+      if (id === run.current) setErr(e instanceof Error ? e.message : 'Fehler')
     } finally {
-      setBusy(false)
+      if (id === run.current) setBusy(null)
     }
   }
-  // first roll on open
+  // first roll on open and whenever the colours change
   useEffect(() => {
-    void dice()
+    void dice('new')
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [colors.join('')])
 
   const toggle = (k: string) => setColors((cs) => (cs.includes(k) ? cs.filter((x) => x !== k) : [...cs, k]))
+  const href = (r: Roll) => `/commander/${r.c.slug || edhrecSlug(r.c.name)}${r.variant ? `?v=${r.variant}` : ''}`
+  const themeChip = (r: Roll) => <span className="inline-flex rounded-full bg-gold/10 px-2 py-0.5 text-xs font-medium text-gold-2 ring-1 ring-gold/30">{r.label}</span>
 
   return (
     <div>
       <div className="mb-5 flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-surface p-3 md:p-4">
         <div className="mr-auto">
           <div className="text-sm font-semibold">Zufällige Deck-Inspiration</div>
-          <div className="text-xs text-muted">Ein zufälliger Commander mit einem zufälligen Thema – würfeln, bis etwas zündet.</div>
+          <div className="text-xs text-muted">Zufällige Commander mit je einem zufälligen Thema – neu würfeln oder weitere dazuwürfeln, bis etwas zündet.</div>
         </div>
         <div className="flex items-center gap-1" role="group" aria-label="Farben eingrenzen">
           {COLORS.map((k) => (
@@ -105,107 +121,50 @@ export function RandomDecks() {
           ))}
         </div>
         <ViewToggle value={view} onChange={setView} layoutId="random-view" />
-        <Button variant="primary" icon={busy ? <Spinner className="h-4 w-4" /> : <Dices size={17} />} onClick={dice} disabled={busy}>
-          Würfeln
+        {view === 'deck' && <PerRowSlider value={perRow} onChange={setPerRow} min={6} max={16} />}
+        {view === 'img' && <PerRowSlider value={imgPerRow} onChange={setImgPerRow} min={2} max={10} />}
+        <Button variant="primary" icon={busy === 'new' ? <Spinner className="h-4 w-4" /> : <Dices size={17} />} onClick={() => dice('new')} disabled={!!busy}>
+          Neu würfeln
         </Button>
       </div>
 
       {err && <p className="mb-4 rounded-xl bg-danger/10 p-3 text-sm text-[#ff8a87] ring-1 ring-danger/30">{err}</p>}
 
-      {history.length > 1 && (
-        <div className="no-scrollbar -mx-4 mb-5 flex gap-2 overflow-x-auto px-4 md:mx-0 md:px-0" aria-label="Zuletzt gewürfelt">
-          {history.map((h) => (
-            <button
-              key={h.c.name + h.variant}
-              type="button"
-              onClick={() => setRoll(h)}
-              className={clsx('flex shrink-0 items-center gap-2 rounded-xl p-1.5 pr-3 text-left ring-1 transition', roll?.c.name === h.c.name ? 'bg-gold/10 ring-gold/40' : 'bg-surface-2 ring-line hover:ring-line-strong')}
-            >
-              {h.c.id ? <img src={imageById(h.c.id, 'art_crop')} alt="" className="h-9 w-12 rounded-lg object-cover" /> : <span className="h-9 w-12 rounded-lg bg-surface-3" />}
-              <span className="max-w-[160px]">
-                <span className="block truncate text-xs font-medium">{h.c.name}</span>
-                <span className="block truncate text-[11px] text-muted">{h.label}</span>
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
-
-      <AnimatePresence mode="wait">
-        {roll ? (
-          <motion.div key={roll.c.name + roll.variant} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
-            <RolledDeck roll={roll} view={view} perRow={perRow} setPerRow={setPerRow} />
-          </motion.div>
-        ) : (
-          !err && <div className="skeleton h-80 rounded-2xl" />
-        )}
-      </AnimatePresence>
-    </div>
-  )
-}
-
-function RolledDeck({ roll, view, perRow, setPerRow }: { roll: Roll; view: DiscoverView; perRow: number; setPerRow: (n: number) => void }) {
-  const { c, variant, label } = roll
-  const deck = useAsync(() => getAverageDeckDetailed(c.name, variant).catch(() => getAverageDeckDetailed(c.name)), [c.name, variant], view === 'deck')
-  const { create, isBusy } = useEdhrecDeckCreate()
-  const href = `/commander/${c.slug || edhrecSlug(c.name)}${variant ? `?v=${variant}` : ''}`
-  return (
-    <div className={clsx('flex flex-col gap-5', view !== 'img' && 'lg:flex-row')}>
-      <div className={clsx('flex shrink-0 gap-4', view === 'img' ? 'flex-col items-center text-center sm:flex-row sm:items-start sm:text-left' : 'lg:w-56 lg:flex-col')}>
-        <div className={view === 'img' ? 'w-64 max-w-full sm:w-80' : 'w-32 lg:w-full'}>
-          <CardImage detail card={{ name: c.name, id: c.id, image: c.id ? imageById(c.id, 'normal') : undefined }} eager />
-        </div>
-        <div className="min-w-0 flex-1">
-          <Link to={href} className="text-lg font-semibold leading-tight hover:text-gold-2">
-            {c.name}
-          </Link>
-          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
-            <span className="rounded-full bg-gold/10 px-2 py-0.5 font-medium text-gold-2 ring-1 ring-gold/30">{label}</span>
-            <span className="text-muted">{formatDecks(c.numDecks)}</span>
+      {!rolls.length ? (
+        !err && (
+          <div className="space-y-4">
+            {Array.from({ length: 3 }, (_, i) => (
+              <div key={i} className="skeleton h-56 rounded-2xl" />
+            ))}
           </div>
-          <div className="mt-3 flex flex-wrap gap-1.5">
-            <Button size="sm" variant="primary" icon={<Download size={14} />} loading={isBusy(c.name, variant, 'open')} onClick={() => create(c.name, variant, variant ? label : undefined, 'open')}>
-              Übernehmen
-            </Button>
-            <Button size="sm" variant="secondary" icon={<Printer size={14} />} loading={isBusy(c.name, variant, 'print')} onClick={() => create(c.name, variant, variant ? label : undefined, 'print')}>
-              Drucken
-            </Button>
-          </div>
-          <div className="mt-2 flex flex-wrap gap-3 text-xs">
-            <Link to={href} className="inline-flex items-center gap-1 text-gold hover:underline">
-              <Crown size={12} /> Commander-Seite
-            </Link>
-            {deck.data && (
-              <a href={deck.data.sourceUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-muted hover:text-ink">
-                EDHREC <ExternalLink size={11} />
-              </a>
-            )}
-          </div>
-        </div>
-      </div>
-      {view === 'spot' && (
-        <div className="min-w-0 flex-1">
-          <SignatureCards name={c.name} variant={variant} n={12} cols={6} />
-        </div>
-      )}
-      {view === 'deck' && (
-        <div className="min-w-0 flex-1">
-          <div className="mb-3 flex items-center justify-between gap-3">
-            <span className="text-sm text-muted">{deck.data ? `${deck.data.total} Karten` : 'Lade Deckliste …'}</span>
-            <PerRowSlider value={perRow} onChange={setPerRow} min={3} max={12} />
-          </div>
-          {deck.error ? (
-            <p className="text-sm text-muted">Für diesen Commander gibt es keine Deckliste – einfach nochmal würfeln.</p>
-          ) : !deck.data ? (
-            <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${perRow}, minmax(0,1fr))` }}>
-              {Array.from({ length: perRow * 2 }, (_, i) => (
-                <div key={i} className="card-frame skeleton rounded-[4.75%/3.5%]" />
+        )
+      ) : (
+        <motion.div key={rolls[0]?.c.name} initial={{ opacity: 0.4 }} animate={{ opacity: busy === 'new' ? 0.5 : 1 }} transition={{ duration: 0.2 }}>
+          {view === 'img' ? (
+            <div className="grid gap-3 md:gap-4" style={{ gridTemplateColumns: `repeat(${narrow ? Math.min(imgPerRow, 3) : imgPerRow}, minmax(0,1fr))` }}>
+              {rolls.map((r, i) => (
+                <ListCardTile key={r.c.name} card={r.c} index={i} onClick={() => navigate(href(r))} stat={formatDecks(r.c.numDecks)} sub={themeChip(r)} />
               ))}
             </div>
+          ) : view === 'spot' ? (
+            <SpotlightGrid>
+              {rolls.map((r, i) => (
+                <CommanderSpotlight key={r.c.name} c={{ ...r.c, rank: undefined }} variant={r.variant} variantLabel={r.variant ? r.label : undefined} index={i} badge={<Dices size={15} />} extra={themeChip(r)} />
+              ))}
+            </SpotlightGrid>
           ) : (
-            <DeckImageList groups={deck.data.groups} perRow={perRow} />
+            <div className="space-y-4">
+              {rolls.map((r) => (
+                <CommanderDeckRow key={r.c.name} c={{ ...r.c, rank: undefined }} perRow={narrow ? Math.min(perRow, 6) : perRow} variant={r.variant} variantLabel={r.variant ? r.label : undefined} extra={themeChip(r)} />
+              ))}
+            </div>
           )}
-        </div>
+          <div className="mt-6 flex justify-center">
+            <Button icon={busy === 'more' ? <Spinner className="h-4 w-4" /> : <Plus size={16} />} onClick={() => dice('more')} disabled={!!busy}>
+              {BATCH} weitere würfeln
+            </Button>
+          </div>
+        </motion.div>
       )}
     </div>
   )

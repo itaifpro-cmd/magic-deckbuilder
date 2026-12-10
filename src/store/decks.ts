@@ -30,7 +30,11 @@ export interface Deck {
   notes?: string
   /** id of the public snapshot in Firestore (shared/{shareId}) when the deck is shared */
   shareId?: string
+  /** Commander bracket the owner aims for (1–5); unset = use the estimate from the cards */
+  bracket?: BracketLevel
 }
+
+export type BracketLevel = 1 | 2 | 3 | 4 | 5
 
 export function boardList(d: Deck, board: Board): DeckCard[] {
   if (board === 'commander') return d.commanders

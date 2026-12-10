@@ -6,13 +6,15 @@ import { Link, useNavigate } from 'react-router'
 import { createPortal } from 'react-dom'
 import { clsx } from 'clsx'
 import { motion } from 'motion/react'
-import { AlertTriangle, Copy, MoreHorizontal, Pencil, Play, Printer, Star, Swords, Trash2 } from 'lucide-react'
+import { AlertTriangle, Copy, Gauge, MoreHorizontal, Pencil, Play, Printer, Star, Swords, Trash2 } from 'lucide-react'
 import { ColorBar, ColorPips } from '@/components/cards/ColorPips'
 import { confirmDialog } from '@/components/ui/confirm'
 import { toast } from '@/components/ui/toast'
 import { deckColorIdentity, deckCount, deckPrice, useDecks, type Deck } from '@/store/decks'
 import { useSettings } from '@/store/settings'
 import { deckWarnings } from './validation'
+import { BracketBadge, BracketSheet } from './BracketPanel'
+import { useDeckBracket } from '@/lib/bracket'
 import { formatMoney } from '@/pages/decks/DeckEditor'
 
 function timeAgo(ts: number) {
@@ -29,6 +31,9 @@ export const DeckTile = memo(function DeckTile({ deck, index = 0 }: { deck: Deck
   const currency = useSettings((s) => s.currency)
   const { updateDeck, duplicateDeck, deleteDeck, restoreDeck } = useDecks.getState()
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  const [bracketOpen, setBracketOpen] = useState(false)
+  // tiles only use combo data that is already cached (the editor loads it)
+  const bracket = useDeckBracket(deck, { loadCombos: false })
   const count = deckCount(deck)
   const ci = deckColorIdentity(deck)
   const warnings = deckWarnings(deck).filter((w) => w.level !== 'info')
@@ -71,6 +76,7 @@ export const DeckTile = memo(function DeckTile({ deck, index = 0 }: { deck: Deck
         )}
         <div className="absolute left-3 top-3 flex items-center gap-1.5">
           {ci.length ? <ColorPips colors={ci} size={16} /> : null}
+          {deck.commanders.length > 0 && <BracketBadge state={bracket} />}
           {warnings.length > 0 && (
             <span className="flex items-center gap-1 rounded-full bg-black/60 px-1.5 py-0.5 text-[11px] text-gold-2 backdrop-blur" title={warnings.map((w) => w.title).join('\n')}>
               <AlertTriangle size={11} /> {warnings.length}
@@ -126,6 +132,7 @@ export const DeckTile = memo(function DeckTile({ deck, index = 0 }: { deck: Deck
         </span>
       </div>
 
+      <BracketSheet deck={deck} state={bracket} open={bracketOpen} onClose={() => setBracketOpen(false)} />
       {menu && (
         <TileMenu
           x={menu.x}
@@ -135,6 +142,7 @@ export const DeckTile = memo(function DeckTile({ deck, index = 0 }: { deck: Deck
             { icon: <Pencil size={15} />, label: 'Bearbeiten', onClick: () => navigate(`/decks/${deck.id}`) },
             { icon: <Play size={15} />, label: 'Testspiel', onClick: () => navigate(`/play?deck=${deck.id}`) },
             { icon: <Printer size={15} />, label: 'Druckdatei erstellen', onClick: () => navigate(`/decks/${deck.id}/print`) },
+            { icon: <Gauge size={15} />, label: 'Bracket festlegen …', onClick: () => setBracketOpen(true) },
             {
               icon: <Copy size={15} />,
               label: 'Duplizieren',

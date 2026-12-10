@@ -3,8 +3,8 @@
  *
  * - All printings of the card (newest first, favourites on top), with set symbol, code,
  *   collector number, year, special labels and price.
- * - "Deine Versionen": every printing of this card in the deck with counts (−/+) and
- *   "+ Version" to split e.g. lands into several artworks.
+ * - One compact strip: "Versionen" (every printing of this card in the deck with counts −/+ and
+ *   "+ Version" to split e.g. lands into several artworks) and "Eigene Artworks".
  * - Keyboard: ←/→ (↑/↓ by row) moves the highlight, Enter applies, Esc closes. Click outside closes.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -146,8 +146,11 @@ function PickerBody({ target, onClose }: { target: PrintPickerTarget; onClose: (
 
   // ---- highlight + keyboard
   const [hi, setHi] = useState(0)
+  /** how the next highlight change scrolls: on open instantly, keyboard smoothly, mouse hover never */
+  const scrollMode = useRef<ScrollBehavior | null>('instant')
   useLayoutEffect(() => {
     const cur = selectedVariant ? list.findIndex((p) => p.id === selectedVariant.id) : -1
+    scrollMode.current = 'instant'
     setHi(cur >= 0 ? cur : 0)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [list.length, selected])
@@ -194,19 +197,19 @@ function PickerBody({ target, onClose }: { target: PrintPickerTarget; onClose: (
         onClose()
       } else if (e.key === 'ArrowRight') {
         e.preventDefault()
-        keyNav.current = true
+        scrollMode.current = 'smooth'
         setHi((h) => Math.min(list.length - 1, h + 1))
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault()
-        keyNav.current = true
+        scrollMode.current = 'smooth'
         setHi((h) => Math.max(0, h - 1))
       } else if (e.key === 'ArrowDown') {
         e.preventDefault()
-        keyNav.current = true
+        scrollMode.current = 'smooth'
         setHi((h) => Math.min(list.length - 1, h + cols()))
       } else if (e.key === 'ArrowUp') {
         e.preventDefault()
-        keyNav.current = true
+        scrollMode.current = 'smooth'
         setHi((h) => Math.max(0, h - cols()))
       } else if (e.key === 'Enter' && highlighted) {
         e.preventDefault()
@@ -217,11 +220,12 @@ function PickerBody({ target, onClose }: { target: PrintPickerTarget; onClose: (
     return () => window.removeEventListener('keydown', onKey)
   }, [list.length, highlighted, apply, onClose])
 
-  // the picker opens right at the selected print (no visible scrolling); only keyboard moves animate
-  const keyNav = useRef(false)
+  // the picker opens right at the selected print (no visible scrolling); keyboard moves animate,
+  // hovering a half visible row must not scroll the grid
   useLayoutEffect(() => {
-    gridRef.current?.querySelector(`[data-idx="${hi}"]`)?.scrollIntoView({ block: 'nearest', behavior: keyNav.current ? 'smooth' : 'instant' })
-    keyNav.current = false
+    const mode = scrollMode.current
+    scrollMode.current = null
+    if (mode) gridRef.current?.querySelector(`[data-idx="${hi}"]`)?.scrollIntoView({ block: 'nearest', behavior: mode })
   }, [hi])
 
   const usedIds = new Set(variants.map((v) => v.id))
@@ -233,7 +237,13 @@ function PickerBody({ target, onClose }: { target: PrintPickerTarget; onClose: (
       <div className="flex items-center gap-3 border-b border-line px-4 py-3 md:px-5">
         <div className="mx-auto h-1.5 w-10 rounded-full bg-white/15 md:hidden" style={{ position: 'absolute', left: 0, right: 0, top: 6 }} />
         <div className="min-w-0 flex-1">
-          <div className="text-xs text-muted">{browse ? 'Alle Versionen · Klick = als Favorit merken' : `Version wählen${total > 0 ? ` · ${total}× im Deck` : ''}`}</div>
+          <div className={clsx('text-xs', !browse && selected === 'new' ? 'text-gold-2' : 'text-muted')}>
+            {browse
+              ? 'Alle Versionen · Klick = als Favorit merken'
+              : selected === 'new'
+                ? 'Weitere Version: unten eine wählen – sie kommt 1× dazu'
+                : `Version wählen${total > 0 ? ` · ${total}× im Deck` : ''}`}
+          </div>
           <h2 className="truncate text-lg font-semibold">{target.name}</h2>
         </div>
         <button onClick={() => setShowFilters((v) => !v)} className={clsx('grid h-10 w-10 place-items-center rounded-xl text-ink-2 hover:bg-white/8 md:hidden', showFilters && 'bg-white/10 text-ink')} aria-label="Filter">
@@ -244,68 +254,67 @@ function PickerBody({ target, onClose }: { target: PrintPickerTarget; onClose: (
         </button>
       </div>
 
-      {/* your versions */}
-      <div className={clsx('border-b border-line px-4 py-2.5 md:px-5', browse && 'hidden')}>
-        <div className="mb-1.5 flex items-center gap-2 text-xs font-medium text-muted">
-          Deine Versionen
-          <span className="hidden text-[11px] font-normal md:inline">– Version anklicken und dann unten eine neue wählen</span>
-        </div>
-        <div className="scroll-x gap-2 pb-1">
-          {variants.map((v) => (
-            <div
-              key={v.id}
-              className={clsx('flex shrink-0 items-center gap-2 rounded-xl p-1.5 pr-2 ring-1 transition', selected === v.id ? 'bg-gold/10 ring-gold/60' : 'bg-surface-2 ring-line hover:ring-line-strong')}
-            >
-              <button onClick={() => setSelected(v.id)} className="flex items-center gap-2 text-left">
-                {v.image && <img src={v.image} alt="" className="card-frame w-9 rounded-[4.75%/3.5%]" />}
-                <span className="text-xs">
-                  <span className="flex items-center gap-1 font-medium">
-                    <SetIcon code={v.set} rarity={v.rarity} size={13} /> {v.set.toUpperCase()} <span className="text-muted">#{v.collector}</span>
+      {/* your versions + own artworks: one compact row */}
+      <div className="scroll-x items-center gap-1.5 border-b border-line px-4 py-2 md:px-5">
+        {!browse && (
+          <>
+            <span className="mr-0.5 text-[11px] font-medium uppercase tracking-wide text-muted" title="Version anklicken und dann unten eine neue wählen">
+              Versionen
+            </span>
+            {variants.map((v) => (
+              <div
+                key={v.id}
+                className={clsx('flex h-9 items-center gap-1 rounded-lg pl-1 pr-0.5 ring-1 transition', selected === v.id ? 'bg-gold/10 ring-gold/60' : 'bg-surface-2 ring-line hover:ring-line-strong')}
+              >
+                <button onClick={() => setSelected(v.id)} className="flex h-full items-center gap-1.5 text-left" title={`${v.setName ?? v.set.toUpperCase()} #${v.collector}`}>
+                  {v.image && <img src={v.image} alt="" className="card-frame w-5 rounded-[4.75%/3.5%]" />}
+                  <SetIcon code={v.set} rarity={v.rarity} size={12} />
+                  <span className="text-xs font-medium">
+                    {v.set.toUpperCase()} <span className="font-normal text-muted">#{v.collector}</span>
                   </span>
-                  <span className="block max-w-[140px] truncate text-[11px] text-muted">{v.setName}</span>
+                </button>
+                <span className="ml-0.5 flex items-center rounded-md bg-black/30 ring-1 ring-line">
+                  <button className="grid h-6 w-6 place-items-center text-ink-2 hover:text-ink" aria-label="Weniger" onClick={() => deck && setQty(deck.id, v.id, v.qty - 1, target.board)}>
+                    <Minus size={12} />
+                  </button>
+                  <span className="min-w-4 text-center text-xs font-semibold tabular-nums">{v.qty}</span>
+                  <button className="grid h-6 w-6 place-items-center text-ink-2 hover:text-ink" aria-label="Mehr" onClick={() => deck && setQty(deck.id, v.id, v.qty + 1, target.board)}>
+                    <Plus size={12} />
+                  </button>
                 </span>
-              </button>
-              <span className="ml-1 flex items-center rounded-lg bg-black/30 ring-1 ring-line">
-                <button className="grid h-7 w-7 place-items-center text-ink-2 hover:text-ink" aria-label="Weniger" onClick={() => deck && setQty(deck.id, v.id, v.qty - 1, target.board)}>
-                  <Minus size={13} />
-                </button>
-                <span className="min-w-5 text-center text-sm font-semibold tabular-nums">{v.qty}</span>
-                <button className="grid h-7 w-7 place-items-center text-ink-2 hover:text-ink" aria-label="Mehr" onClick={() => deck && setQty(deck.id, v.id, v.qty + 1, target.board)}>
-                  <Plus size={13} />
-                </button>
-              </span>
-            </div>
-          ))}
-          <button
-            onClick={() => setSelected('new')}
-            className={clsx(
-              'flex shrink-0 items-center gap-2 rounded-xl border border-dashed px-3 text-sm transition',
-              selected === 'new' ? 'border-gold bg-gold/10 text-gold-2' : 'border-line-strong text-ink-2 hover:text-ink',
-            )}
-          >
-            <Plus size={15} /> Version
-          </button>
-        </div>
-        {selected === 'new' && <div className="mt-1 text-xs text-gold-2">Wähle unten eine Version – sie wird als weitere Version (1×) hinzugefügt.</div>}
+              </div>
+            ))}
+            <button
+              onClick={() => setSelected('new')}
+              title="Weitere Version hinzufügen (z. B. verschiedene Artworks bei Standardländern)"
+              className={clsx(
+                'flex h-9 items-center gap-1 rounded-lg border border-dashed px-2.5 text-xs transition',
+                selected === 'new' ? 'border-gold bg-gold/10 text-gold-2' : 'border-line-strong text-ink-2 hover:text-ink',
+              )}
+            >
+              <Plus size={13} /> Version
+            </button>
+            <span className="mx-1.5 h-6 w-px bg-line" aria-hidden />
+          </>
+        )}
+        <OwnArtworks
+          oracleId={ref.oracleId}
+          name={target.name}
+          current={selectedVariant?.custom}
+          onPick={
+            deck && selectedVariant && !browse
+              ? (id) => useDecks.getState().setCustomArt(deck.id, target.board, selectedVariant.id, selectedVariant.custom === id ? undefined : id)
+              : undefined
+          }
+          onNew={() =>
+            openCustomArtEditor({
+              cardId: selectedVariant?.id ?? target.printId,
+              name: target.name,
+              deck: deck && selectedVariant && !browse ? { deckId: deck.id, board: target.board, printId: selectedVariant.id } : undefined,
+            })
+          }
+        />
       </div>
-
-      <OwnArtworks
-        oracleId={ref.oracleId}
-        name={target.name}
-        current={selectedVariant?.custom}
-        onPick={
-          deck && selectedVariant && !browse
-            ? (id) => useDecks.getState().setCustomArt(deck.id, target.board, selectedVariant.id, selectedVariant.custom === id ? undefined : id)
-            : undefined
-        }
-        onNew={() =>
-          openCustomArtEditor({
-            cardId: selectedVariant?.id ?? target.printId,
-            name: target.name,
-            deck: deck && selectedVariant && !browse ? { deckId: deck.id, board: target.board, printId: selectedVariant.id } : undefined,
-          })
-        }
-      />
 
       {/* filters */}
       <div className={clsx('flex-wrap items-center gap-2 border-b border-line px-4 py-2.5 md:flex md:px-5', showFilters ? 'flex' : 'hidden')}>
@@ -404,7 +413,10 @@ function PickerBody({ target, onClose }: { target: PrintPickerTarget; onClose: (
                 isSelected={selectedVariant?.id === p.id}
                 fav={favIds.has(p.id)}
                 currency={currency}
-                onHover={() => setHi(i)}
+                onHover={() => {
+                  scrollMode.current = null
+                  setHi(i)
+                }}
                 onApply={() => apply(p)}
                 onFav={() => toggleFav(p)}
               />
@@ -493,43 +505,44 @@ function PrintTile({
   )
 }
 
-/** Own artworks of this card: pick one for the selected deck entry, edit, or create a new one. */
+/** Own artworks of this card (inline in the versions row): pick one for the selected deck entry, edit, or create a new one. */
 function OwnArtworks({ oracleId, name, current, onPick, onNew }: { oracleId?: string; name: string; current?: string; onPick?: (id: string) => void; onNew: () => void }) {
   const all = useCustomArts((s) => s.arts)
   const arts = useMemo(() => all.filter((a) => (oracleId && a.oracleId === oracleId) || a.oracleName === name || a.name === name), [all, oracleId, name])
   return (
-    <div className="border-b border-line px-4 py-2.5 md:px-5">
-      <div className="mb-1.5 flex items-center gap-2 text-xs font-medium text-muted">
-        <Palette size={13} /> Eigene Artworks
-        {onPick && arts.length > 0 && <span className="hidden text-[11px] font-normal md:inline">– anklicken, um es für die gewählte Version zu verwenden</span>}
-      </div>
-      <div className="scroll-x gap-2 pb-1">
-        {arts.map((a) => (
-          <OwnArtTile key={a.id} id={a.id} label={a.name} active={current === a.id} onPick={onPick ? () => onPick(a.id) : undefined} />
-        ))}
-        <button
-          type="button"
-          onClick={onNew}
-          className="flex h-[52px] shrink-0 items-center gap-2 rounded-xl border border-dashed border-line-strong px-3 text-sm text-ink-2 transition hover:border-gold/60 hover:text-gold-2"
-        >
-          <Plus size={15} /> Eigenes Artwork
-        </button>
-      </div>
-    </div>
+    <>
+      {arts.map((a) => (
+        <OwnArtTile key={a.id} id={a.id} label={a.name} active={current === a.id} onPick={onPick ? () => onPick(a.id) : undefined} />
+      ))}
+      <button
+        type="button"
+        onClick={onNew}
+        title="Eigenes Artwork erstellen"
+        className="flex h-9 items-center gap-1 rounded-lg border border-dashed border-line-strong px-2.5 text-xs text-ink-2 transition hover:border-gold/60 hover:text-gold-2"
+      >
+        <Palette size={13} /> Eigenes Artwork
+      </button>
+    </>
   )
 }
 
 function OwnArtTile({ id, label, active, onPick }: { id: string; label: string; active: boolean; onPick?: () => void }) {
   const url = useCustomArtUrl(id)
   return (
-    <div className={clsx('flex shrink-0 items-center gap-2 rounded-xl p-1.5 pr-1 ring-1 transition', active ? 'bg-gold/10 ring-gold/60' : 'bg-surface-2 ring-line hover:ring-line-strong')}>
-      <button type="button" onClick={onPick} disabled={!onPick} className="flex items-center gap-2 text-left disabled:cursor-default" title={onPick ? (active ? 'Wieder das offizielle Bild verwenden' : 'Für diese Version verwenden') : undefined}>
-        {url ? <img src={url} alt="" className="card-frame w-9 rounded-[4.75%/3.5%]" /> : <span className="card-frame skeleton w-9 rounded-[4.75%/3.5%]" />}
-        <span className="max-w-[120px] truncate text-xs font-medium">{label}</span>
-        {active && <Check size={14} className="text-gold" />}
+    <div className={clsx('flex h-9 items-center gap-1 rounded-lg pl-1 pr-0.5 ring-1 transition', active ? 'bg-gold/10 ring-gold/60' : 'bg-surface-2 ring-line hover:ring-line-strong')}>
+      <button
+        type="button"
+        onClick={onPick}
+        disabled={!onPick}
+        className="flex h-full items-center gap-1.5 text-left disabled:cursor-default"
+        title={onPick ? (active ? 'Wieder das offizielle Bild verwenden' : 'Eigenes Artwork für die gewählte Version verwenden') : label}
+      >
+        {url ? <img src={url} alt="" className="card-frame w-5 rounded-[4.75%/3.5%]" /> : <span className="card-frame skeleton w-5 rounded-[4.75%/3.5%]" />}
+        <span className="max-w-[96px] truncate text-xs font-medium">{label}</span>
+        {active && <Check size={12} className="text-gold" />}
       </button>
-      <button type="button" aria-label="Artwork bearbeiten" onClick={() => openCustomArtEditor({ artId: id })} className="grid h-7 w-7 place-items-center rounded-lg text-muted hover:bg-white/8 hover:text-ink">
-        <Pencil size={13} />
+      <button type="button" aria-label="Artwork bearbeiten" onClick={() => openCustomArtEditor({ artId: id })} className="grid h-6 w-6 place-items-center rounded-md text-muted hover:bg-white/8 hover:text-ink">
+        <Pencil size={12} />
       </button>
     </div>
   )

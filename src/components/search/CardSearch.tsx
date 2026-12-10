@@ -230,7 +230,7 @@ export function CardSearch({
   )
 }
 
-function SortControl({ filters, onChange, disabled }: { filters: SearchFilters; onChange: (p: Partial<SearchFilters>) => void; disabled?: boolean }) {
+export function SortControl({ filters, onChange, disabled }: { filters: SearchFilters; onChange: (p: Partial<SearchFilters>) => void; disabled?: boolean }) {
   const desc = filters.dir === 'desc'
   return (
     <div className={clsx('flex h-11 items-center rounded-xl bg-surface-2 ring-1 ring-line', disabled && 'opacity-60')}>
@@ -259,7 +259,7 @@ function SortControl({ filters, onChange, disabled }: { filters: SearchFilters; 
 }
 
 /** Removable chips for every active filter (quick overview, one tap to remove). */
-function ActiveChips({ filters, onChange }: { filters: SearchFilters; onChange: (p: Partial<SearchFilters>) => void }) {
+export function ActiveChips({ filters, onChange }: { filters: SearchFilters; onChange: (p: Partial<SearchFilters>) => void }) {
   const chips: { key: string; label: ReactNode; clear: () => void }[] = []
   if (filters.colors.length)
     chips.push({
