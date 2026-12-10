@@ -189,9 +189,12 @@ export function PrintDropdown({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', onKey)
-    ref.current?.querySelector('[data-current="true"]')?.scrollIntoView({ block: 'center' })
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
+  // only when it opens – later re-renders must not scroll the list (or the page)
+  useEffect(() => {
+    ref.current?.querySelector('[data-current="true"]')?.scrollIntoView({ block: 'center' })
+  }, [])
   const W = 300
   const H = Math.min(360, prints.length * 44 + 8)
   const left = Math.max(8, Math.min(anchor.left + anchor.width / 2 - W / 2, window.innerWidth - W - 8))
