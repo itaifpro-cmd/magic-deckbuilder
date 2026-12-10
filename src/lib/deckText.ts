@@ -1,9 +1,13 @@
 /**
  * Plain-text decklist import/export. Understands the common formats from
- * Moxfield, Archidekt, MTG Arena, MTGO and EDHREC:
+ * Moxfield ("Copy for Moxfield", plain text, MTGA, MTGO), Archidekt (incl. categories,
+ * `[Commander{top}]` tags, `^colour^` tags), MTG Arena, MTGO and EDHREC:
  *   1 Sol Ring
  *   1x Sol Ring (C21) 263
- *   Commander / Deck / Sideboard headers, "// Commander" comments, "*CMDR*" tags
+ *   1 Sol Ring (C21) 263 *F* #Ramp
+ *   1x Sol Ring (c21) 263 [Ramp] ^Have,#37d67a^
+ *   Commander / Deck / Sideboard / Maybeboard headers (with or without ":" and "(n)")
+ *   "// Commander" comments, "*CMDR*" tags, MTGO-style commander block at the end
  */
 export interface ParsedLine {
   qty: number
@@ -11,25 +15,90 @@ export interface ParsedLine {
   set?: string
   collector?: string
   section: 'commander' | 'main' | 'side' | 'maybe'
+  /** Category header the line appeared under (Archidekt/Moxfield groups) */
+  category?: string
+  /** Index of the blank-line separated block the line is in */
+  block?: number
 }
 
+const SECTION_RE: [RegExp, ParsedLine['section'] | 'ignore'][] = [
+  [/^(commander|commanders|befehlshaber|commandant|comandante)s?$/, 'commander'],
+  [/^(deck|main|mainboard|maindeck|main deck|library|bibliothek|companion|begleiter)$/, 'main'],
+  [/^(sideboard|side|sb)$/, 'side'],
+  [/^(maybeboard|maybe|considering|vielleicht|tokens?)$/, 'maybe'],
+  [/^(about|name|description)$/, 'ignore'],
+]
+
+function sectionOf(header: string): ParsedLine['section'] | 'ignore' | undefined {
+  const h = header
+    .replace(/^\/\/\s*|^#+\s*/, '')
+    .replace(/\s*\(\d+\)\s*$/, '')
+    .replace(/:$/, '')
+    .trim()
+    .toLowerCase()
+  for (const [re, s] of SECTION_RE) if (re.test(h)) return s
+  return undefined
+}
+
+const TYPE_HEADER = /^(creatures?|instants?|sorcery|sorceries|artifacts?|enchantments?|planeswalkers?|lands?|battles?|kreaturen|spontanzauber|hexereien|artefakte|verzauberungen|länder)\s*(\(\d+\))?:?$/i
+
+const QTY_RE = /^(?:SB:\s*)?(\d+)\s*[xX]?\s+(.+)$/
+
 export function parseDeckText(text: string): ParsedLine[] {
+  const rawLines = text.replace(/ /g, ' ').split(/\r?\n/)
+  const nonEmpty = rawLines.map((l) => l.trim()).filter(Boolean)
+  // When most lines carry quantities, quantity-less lines are headers/categories.
+  const withQty = nonEmpty.filter((l) => QTY_RE.test(l)).length
+  const qtyMode = nonEmpty.length > 0 && withQty / nonEmpty.length >= 0.5
+
   const out: ParsedLine[] = []
   let section: ParsedLine['section'] = 'main'
-  for (const raw of text.split(/\r?\n/)) {
+  let category: string | undefined
+  let block = 0
+  let lastWasBlank = false
+  for (const raw of rawLines) {
     let line = raw.trim()
-    if (!line) continue
-    const header = line.replace(/^\/\/\s*|^#\s*/, '').replace(/:$/, '').toLowerCase()
-    if (/^(commander|commanders|befehlshaber)( \(\d+\))?$/.test(header)) { section = 'commander'; continue }
-    if (/^(deck|main|mainboard|maindeck|companion)( \(\d+\))?$/.test(header)) { section = 'main'; continue }
-    if (/^(sideboard|side)( \(\d+\))?$/.test(header)) { section = 'side'; continue }
-    if (/^(maybeboard|maybe|considering)( \(\d+\))?$/.test(header)) { section = 'maybe'; continue }
-    if (line.startsWith('//') || line.startsWith('#')) continue
-    if (/^(about|name)\s/i.test(line)) continue
+    if (!line) {
+      if (!lastWasBlank && out.length) block++
+      lastWasBlank = true
+      continue
+    }
+    lastWasBlank = false
+    if (/^(about|name|description)\s/i.test(line)) continue
+
+    const sec = sectionOf(line)
+    if (sec && !QTY_RE.test(line)) {
+      if (sec !== 'ignore') section = sec
+      category = undefined
+      continue
+    }
+    if (line.startsWith('//') || (line.startsWith('#') && !QTY_RE.test(line))) {
+      category = line.replace(/^\/\/\s*|^#+\s*/, '').trim() || undefined
+      continue
+    }
+    if (!QTY_RE.test(line) && (qtyMode || /\(\d+\)\s*:?$/.test(line) || TYPE_HEADER.test(line))) {
+      // Archidekt/Moxfield category header like "Ramp" or "Creature (25)"
+      category = line.replace(/\s*\(\d+\)\s*:?$/, '').replace(/:$/, '').trim()
+      // A category after the commander block starts the main deck again (Archidekt).
+      if (section === 'commander') section = 'main'
+      continue
+    }
+
     let lineSection = section
-    if (/\*CMDR\*|\[commander\]|\[Commander\{top\}\]/i.test(line)) lineSection = 'commander'
-    line = line.replace(/\*CMDR\*|\*F\*|\*E\*|\[[^\]]*\]|\^[^^]*\^/gi, '').trim()
-    const m = line.match(/^(?:SB:\s*)?(\d+)\s*x?\s+(.+)$/i)
+    if (/\*CMDR\*|\[[^\]]*commander[^\]]*\]/i.test(line)) lineSection = 'commander'
+    if (/\[[^\]]*maybeboard[^\]]*\]/i.test(line)) lineSection = 'maybe'
+    if (/\[[^\]]*sideboard[^\]]*\]/i.test(line)) lineSection = 'side'
+    if (/^SB:/i.test(line)) lineSection = 'side'
+    const bracket = line.match(/\[([^\]{]+)(?:\{[^}]*\})?\]/)
+    const lineCategory = bracket && !/commander|maybeboard|sideboard/i.test(bracket[1]) ? bracket[1].split(',')[0].trim() : category
+
+    line = line
+      .replace(/\*CMDR\*|\*F\*|\*E\*|\*A\*/gi, '')
+      .replace(/\[[^\]]*\]/g, '')
+      .replace(/\^[^^]*\^/g, '')
+      .replace(/\s+#\S.*$/, '')
+      .trim()
+    const m = line.match(QTY_RE)
     let qty = 1
     let rest = line
     if (m) {
@@ -44,11 +113,29 @@ export function parseDeckText(text: string): ParsedLine[] {
       set = sm[2].toLowerCase()
       collector = sm[3]
     }
-    const name = rest.replace(/\s+#.*$/, '').trim()
-    if (!name) continue
-    out.push({ qty, name, set, collector, section: lineSection })
+    const name = rest.replace(/\s*\/\/?\s*/g, ' // ').replace(/\s{2,}/g, ' ').trim()
+    if (!name || qty <= 0) continue
+    out.push({ qty, name, set, collector, section: lineSection, category: lineCategory, block })
   }
   return out
+}
+
+/**
+ * Commander candidates when the list has no explicit commander section:
+ * MTGO-style lists put the commander(s) in a small last block; others list it first.
+ */
+export function commanderCandidates(lines: ParsedLine[]): string[] {
+  if (lines.some((l) => l.section === 'commander')) return lines.filter((l) => l.section === 'commander').map((l) => l.name)
+  const main = lines.filter((l) => l.section === 'main' || l.section === 'side')
+  if (!main.length) return []
+  const lastBlock = Math.max(...main.map((l) => l.block ?? 0))
+  const tail = main.filter((l) => (l.block ?? 0) === lastBlock)
+  const out: string[] = []
+  if (lastBlock > 0 && tail.length <= 2 && tail.every((l) => l.qty === 1)) out.push(...tail.map((l) => l.name))
+  const side = lines.filter((l) => l.section === 'side')
+  if (side.length && side.length <= 2) out.push(...side.map((l) => l.name))
+  out.push(main[0].name)
+  return [...new Set(out)]
 }
 
 export function exportDeckText(commanders: string[], cards: { name: string; qty: number }[], format: 'moxfield' | 'arena' = 'moxfield'): string {
@@ -56,4 +143,65 @@ export function exportDeckText(commanders: string[], cards: { name: string; qty:
     return ['Commander', ...commanders.map((c) => `1 ${c}`), '', 'Deck', ...cards.map((c) => `${c.qty} ${c.name}`)].join('\n')
   }
   return [...commanders.map((c) => `1 ${c} *CMDR*`), ...cards.map((c) => `${c.qty} ${c.name}`)].join('\n')
+}
+
+// ------------------------------------------------------------------ deck URLs
+
+export type DeckSite = 'moxfield' | 'archidekt' | 'edhrec' | 'tappedout' | 'deckstats' | 'mtggoldfish' | 'aetherhub' | 'scryfall' | 'other'
+
+export interface DeckUrlInfo {
+  site: DeckSite
+  url: string
+  label: string
+  /** EDHREC average-deck URLs can be imported directly */
+  edhrec?: { slug: string; variant?: string }
+  /** How to get the list as text on that site */
+  steps: string[]
+}
+
+const SITE_STEPS: Record<DeckSite, { label: string; steps: string[] }> = {
+  moxfield: {
+    label: 'Moxfield',
+    steps: ['Öffne das Deck auf Moxfield.', 'Klicke oben auf „Mehr“ (More) → „Exportieren“ (Export).', 'Wähle „Copy for Moxfield“ oder „Copy Plain Text“ und füge die Liste hier ein.'],
+  },
+  archidekt: {
+    label: 'Archidekt',
+    steps: ['Öffne das Deck auf Archidekt.', 'Klicke auf „Export“ (im Menü über der Deckliste).', 'Kopiere den Text (Format „Text“ oder „Moxfield“) und füge ihn hier ein.'],
+  },
+  tappedout: { label: 'TappedOut', steps: ['Öffne das Deck auf TappedOut.', 'Wähle „Export“ → „Text“ (bzw. „MTGO“).', 'Kopiere die Liste und füge sie hier ein.'] },
+  deckstats: { label: 'Deckstats', steps: ['Öffne das Deck auf Deckstats.', 'Klicke auf „Export“ → „Plain text“.', 'Kopiere die Liste und füge sie hier ein.'] },
+  mtggoldfish: { label: 'MTGGoldfish', steps: ['Öffne das Deck auf MTGGoldfish.', 'Klicke auf „Text“ bzw. „Copy to Clipboard“.', 'Füge die Liste hier ein.'] },
+  aetherhub: { label: 'AetherHub', steps: ['Öffne das Deck auf AetherHub.', 'Klicke auf „Export“ → „Copy as Text“.', 'Füge die Liste hier ein.'] },
+  scryfall: { label: 'Scryfall', steps: ['Öffne das Deck auf Scryfall.', 'Klicke auf „Export“ → „Text“.', 'Füge die Liste hier ein.'] },
+  edhrec: { label: 'EDHREC', steps: ['EDHREC-Durchschnittsdecks können direkt importiert werden.'] },
+  other: { label: 'Webseite', steps: ['Öffne das Deck auf der Seite.', 'Suche nach „Export“ und kopiere die Liste als Text.', 'Füge sie hier ein.'] },
+}
+
+/** Detects a pasted deck URL (instead of a list). */
+export function detectDeckUrl(text: string): DeckUrlInfo | null {
+  const t = text.trim()
+  if (!/^https?:\/\/\S+$/i.test(t) && !/^(www\.)?[a-z0-9-]+\.[a-z]{2,}\/\S*$/i.test(t)) return null
+  let u: URL
+  try {
+    u = new URL(/^https?:/i.test(t) ? t : `https://${t}`)
+  } catch {
+    return null
+  }
+  const host = u.hostname.replace(/^www\./, '')
+  let site: DeckSite = 'other'
+  if (host.endsWith('moxfield.com')) site = 'moxfield'
+  else if (host.endsWith('archidekt.com')) site = 'archidekt'
+  else if (host.endsWith('edhrec.com')) site = 'edhrec'
+  else if (host.endsWith('tappedout.net')) site = 'tappedout'
+  else if (host.endsWith('deckstats.net')) site = 'deckstats'
+  else if (host.endsWith('mtggoldfish.com')) site = 'mtggoldfish'
+  else if (host.endsWith('aetherhub.com')) site = 'aetherhub'
+  else if (host.endsWith('scryfall.com')) site = 'scryfall'
+  const info: DeckUrlInfo = { site, url: u.toString(), label: SITE_STEPS[site].label, steps: SITE_STEPS[site].steps }
+  if (site === 'edhrec') {
+    const m = u.pathname.match(/^\/(?:average-decks|commanders)\/([a-z0-9-]+)(?:\/([a-z0-9-]+))?/)
+    if (m) info.edhrec = { slug: m[1], variant: m[2] }
+    else info.steps = SITE_STEPS.other.steps
+  }
+  return info
 }

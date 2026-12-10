@@ -3,7 +3,7 @@
  */
 import { getCardsByNames, isCommanderEligible, type ScryfallCard } from './scryfall'
 import { edhrecSlug, getAverageDeck } from './edhrec'
-import { parseDeckText } from './deckText'
+import { commanderCandidates, parseDeckText } from './deckText'
 import { toDeckCard, useDecks, type Deck, type DeckCard, type DeckSource } from '@/store/decks'
 import type { DeckSpec } from '@/engine/types'
 
@@ -80,17 +80,23 @@ export async function createDeckFromEdhrec(commanderName: string, variant?: stri
 export async function importDeckFromText(text: string, name?: string): Promise<BuildResult> {
   const lines = parseDeckText(text)
   let commanders = lines.filter((l) => l.section === 'commander').map((l) => l.name)
-  const main = lines.filter((l) => l.section === 'main').map((l) => ({ name: l.name, qty: l.qty }))
+  let main = lines.filter((l) => l.section === 'main' || l.section === 'side').map((l) => ({ name: l.name, qty: l.qty }))
   if (!commanders.length && main.length) {
-    // Guess: first legendary creature in the list if the list has 100 cards and no explicit commander.
-    const { found } = await getCardsByNames(main.slice(0, 1).map((m) => m.name))
-    const first = found[0]
-    if (first && isCommanderEligible(first)) commanders = [first.name]
+    // No explicit commander: MTGO puts it in a small last block / sideboard, others list it first.
+    const candidates = commanderCandidates(lines)
+    const { found } = await getCardsByNames(candidates)
+    const eligible = candidates
+      .map((n) => found.find((c) => c.name.toLowerCase() === n.toLowerCase() || c.card_faces?.[0]?.name.toLowerCase() === n.toLowerCase()))
+      .filter((c): c is ScryfallCard => !!c && isCommanderEligible(c))
+    if (eligible.length) commanders = [eligible[0].name, ...(eligible[1] && eligible[1].name !== eligible[0].name && candidates.length > 1 && candidates.indexOf(eligible[1].name) < candidates.length - 1 ? [eligible[1].name] : [])]
+  } else {
+    main = lines.filter((l) => l.section === 'main').map((l) => ({ name: l.name, qty: l.qty }))
   }
+  const cmdSet = new Set(commanders.map((c) => c.toLowerCase()))
   return buildDeck({
     name: name || (commanders[0] ? `${commanders[0].split(',')[0]} – Import` : 'Importiertes Deck'),
     commanders,
-    cards: main.filter((m) => !commanders.includes(m.name)),
+    cards: main.filter((m) => !cmdSet.has(m.name.toLowerCase())),
     source: 'import',
   })
 }
