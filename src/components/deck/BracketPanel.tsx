@@ -2,6 +2,7 @@
  * Commander bracket of a deck: chip for the editor header + a sheet that explains the estimate,
  * lists the five brackets and lets the owner pick the bracket the deck is meant for.
  */
+import { DeckCardImg } from '@/components/deck/DeckCardImg'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { clsx } from 'clsx'
@@ -251,7 +252,7 @@ export function ComboLine({ combo, cardOf, onJump, extra }: { combo: Pick<DeckCo
 function Thumb({ card, onClick, small }: { card: DeckCard; onClick?: () => void; small?: boolean }) {
   return (
     <button type="button" onClick={onClick} title={card.name} className={clsx('shrink-0 rounded-[4.75%/3.5%] transition hover:-translate-y-0.5 hover:ring-2 hover:ring-gold', small ? 'w-8' : 'w-11')}>
-      {card.image ? <img src={card.image} alt={card.name} loading="lazy" className="card-frame w-full rounded-[4.75%/3.5%] ring-1 ring-black/40" /> : <span className="card-frame block w-full rounded bg-surface-3" />}
+      {card.image ? <DeckCardImg card={card} alt={card.name} loading="lazy" className="card-frame w-full rounded-[4.75%/3.5%] ring-1 ring-black/40" /> : <span className="card-frame block w-full rounded bg-surface-3" />}
     </button>
   )
 }

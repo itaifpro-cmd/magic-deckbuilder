@@ -139,3 +139,9 @@ export function useCustomArtImage(id: string | undefined): { url?: string; face:
   const url = useCustomArtUrl(art ? id : undefined)
   return { url, face: art?.face ?? 0, pending: !!art && !url }
 }
+
+/** Image of a deck entry as the player sees it: the own artwork when it has one (front face), else the given image. */
+export function useDeckCardImage(card: { image?: string; custom?: string } | undefined): string | undefined {
+  const own = useCustomArtImage(card?.custom)
+  return own.url && own.face === 0 ? own.url : card?.image
+}

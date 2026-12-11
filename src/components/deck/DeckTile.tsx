@@ -1,6 +1,7 @@
 /**
  * Deck tile for /decks (cover art, commander card, colours, count, price, warnings, quick actions).
  */
+import { DeckCardImg } from '@/components/deck/DeckCardImg'
 import { memo, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { createPortal } from 'react-dom'
@@ -67,8 +68,8 @@ export const DeckTile = memo(function DeckTile({ deck, index = 0 }: { deck: Deck
         )}
         <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/45 to-black/5" />
         {cmd?.image && (
-          <img
-            src={cmd.image}
+          <DeckCardImg
+            card={cmd}
             alt={cmd.name}
             className="card-frame absolute -bottom-6 right-3 w-[30%] rotate-[4deg] rounded-[4.75%/3.5%] shadow-xl transition duration-300 group-hover:-translate-y-2 group-hover:rotate-[2deg]"
             loading="lazy"

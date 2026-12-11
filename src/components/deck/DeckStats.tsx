@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { DeckCardImg } from '@/components/deck/DeckCardImg'
 import { clsx } from 'clsx'
 import { motion } from 'motion/react'
 import { Sparkles } from 'lucide-react'
@@ -136,7 +137,7 @@ export function DeckStats({ deck }: { deck: Deck }) {
           <div className="mt-3 flex flex-wrap gap-2">
             {gc.map((c) => (
               <div key={c.id} className="w-16" title={c.name}>
-                <img src={c.image} alt={c.name} className="card-frame w-full rounded-[4.75%/3.5%]" />
+                <DeckCardImg card={c} alt={c.name} className="card-frame w-full rounded-[4.75%/3.5%]" />
               </div>
             ))}
           </div>
@@ -148,7 +149,7 @@ export function DeckStats({ deck }: { deck: Deck }) {
         <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
           {top.map((c) => (
             <div key={c.id} className="text-center">
-              <img src={c.image} alt={c.name} className="card-frame w-full rounded-[4.75%/3.5%]" />
+              <DeckCardImg card={c} alt={c.name} className="card-frame w-full rounded-[4.75%/3.5%]" />
               <div className={clsx('mt-1 text-xs tabular-nums')}>{formatMoney(price(c, currency), currency)}</div>
             </div>
           ))}

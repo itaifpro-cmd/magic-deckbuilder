@@ -321,7 +321,7 @@ function SeatCard({
             {deck.commanders[0]?.image && (
               <CardImage
                 favArt={false}
-                card={{ name: deck.commanders[0].name, image: deck.commanders[0].image, backImage: deck.commanders[0].backImage, id: deck.commanders[0].id, typeLine: deck.commanders[0].typeLine }}
+                card={{ name: deck.commanders[0].name, image: deck.commanders[0].image, backImage: deck.commanders[0].backImage, id: deck.commanders[0].id, typeLine: deck.commanders[0].typeLine, custom: deck.commanders[0].custom }}
                 className="w-14 shrink-0"
               />
             )}

@@ -2,6 +2,7 @@
  * Deck editor – all cards as images, grouped and sorted like Dreamborn/Moxfield,
  * every printing variant as its own image with quantity badge.
  */
+import { DeckCardImg } from '@/components/deck/DeckCardImg'
 import { useEffect, useMemo, useState, type DragEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { clsx } from 'clsx'
@@ -315,7 +316,7 @@ function Editor({ deck }: { deck: Deck }) {
               <div className="mt-2 flex flex-wrap gap-2">
                 {gcCards.map(({ card: c, board: b }) => (
                   <button key={`${b}:${c.id}`} type="button" onClick={() => jumpTo(c, b)} className="flex items-center gap-2 rounded-xl bg-surface-2 p-1.5 pr-3 text-left text-xs ring-1 ring-line transition hover:ring-[var(--mark-gc)]">
-                    <img src={c.image} alt="" className="card-frame w-8 rounded-[4.75%/3.5%]" />
+                    <DeckCardImg card={c} alt="" className="card-frame w-8 rounded-[4.75%/3.5%]" />
                     <span className="max-w-[160px] truncate font-medium">{c.name}</span>
                   </button>
                 ))}
@@ -333,7 +334,7 @@ function Editor({ deck }: { deck: Deck }) {
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {w.cards.slice(0, 24).map((c) => (
                       <button key={c.id} type="button" onClick={() => jumpTo(c)} title={`${c.name} – im Deck zeigen`} className="rounded-[4.75%/3.5%] transition hover:-translate-y-0.5 hover:ring-2 hover:ring-gold">
-                        <img src={c.image} alt={c.name} className="card-frame w-10 rounded-[4.75%/3.5%]" />
+                        <DeckCardImg card={c} alt={c.name} className="card-frame w-10 rounded-[4.75%/3.5%]" />
                       </button>
                     ))}
                   </div>
