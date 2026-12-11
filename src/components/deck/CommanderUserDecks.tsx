@@ -1,28 +1,23 @@
 /**
  * Real decks of players for a commander (EDHREC's deck table): date, price, bracket, tags and the
  * card-type mix of every single deck, filterable by bracket / budget / theme and sortable.
- * With the deck proxy (worker/, src/proxy.config.ts) a click opens the full list right here, with
- * images, "Übernehmen" and "Drucken"; without it the list opens on EDHREC (its deck preview is not
+ * With the deck proxy (worker/, src/proxy.config.ts) a click opens the deck in a new tab in the app's
+ * own deck view (/deck/edhrec/:hash); without it the list opens on EDHREC (its deck preview is not
  * available to other sites).
  *
  * Quality filter (on by default): EDHREC has no views or ratings, so it hides what is clearly not a
  * finished, playable deck – incomplete lists and odd land counts. "Meistgesehen" links to Archidekt's
  * search sorted by views (its API does not allow requests from other websites).
  */
-import { useMemo, useState, type ReactNode } from 'react'
-import { useNavigate } from 'react-router'
-import { AnimatePresence, motion } from 'motion/react'
+import { useMemo, useState } from 'react'
 import { clsx } from 'clsx'
-import { ArrowDownWideNarrow, ChevronDown, Download, ExternalLink, Eye, Image as ImageIcon, Layers, LayoutList, Printer, ShieldCheck, Users } from 'lucide-react'
-import { Button } from '@/components/ui/Button'
-import { Chip, Segmented, Spinner } from '@/components/ui/controls'
-import { toast } from '@/components/ui/toast'
+import { ArrowDownWideNarrow, ExternalLink, Eye, Layers, ShieldCheck, SquareArrowOutUpRight, Users } from 'lucide-react'
+import { Chip, Spinner } from '@/components/ui/controls'
 import { useAsync } from '@/hooks/useAsync'
 import { EDHREC_BRACKETS, getCommanderDecks, type EdhrecTag, type EdhrecUserDeck } from '@/lib/edhrec'
 import { bracketInfo } from '@/lib/bracket'
-import { createDeckFromPlayerDeck, getPlayerDeckDetailed, playerDecksInApp } from '@/lib/playerDecks'
-import { DeckImageList, PerRowSlider, formatDecks, usePerRow } from '@/pages/discover/shared'
-import { DeckTextList } from './CommanderDecklists'
+import { playerDeckHref, playerDecksInApp } from '@/lib/playerDecks'
+import { formatDecks } from '@/pages/discover/shared'
 
 type Sort = 'new' | 'cheap' | 'expensive' | 'salt'
 const SORTS: { value: Sort; label: string }[] = [
@@ -32,7 +27,6 @@ const SORTS: { value: Sort; label: string }[] = [
   { value: 'salt', label: 'Salzigste' },
 ]
 const STEP = 30
-type View = 'images' | 'list'
 
 /** A finished, playable list: 98–100 cards besides the commander(s) and a sane land count. */
 export function isPlayableDeck(d: Pick<EdhrecUserDeck, 'types'>): boolean {
@@ -81,17 +75,6 @@ export function CommanderUserDecks({
   const [tag, setTag] = useState('')
   const [quality, setQuality] = useState(true)
   const [shown, setShown] = useState(STEP)
-  const [openHash, setOpenHash] = useState<string | null>(null)
-  const [view, setView] = useState<View>(() => (localStorage.getItem('mf-decklist-view') as View) || 'images')
-  const [perRow, setPerRow] = usePerRow('userdecks', 8)
-  const changeView = (v: View) => {
-    setView(v)
-    try {
-      localStorage.setItem('mf-decklist-view', v)
-    } catch {
-      /* ignore */
-    }
-  }
   const q = useAsync(() => getCommanderDecks(name, variant || undefined), [name, variant])
   const select = (v: string) => {
     setVariant(v)
@@ -146,7 +129,7 @@ export function CommanderUserDecks({
           <p className="mt-0.5 text-sm text-muted">
             Einzelne Decks{numDecks ? ` (insgesamt ${formatDecks(numDecks)})` : ''} der letzten zwei Jahre auf EDHREC.{' '}
             {playerDecksInApp
-              ? 'Ein Klick auf ein Deck zeigt die komplette Liste.'
+              ? 'Ein Klick öffnet das Deck in einem neuen Tab – mit Kartenbildern, Statistik und „In meine Decks“.'
               : 'Die komplette Liste öffnet sich auf EDHREC, dort geht es auch zum Original bei Moxfield oder Archidekt.'}
           </p>
         </div>
@@ -263,22 +246,9 @@ export function CommanderUserDecks({
             </div>
           )}
           <div className="overflow-hidden rounded-xl ring-1 ring-line">
-            {decks.slice(0, shown).map((d, i) =>
-              playerDecksInApp ? (
-                <div key={d.hash} className={clsx(i > 0 && 'border-t border-line/60')}>
-                  <DeckRow d={d} odd={i % 2 === 1} open={openHash === d.hash} onToggle={() => setOpenHash((h) => (h === d.hash ? null : d.hash))} />
-                  <AnimatePresence initial={false}>
-                    {openHash === d.hash && (
-                      <motion.div id={`pdeck-${d.hash}`} initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.2 }} className="overflow-hidden">
-                        <PlayerDeckBody d={d} commander={name} view={view} onView={changeView} perRow={perRow} onPerRow={setPerRow} />
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
-              ) : (
-                <DeckRow key={d.hash} d={d} odd={i % 2 === 1} />
-              ),
-            )}
+            {decks.slice(0, shown).map((d, i) => (
+              <DeckRow key={d.hash} d={d} odd={i % 2 === 1} href={playerDecksInApp ? playerDeckHref(d, name) : undefined} />
+            ))}
           </div>
           {shown < decks.length && (
             <button type="button" onClick={() => setShown((s) => s + STEP)} className="mt-2 w-full rounded-xl bg-surface-2 py-2.5 text-sm text-ink-2 ring-1 ring-line hover:text-ink">
@@ -305,15 +275,17 @@ function dateLabel(iso: string) {
   return new Date(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })
 }
 
-function DeckRow({ d, odd, open, onToggle }: { d: EdhrecUserDeck; odd: boolean; open?: boolean; onToggle?: () => void }) {
+function DeckRow({ d, odd, href }: { d: EdhrecUserDeck; odd: boolean; /** in-app deck page; unset = EDHREC */ href?: string }) {
   const total = TYPES.reduce((s, t) => s + d.types[t.key], 0) || 1
   const mix = TYPES.filter((t) => d.types[t.key] > 0)
-  const cls = clsx(
-    'group grid w-full grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1.5 px-3 py-2.5 text-left text-sm transition hover:bg-white/[.05] md:grid-cols-[110px_96px_90px_minmax(140px,1fr)_minmax(0,1.2fr)_auto]',
-    open ? 'bg-white/[.06]' : odd ? 'bg-white/[.015]' : 'bg-surface/40',
-  )
-  const content: ReactNode = (
-    <>
+  return (
+    <a
+      href={href ?? d.url}
+      target="_blank"
+      rel={href ? 'noopener' : 'noopener noreferrer'}
+      className={clsx('group grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1.5 px-3 py-2.5 text-sm transition hover:bg-white/[.05] md:grid-cols-[110px_96px_90px_minmax(140px,1fr)_minmax(0,1.2fr)_auto]', odd ? 'bg-white/[.015]' : 'bg-surface/40')}
+      title={href ? 'Deck in neuem Tab öffnen' : 'Deckliste auf EDHREC öffnen'}
+    >
       <span className="text-ink-2 md:order-none">{dateLabel(d.date)}</span>
       <span className="md:order-none">
         {d.bracket ? (
@@ -340,111 +312,17 @@ function DeckRow({ d, odd, open, onToggle }: { d: EdhrecUserDeck; odd: boolean; 
         ))}
         {d.salt != null && d.salt > 0 && <span className="text-[11px] text-muted" title="Salt-Summe aller Karten (wie sehr Gegner sie hassen)">Salt {Math.round(d.salt)}</span>}
       </span>
-      {onToggle ? (
-        <span className="hidden items-center gap-1 text-xs text-gold md:flex">
-          {open ? 'Schließen' : 'Deckliste'} <ChevronDown size={13} className={clsx('transition', open && 'rotate-180')} />
-        </span>
-      ) : (
-        <span className="hidden items-center gap-1 text-xs text-gold group-hover:underline md:flex">
-          Deckliste <ExternalLink size={12} />
-        </span>
-      )}
-    </>
-  )
-  if (onToggle)
-    return (
-      <button type="button" onClick={onToggle} aria-expanded={open} aria-controls={`pdeck-${d.hash}`} className={cls} title={open ? 'Deckliste schließen' : 'Deckliste anzeigen'}>
-        {content}
-      </button>
-    )
-  return (
-    <a href={d.url} target="_blank" rel="noopener noreferrer" className={cls} title="Deckliste auf EDHREC öffnen">
-      {content}
+      <span className="hidden items-center gap-1 text-xs text-gold group-hover:underline md:flex">
+        {href ? (
+          <>
+            Deck ansehen <SquareArrowOutUpRight size={12} />
+          </>
+        ) : (
+          <>
+            Deckliste <ExternalLink size={12} />
+          </>
+        )}
+      </span>
     </a>
-  )
-}
-
-/** Full list of one player deck (through the deck proxy), with the same views as the average decks. */
-function PlayerDeckBody({
-  d,
-  commander,
-  view,
-  onView,
-  perRow,
-  onPerRow,
-}: {
-  d: EdhrecUserDeck
-  commander: string
-  view: View
-  onView: (v: View) => void
-  perRow: number
-  onPerRow: (n: number) => void
-}) {
-  const deck = useAsync(() => getPlayerDeckDetailed(d.hash), [d.hash])
-  const navigate = useNavigate()
-  const [busy, setBusy] = useState<'open' | 'print' | null>(null)
-  const take = async (then: 'open' | 'print') => {
-    setBusy(then)
-    try {
-      const { deck: saved, notFound } = await createDeckFromPlayerDeck(d, commander)
-      if (notFound.length) toast.info(`${notFound.length} Karte(n) nicht gefunden: ${notFound.slice(0, 3).join(', ')}${notFound.length > 3 ? ' …' : ''}`)
-      navigate(then === 'print' ? `/decks/${saved.id}/print` : `/decks/${saved.id}`)
-    } catch (e) {
-      toast.error(`Deck konnte nicht übernommen werden (${e instanceof Error ? e.message : 'Fehler'})`)
-    } finally {
-      setBusy(null)
-    }
-  }
-  return (
-    <div className="border-t border-line bg-surface-2/40 p-3">
-      {deck.error ? (
-        <p className="text-sm text-muted">
-          Die Liste konnte nicht geladen werden ({deck.error.message}).{' '}
-          <a href={d.url} target="_blank" rel="noopener noreferrer" className="text-gold hover:underline">
-            Auf EDHREC öffnen
-          </a>
-        </p>
-      ) : !deck.data ? (
-        <div className="flex items-center gap-2 py-4 text-sm text-muted">
-          <Spinner className="h-4 w-4" /> Lade Deckliste …
-        </div>
-      ) : (
-        <>
-          <div className="mb-3 flex flex-wrap items-center gap-2">
-            <span className="mr-auto text-xs text-muted">{deck.data.total} Karten</span>
-            <Segmented<View>
-              value={view}
-              onChange={onView}
-              size="sm"
-              layoutId={`pdeck-view-${d.hash}`}
-              options={[
-                { value: 'images', label: 'Bilder', icon: <ImageIcon size={14} /> },
-                { value: 'list', label: 'Liste', icon: <LayoutList size={14} /> },
-              ]}
-            />
-            {view === 'images' && <PerRowSlider value={perRow} onChange={onPerRow} min={3} max={12} />}
-            <Button size="sm" variant="primary" icon={<Download size={14} />} loading={busy === 'open'} disabled={!!busy} onClick={() => void take('open')}>
-              Übernehmen
-            </Button>
-            <Button size="sm" variant="secondary" icon={<Printer size={14} />} loading={busy === 'print'} disabled={!!busy} onClick={() => void take('print')}>
-              Drucken
-            </Button>
-            {deck.data.sourceUrl && (
-              <a href={deck.data.sourceUrl} target="_blank" rel="noopener noreferrer" className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs text-muted hover:text-ink" title="Originalliste des Spielers">
-                Original <ExternalLink size={12} />
-              </a>
-            )}
-            <a href={d.url} target="_blank" rel="noopener noreferrer" className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs text-muted hover:text-ink">
-              EDHREC <ExternalLink size={12} />
-            </a>
-          </div>
-          {view === 'images' ? (
-            <DeckImageList groups={deck.data.groups} perRow={perRow} commanderIds={deck.data.commanderIds} commanderNames={deck.data.commanderNames} />
-          ) : (
-            <DeckTextList groups={[{ header: 'Commander', cards: deck.data.commanders.map((name) => ({ name, qty: 1, id: deck.data!.commanderIds[deck.data!.commanderNames.indexOf(name)] })) }, ...deck.data.groups]} />
-          )}
-        </>
-      )}
-    </div>
   )
 }

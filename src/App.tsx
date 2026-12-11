@@ -18,6 +18,7 @@ const CommanderBrowse = lazy(() => import('@/pages/commander/CommanderBrowse'))
 const CommanderDetail = lazy(() => import('@/pages/commander/CommanderDetail'))
 const DecksPage = lazy(() => import('@/pages/decks/DecksPage'))
 const DeckEditor = lazy(() => import('@/pages/decks/DeckEditor'))
+const PlayerDeckPage = lazy(() => import('@/pages/decks/PlayerDeckPage'))
 const NewsPage = lazy(() => import('@/pages/news/NewsPage'))
 const SetDetail = lazy(() => import('@/pages/sets/SetDetail'))
 const CardsPage = lazy(() => import('@/pages/cards/CardsPage'))
@@ -79,6 +80,7 @@ function ShellRoutes() {
           <Route path="/sets/:code" element={<SetDetail />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/s/:id" element={<SharedDeckPage />} />
+          <Route path="/deck/edhrec/:hash" element={<PlayerDeckPage />} />
           <Route path="*" element={<Home />} />
         </Routes>
       </Suspense>

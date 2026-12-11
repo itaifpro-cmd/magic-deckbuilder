@@ -57,7 +57,22 @@ export function BracketBadge({ state, className }: { state: BracketState; classN
   )
 }
 
-export function BracketSheet({ deck, state, open, onClose, onJump }: { deck: Deck; state: BracketState; open: boolean; onClose: () => void; onJump?: (c: DeckCard) => void }) {
+export function BracketSheet({
+  deck,
+  state,
+  open,
+  onClose,
+  onJump,
+  readOnly,
+}: {
+  deck: Deck
+  state: BracketState
+  open: boolean
+  onClose: () => void
+  onJump?: (c: DeckCard) => void
+  /** someone else's deck: show the estimate only, no target to choose */
+  readOnly?: boolean
+}) {
   const updateDeck = useDecks((s) => s.updateDeck)
   const { estimate, target, conflicts, combosLoading, combosFailed, signals } = state
   const setTarget = (n: BracketLevel | undefined) => updateDeck(deck.id, { bracket: n })
@@ -105,6 +120,7 @@ export function BracketSheet({ deck, state, open, onClose, onJump }: { deck: Dec
         </section>
 
         {/* ------------------------------------------------ target */}
+        {!readOnly && (
         <section>
           <div className="mb-2 flex flex-wrap items-end justify-between gap-2">
             <div>
@@ -153,6 +169,7 @@ export function BracketSheet({ deck, state, open, onClose, onJump }: { deck: Dec
             })}
           </div>
         </section>
+        )}
 
         {/* ------------------------------------------------ conflicts */}
         {target && (
