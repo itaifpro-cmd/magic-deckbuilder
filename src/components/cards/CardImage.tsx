@@ -107,6 +107,15 @@ export const CardImage = memo(function CardImage({
   const markOn = useSettings((s) => s.markCards)
   const cardStatus = useStatusOf(card.name, card.scryfall)
   if (!onClick && detail) onClick = () => useUi.getState().openCard(card.scryfall ?? { name: card.name, id: card.id })
+  if (onClick && fav) {
+    // a click on a favourite print should open that print, even if the handler passes on the original card
+    const inner = onClick
+    const shownId = fav.id
+    onClick = () => {
+      useUi.getState().noteShownPrint(card.name, shownId)
+      inner()
+    }
+  }
 
   return (
     <figure className={clsx('group relative m-0 flex flex-col gap-1.5', className)}>

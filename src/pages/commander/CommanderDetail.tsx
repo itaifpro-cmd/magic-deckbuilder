@@ -22,6 +22,7 @@ import { FranchisePicker } from '@/components/search/FilterPanel'
 import { useAsync } from '@/hooks/useAsync'
 import { EDHREC_BRACKETS, commanderCardLists, edhrecSlug, getAverageDeckDetailed, getCommanderPage, type EdhrecCommanderPage } from '@/lib/edhrec'
 import { cardImage, getCardsByNames, imageById, type Color } from '@/lib/scryfall'
+import { useFavArt } from '@/store/prints'
 import { cardLinks, deckLinks, type ExternalLink as LinkItem } from '@/lib/links'
 import { getFranchise } from '@/lib/franchises'
 import { applyCoverageToDeck, franchiseCoverage, type Coverage } from '@/lib/franchiseCoverage'
@@ -76,6 +77,8 @@ export default function CommanderDetail() {
     )
 
   const cardId = page?.cardId ?? deck?.commanderIds[0]
+  // the header image shows the favourite print (CardImage) – the blurred background follows it
+  const favPrint = useFavArt(name, cardId)
   const identity = (page?.colorIdentity ?? []) as Color[]
   const bracketTotal = Object.values(page?.bracketCounts ?? {}).reduce((a, b) => a + b, 0)
 
@@ -85,7 +88,7 @@ export default function CommanderDetail() {
 
       {/* ---------------------------------------------------------------- hero */}
       <header className="relative mb-8 overflow-hidden rounded-3xl border border-line bg-surface">
-        {cardId && <img src={imageById(cardId, 'art_crop')} alt="" className="absolute inset-0 h-full w-full scale-110 object-cover opacity-25 blur-2xl" />}
+        {cardId && <img src={favPrint?.art ?? imageById(cardId, 'art_crop')} alt="" className="absolute inset-0 h-full w-full scale-110 object-cover opacity-25 blur-2xl" />}
         <div className="absolute inset-0 bg-gradient-to-r from-bg via-bg/85 to-bg/40" />
         <div className="relative flex flex-col gap-6 p-5 md:flex-row md:p-8">
           <div className="mx-auto w-52 shrink-0 md:mx-0 md:w-60">
