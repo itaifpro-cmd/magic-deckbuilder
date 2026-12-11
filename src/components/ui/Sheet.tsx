@@ -16,6 +16,7 @@ export function Sheet({
   footer,
   side = 'right',
   wide = false,
+  full = false,
 }: {
   open: boolean
   onClose: () => void
@@ -24,6 +25,8 @@ export function Sheet({
   footer?: ReactNode
   side?: 'right' | 'center'
   wide?: boolean
+  /** large centered window on desktop (big previews), full-height sheet on mobile */
+  full?: boolean
 }) {
   useEffect(() => {
     if (!open) return
@@ -55,7 +58,9 @@ export function Sheet({
               'glass absolute flex max-h-[88dvh] flex-col border-white/10 shadow-2xl',
               // mobile: bottom sheet
               'inset-x-0 bottom-0 rounded-t-3xl border-t',
-              side === 'right'
+              full
+                ? 'h-[94dvh] max-h-[94dvh] md:inset-auto md:left-1/2 md:top-1/2 md:h-[min(940px,94dvh)] md:w-[min(1440px,96vw)] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-2xl md:border'
+                : side === 'right'
                 ? clsx('md:inset-y-3 md:left-auto md:right-3 md:max-h-none md:rounded-2xl md:border', wide ? 'md:w-[640px]' : 'md:w-[420px]')
                 : clsx('md:inset-x-auto md:bottom-auto md:left-1/2 md:top-1/2 md:max-h-[85dvh] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-2xl md:border', wide ? 'md:w-[760px]' : 'md:w-[520px]'),
             )}

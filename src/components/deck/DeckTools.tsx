@@ -2,11 +2,13 @@
  * Deck-Werkzeuge: bulk changes to the printings of a whole deck, always with a before/after
  * preview (per card: switch version, (de)select) and one-click undo.
  *   Favoriten · Franchise · Besondere Rahmen · Neueste · Original · Günstigste
+ * Plus: "Alle Karten durchklicken" (print picker card by card, pausable) and
+ * "Deck-Artworks als Favoriten" (save every printing of the deck as favourite).
  */
 import { useEffect, useMemo, useState } from 'react'
 import { clsx } from 'clsx'
 import { motion } from 'motion/react'
-import { ArrowRight, Check, ChevronLeft, ChevronRight, Clock, Coins, History, Library, Search, Sparkles, Star, type LucideIcon } from 'lucide-react'
+import { ArrowRight, Check, ChevronLeft, ChevronRight, Clock, Coins, History, Images, Library, Play, RotateCcw, Search, Sparkles, Star, StarOff, type LucideIcon } from 'lucide-react'
 import { Sheet } from '@/components/ui/Sheet'
 import { Button } from '@/components/ui/Button'
 import { SearchInput, Spinner, Toggle } from '@/components/ui/controls'
@@ -16,7 +18,9 @@ import { FRANCHISES, isSecretLairOnly, type Franchise } from '@/lib/franchises'
 import { printsByQuery, printsInFranchise } from '@/lib/prints'
 import { cardImage, getCardsByIdentifiers, priceEur, type ScryfallCard } from '@/lib/scryfall'
 import { useDecks, type Board, type Deck, type DeckCard } from '@/store/decks'
-import { usePrints } from '@/store/prints'
+import { usePrints, useFavPrintIds } from '@/store/prints'
+import { useCardHover } from '@/components/cards/CardPreview'
+import { ensureArtCounts, resumeWalk, usePrintPicker, useWalkProgress, walkItems } from './printPickerStore'
 
 interface Row {
   key: string
@@ -31,7 +35,7 @@ interface Row {
 const isLand = (c: DeckCard) => /\bLand\b/.test(c.typeLine)
 const isBasic = (c: DeckCard) => /\bBasic\b/.test(c.typeLine)
 
-type ToolId = 'favorites' | 'franchise' | 'special' | 'newest' | 'original' | 'cheapest'
+type ToolId = 'favorites' | 'franchise' | 'special' | 'newest' | 'original' | 'cheapest' | 'saveFavs'
 interface Tool {
   id: ToolId
   label: string
@@ -54,6 +58,7 @@ const TOOLS: Tool[] = [
   { id: 'special', label: 'Besondere Rahmen', desc: 'Randlos, Showcase, Extended oder Full Art, wo es sie gibt.', icon: Sparkles, keep: true, skipBasics: true, query: '(is:borderless or is:showcase or is:extendedart or is:fullart) game:paper', done: 'auf besondere Rahmen umgestellt' },
   { id: 'newest', label: 'Neueste Drucke', desc: 'Moderner Rahmen, aktuelle Artworks – der jeweils neueste Papier-Druck.', icon: Clock, keep: false, skipBasics: true, query: 'game:paper -is:promo', sort: (a, b) => byDate(b, a), done: 'auf neueste Drucke umgestellt' },
   { id: 'original', label: 'Original-Drucke', desc: 'Retro: die allererste Version jeder Karte.', icon: History, keep: false, skipBasics: true, query: 'game:paper', sort: byDate, done: 'auf Original-Drucke umgestellt' },
+  { id: 'saveFavs', label: 'Deck-Artworks als Favoriten', desc: 'Alle Versionen, die gerade im Deck sind, als Lieblingsversion merken.', icon: Star, keep: true, done: 'als Favoriten gespeichert' },
   { id: 'cheapest', label: 'Günstigste Drucke', desc: 'Für echte Karten: die jeweils billigste Version laut Cardmarket-Preis.', icon: Coins, keep: false, skipBasics: true, query: 'game:paper', sort: (a, b) => (priceEur(a) ?? 1e9) - (priceEur(b) ?? 1e9), done: 'auf günstigste Drucke umgestellt' },
 ]
 
@@ -168,7 +173,7 @@ export function DeckTools({ open, onClose, deck }: { open: boolean; onClose: () 
     setRows(null)
     setError(null)
   }
-  const ready = !!tool && (tool.id !== 'franchise' || !!franchise)
+  const ready = !!tool && tool.id !== 'saveFavs' && (tool.id !== 'franchise' || !!franchise)
   const where = franchise ? `in ${franchise.name}` : tool?.id === 'favorites' ? 'als Favorit' : 'passend'
 
   const update = (key: string, patch: Partial<Row>) => setRows((rs) => rs?.map((r) => (r.key === key ? { ...r, ...patch } : r)) ?? null)
@@ -177,7 +182,7 @@ export function DeckTools({ open, onClose, deck }: { open: boolean; onClose: () 
     <Sheet
       open={open}
       onClose={onClose}
-      wide
+      full
       title={
         tool ? (
           <span className="flex items-center gap-2">
@@ -205,12 +210,13 @@ export function DeckTools({ open, onClose, deck }: { open: boolean; onClose: () 
       {!tool && (
         <div className="space-y-3">
           <p className="text-sm text-ink-2">Ändere die Versionen aller Karten auf einmal. Du siehst vorher jede Änderung, kannst pro Karte eine andere Version wählen oder sie abwählen – und alles mit einem Klick rückgängig machen.</p>
-          <div className="grid gap-2 sm:grid-cols-2">
+          <WalkCard deck={deck} onStart={onClose} />
+          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
             {TOOLS.map((t) => (
               <button
                 key={t.id}
                 type="button"
-                onClick={() => (t.id === 'franchise' ? setTool(t) : run(t))}
+                onClick={() => (t.id === 'franchise' || t.id === 'saveFavs' ? setTool(t) : run(t))}
                 className="group flex items-start gap-3 rounded-xl bg-surface-2 p-3 text-left ring-1 ring-line transition hover:bg-surface-3 hover:ring-gold/40"
               >
                 <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-gold/10 text-gold ring-1 ring-gold/25">
@@ -237,7 +243,7 @@ export function DeckTools({ open, onClose, deck }: { open: boolean; onClose: () 
             list.length ? (
               <section key={label}>
                 <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">{label}</h4>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
                   {list.map((f) => (
                     <button
                       key={f.id}
@@ -265,6 +271,8 @@ export function DeckTools({ open, onClose, deck }: { open: boolean; onClose: () 
           )}
         </div>
       )}
+
+      {tool?.id === 'saveFavs' && <SaveFavorites deck={deck} onDone={onClose} />}
 
       {ready && progress && (
         <div className="flex flex-col items-center gap-3 py-16 text-sm text-muted">
@@ -297,62 +305,208 @@ export function DeckTools({ open, onClose, deck }: { open: boolean; onClose: () 
               Keine passenden Versionen gefunden{skipLands && rows.length ? ' (Länder sind ausgenommen)' : ''}.
             </div>
           )}
-          <div className="grid grid-cols-1 gap-2.5">
-            {visible.map((r, i) => {
-              const to = r.options[r.pick]
-              return (
-                <motion.div
-                  key={r.key}
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: Math.min(i, 20) * 0.015 }}
-                  className={clsx('flex items-center gap-3 rounded-xl p-2.5 ring-1 transition', r.checked && !r.already ? 'bg-gold/5 ring-gold/30' : 'bg-surface-2 ring-line')}
-                >
-                  <button
-                    type="button"
-                    disabled={r.already}
-                    onClick={() => update(r.key, { checked: !r.checked })}
-                    className={clsx('grid h-5 w-5 shrink-0 place-items-center rounded-md ring-1', r.checked && !r.already ? 'bg-gold text-bg ring-gold' : 'ring-line-strong', r.already && 'opacity-40')}
-                    aria-label={r.checked ? 'Abwählen' : 'Auswählen'}
-                  >
-                    {r.checked && !r.already && <Check size={14} strokeWidth={3} />}
-                  </button>
-                  <img src={r.from.image} alt={r.from.name} className={clsx('card-frame w-[72px] rounded-[4.75%/3.5%] sm:w-20', r.checked && !r.already && 'opacity-60')} loading="lazy" />
-                  <ArrowRight size={16} className="shrink-0 text-muted" />
-                  <div className="relative">
-                    <img src={cardImage(to, 'normal')} alt={to.name} className="card-frame w-[72px] rounded-[4.75%/3.5%] sm:w-20" loading="lazy" />
-                    {r.options.length > 1 && (
-                      <div className="absolute inset-x-0 bottom-1 flex justify-between px-0.5">
-                        <button type="button" className="grid h-6 w-6 place-items-center rounded-full bg-black/70 text-white" aria-label="Vorherige Version" onClick={() => update(r.key, { pick: (r.pick - 1 + r.options.length) % r.options.length, checked: true })}>
-                          <ChevronLeft size={14} />
-                        </button>
-                        <button type="button" className="grid h-6 w-6 place-items-center rounded-full bg-black/70 text-white" aria-label="Nächste Version" onClick={() => update(r.key, { pick: (r.pick + 1) % r.options.length, checked: true })}>
-                          <ChevronRight size={14} />
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1 text-xs">
-                    <div className="truncate text-sm font-medium">{r.from.name}</div>
-                    <div className="mt-1 flex items-center gap-1.5 text-muted">
-                      <SetIcon code={r.from.set} rarity={r.from.rarity} size={13} />
-                      {r.from.set.toUpperCase()} #{r.from.collector}
-                    </div>
-                    <div className="mt-0.5 flex items-center gap-1.5 text-ink-2">
-                      <SetIcon code={to.set} rarity={to.rarity} size={13} />
-                      <span className="truncate">{to.set_name}</span>
-                    </div>
-                    <div className="mt-0.5 text-muted">
-                      {r.already ? (franchise ? 'Bereits in diesem Franchise' : 'Passt schon') : r.options.length > 1 ? `${r.pick + 1} / ${r.options.length} Versionen` : '1 Version'}
-                      {r.board === 'commander' && ' · Commander'}
-                    </div>
-                  </div>
-                </motion.div>
-              )
-            })}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+            {visible.map((r, i) => (
+              <SwapTile
+                key={r.key}
+                r={r}
+                i={i}
+                franchise={!!franchise}
+                onToggle={() => update(r.key, { checked: !r.checked })}
+                onStep={(d) => update(r.key, { pick: (r.pick + d + r.options.length) % r.options.length, checked: true })}
+              />
+            ))}
           </div>
         </div>
       )}
     </Sheet>
+  )
+}
+
+/** One card of a bulk tool: current version → new version, both big enough to judge the artwork. */
+function SwapTile({ r, i, franchise, onToggle, onStep }: { r: Row; i: number; franchise: boolean; onToggle: () => void; onStep: (d: 1 | -1) => void }) {
+  const to = r.options[r.pick]
+  const on = r.checked && !r.already
+  const hoverFrom = useCardHover({ name: r.from.name, image: r.from.image })
+  const hoverTo = useCardHover({ name: to.name, image: cardImage(to, 'normal') })
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: Math.min(i, 20) * 0.015 }}
+      className={clsx('flex flex-col gap-2.5 rounded-2xl p-3 ring-1 transition', on ? 'bg-gold/5 ring-gold/35' : 'bg-surface-2 ring-line')}
+    >
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          disabled={r.already}
+          onClick={onToggle}
+          className={clsx('grid h-5 w-5 shrink-0 place-items-center rounded-md ring-1', on ? 'bg-gold text-bg ring-gold' : 'ring-line-strong', r.already && 'opacity-40')}
+          aria-label={r.checked ? 'Abwählen' : 'Auswählen'}
+        >
+          {on && <Check size={14} strokeWidth={3} />}
+        </button>
+        <span className="min-w-0 flex-1 truncate text-sm font-semibold">{r.from.name}</span>
+        <span className="shrink-0 text-[11px] text-muted">
+          {r.already ? (franchise ? 'Bereits im Franchise' : 'Passt schon') : r.options.length > 1 ? `${r.pick + 1} / ${r.options.length}` : '1 Version'}
+          {r.board === 'commander' && ' · Commander'}
+        </span>
+      </div>
+      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+        <button type="button" onClick={onToggle} disabled={r.already} {...hoverFrom} className="block">
+          <img src={r.from.image} alt={`${r.from.name} – jetzt`} className={clsx('card-frame w-full rounded-[4.75%/3.5%] transition', on && 'opacity-50 saturate-50')} loading="lazy" />
+        </button>
+        <ArrowRight size={18} className={on ? 'text-gold' : 'text-muted'} />
+        <div className="relative" {...hoverTo}>
+          <img src={cardImage(to, 'normal')} alt={`${to.name} – neu`} className={clsx('card-frame w-full rounded-[4.75%/3.5%] ring-2 transition', on ? 'ring-gold shadow-[var(--shadow-glow)]' : 'ring-transparent')} loading="lazy" />
+          {r.options.length > 1 && (
+            <div className="absolute inset-x-0 bottom-1.5 flex justify-between px-1">
+              <button type="button" className="grid h-8 w-8 place-items-center rounded-full bg-black/75 text-white ring-1 ring-white/15 hover:bg-black/90" aria-label="Vorherige Version" onClick={() => onStep(-1)}>
+                <ChevronLeft size={16} />
+              </button>
+              <button type="button" className="grid h-8 w-8 place-items-center rounded-full bg-black/75 text-white ring-1 ring-white/15 hover:bg-black/90" aria-label="Nächste Version" onClick={() => onStep(1)}>
+                <ChevronRight size={16} />
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="grid grid-cols-[1fr_auto_1fr] gap-2 text-[11px] leading-tight">
+        <div className="flex min-w-0 items-center gap-1.5 text-muted">
+          <SetIcon code={r.from.set} rarity={r.from.rarity} size={13} />
+          <span className="truncate">{r.from.setName ?? r.from.set.toUpperCase()}</span>
+        </div>
+        <span className="w-[18px]" />
+        <div className="flex min-w-0 items-center gap-1.5 text-ink-2">
+          <SetIcon code={to.set} rarity={to.rarity} size={13} />
+          <span className="truncate" title={to.set_name}>{to.set_name}</span>
+        </div>
+      </div>
+    </motion.div>
+  )
+}
+
+/** Start or resume the card-by-card walkthrough through the print picker. */
+function WalkCard({ deck, onStart }: { deck: Deck; onStart: () => void }) {
+  const saved = useWalkProgress((s) => s.byDeck[deck.id])
+  const [basics, setBasics] = useState(false)
+  const [onlyUnseen, setOnlyUnseen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const start = async () => {
+    setBusy(true)
+    const opts = { basics, onlyUnseen }
+    // learn which cards have more than one artwork first, so single-art cards are skipped
+    await ensureArtCounts(walkItems(deck, opts).map((it) => it.oracleId))
+    setBusy(false)
+    const items = walkItems(deck, opts)
+    if (!items.length) {
+      toast.success(onlyUnseen ? 'Alle Karten sind schon angeschaut' : 'Keine Karte mit mehreren Artworks gefunden')
+      return
+    }
+    useWalkProgress.getState().set(deck.id, null)
+    onStart()
+    usePrintPicker.getState().startWalk(deck.id, items, 0, opts)
+  }
+  return (
+    <div className="rounded-2xl bg-gradient-to-br from-gold/12 via-surface-2 to-surface-2 p-4 ring-1 ring-gold/30">
+      <div className="flex flex-wrap items-start gap-3">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gold/15 text-gold ring-1 ring-gold/30">
+          <Images size={20} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="font-semibold">Alle Karten durchklicken</div>
+          <p className="mt-0.5 text-sm text-ink-2">
+            Karte für Karte alle Artworks ansehen und eins wählen – danach kommt direkt die nächste Karte. Pausieren geht jederzeit (Esc), weiter geht es an derselben Stelle.
+          </p>
+        </div>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2">
+        <Toggle checked={basics} onChange={setBasics} label="Standardländer einbeziehen" />
+        <Toggle checked={onlyUnseen} onChange={setOnlyUnseen} label="Nur noch nicht angeschaute" />
+        <div className="ml-auto flex flex-wrap gap-2">
+          {saved && (
+            <Button
+              variant="primary"
+              icon={<Play size={16} />}
+              onClick={() => {
+                onStart()
+                resumeWalk(deck)
+              }}
+            >
+              Fortsetzen · {saved.index + 1}/{saved.total}
+            </Button>
+          )}
+          <Button variant={saved ? undefined : 'primary'} icon={busy ? <Spinner /> : saved ? <RotateCcw size={16} /> : <Play size={16} />} disabled={busy} onClick={() => void start()}>
+            {saved ? 'Von vorn' : 'Starten'}
+          </Button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Save every printing of the deck as favourite ("Lieblingsversion"). */
+function SaveFavorites({ deck, onDone }: { deck: Deck; onDone: () => void }) {
+  const favIds = useFavPrintIds()
+  const [basics, setBasics] = useState(false)
+  const [preferred, setPreferred] = useState(true)
+  const cards = useMemo(() => {
+    const seen = new Set<string>()
+    return [...deck.commanders, ...deck.cards].filter((c) => (basics || !isBasic(c)) && !seen.has(c.id) && !!seen.add(c.id))
+  }, [deck, basics])
+  const fresh = cards.filter((c) => !favIds.has(c.id))
+  const save = () => {
+    const prints = usePrints.getState()
+    const snapshot = structuredClone(prints.favs)
+    for (const c of cards) {
+      if (!prints.isFav(c.id)) usePrints.getState().toggle(c)
+      if (preferred) usePrints.getState().makePreferred(c.name, c.id)
+    }
+    toast.success(`${fresh.length} Artworks als Favoriten gespeichert`, {
+      label: 'Rückgängig',
+      onClick: () => usePrints.setState({ favs: snapshot }),
+    })
+    onDone()
+  }
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-ink-2">
+        Merkt dir jede Version, die gerade im Deck ist, als Favorit. Favoriten stehen im Versions-Picker oben und werden beim Hinzufügen und Importieren automatisch gewählt.
+      </p>
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl bg-surface-2 p-3 ring-1 ring-line">
+        <div className="text-sm">
+          <Star size={14} className="mr-1 inline fill-gold text-gold" />
+          {fresh.length} neu · {cards.length - fresh.length} schon Favorit
+        </div>
+        <Toggle checked={basics} onChange={setBasics} label="Standardländer einbeziehen" />
+        <Toggle checked={preferred} onChange={setPreferred} label="Als bevorzugte Version setzen" />
+        <Button className="ml-auto" variant="primary" icon={<Star size={16} />} disabled={!cards.length || (!fresh.length && !preferred)} onClick={save}>
+          {fresh.length ? `${fresh.length} als Favorit speichern` : 'Als bevorzugt setzen'}
+        </Button>
+      </div>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3 md:grid-cols-[repeat(auto-fill,minmax(180px,1fr))]">
+        {cards.map((c) => (
+          <FavTile key={c.id} card={c} fav={favIds.has(c.id)} />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function FavTile({ card, fav }: { card: DeckCard; fav: boolean }) {
+  const hover = useCardHover({ name: card.name, image: card.image })
+  return (
+    <div className="flex flex-col gap-1">
+      <div {...hover} className="card-frame relative overflow-hidden rounded-[4.75%/3.5%] bg-surface-2">
+        <img src={card.image} alt={card.name} loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
+        <span className={clsx('absolute right-1.5 top-1.5 grid h-7 w-7 place-items-center rounded-full bg-black/65 backdrop-blur', !fav && 'opacity-80')}>
+          {fav ? <Star size={14} className="fill-gold text-gold" /> : <StarOff size={14} className="text-white/70" />}
+        </span>
+      </div>
+      <div className="flex items-center gap-1.5 px-0.5 text-[11px] text-muted">
+        <SetIcon code={card.set} rarity={card.rarity} size={12} />
+        <span className="truncate">{card.setName ?? card.set.toUpperCase()} #{card.collector}</span>
+      </div>
+    </div>
   )
 }
