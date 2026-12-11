@@ -7,7 +7,7 @@ Commander-Decks bauen, Commander entdecken und **gegen KI-Gegner spielen** – a
 - **Commander & Karten entdecken** – live aus Scryfall (immer aktuelle Sets und Karten), Beliebtheit, Durchschnittsdecks und echte Spieler-Decks von EDHREC.
 - **Karten-Bibliothek** – alle Karten wie im Deck-Editor gruppiert (Typ, Manawert, Farbe, Seltenheit), mit Kategorien Top-Karten, Game Changer, Mana & Ramp, Länder, Combos, Salzigste, Gebannt, Companions, Tags & Themen und Neu. Kartendetails mit EDHREC-Statistiken (Inklusion, Commander, Combos, ähnliche Karten, Preise).
 - **Deckbuilder** – Karten per Drag & Drop, Statistiken, Mana-Kurve, Bracket aus den Karten erkannt (Game Changer, Landzerstörung, Extra-Züge, Combos) und einstellbar, Empfehlungen und Cut-Kandidaten, Probehand, Import und Export (Moxfield, Archidekt, Arena).
-- **Spielen** – Commander mit 2–4 Spielern gegen KI-Gegner mit eigener Persönlichkeit. Regeln werden automatisch angewendet, alles per Drag & Drop. Spielstände werden lokal gespeichert, du kannst also jederzeit weiterspielen.
+- **Spielen** – Commander mit 2–4 Spielern gegen KI-Gegner mit eigener Persönlichkeit. Regeln werden automatisch angewendet, alles per Drag & Drop. Braucht ein Konto; Spielstände liegen auf dem Gerät, du kannst also jederzeit weiterspielen.
 - **News & Sets** – aktuelle Meldungen, kommende Sets, Bannliste und Game Changers.
 
 ## Entwicklung
@@ -36,7 +36,7 @@ Die App nutzt Hash-Routing und relative Pfade, läuft also auf jedem statischen 
 Optional. Ein kleiner Cloudflare Worker (`worker/`) liest die Kartenlisten einzelner EDHREC-Spieler-Decks, damit sie direkt in der App angezeigt werden. Workflow `.github/workflows/worker.yml` deployt ihn, sobald die Secrets `CLOUDFLARE_API_TOKEN` und `CLOUDFLARE_ACCOUNT_ID` gesetzt sind; die App findet ihn über die Variable `VITE_DECK_PROXY_URL`. Einrichtung: [`worker/README.md`](worker/README.md).
 
 ### Firebase (Konten, Sync, Teilen, Hosting)
-Optional. Ohne Konfiguration läuft alles lokal. Einrichtung Schritt für Schritt: [`FIREBASE.md`](FIREBASE.md).
+Nötig zum Speichern: Decks, Lieblingsdrucke, Favoriten, Spielen und eigene Artworks gibt es nur mit Konto. Ohne Konfiguration kann man nur ansehen und Decks ausprobieren. Einrichtung Schritt für Schritt: [`FIREBASE.md`](FIREBASE.md).
 Workflow `.github/workflows/firebase.yml` deployt App + `firestore.rules`, sobald das Secret `FIREBASE_SERVICE_ACCOUNT` gesetzt ist.
 
 ## Architektur

@@ -25,6 +25,7 @@ import { Spinner } from '@/components/ui/controls'
 import { ErrorState } from '@/components/ui/ErrorState'
 import { toast } from '@/components/ui/toast'
 import { useCardHover } from '@/components/cards/CardPreview'
+import { NEEDS_ACCOUNT, requireAccount } from '@/lib/account/gate'
 
 const TONE: Record<string, string> = {
   gold: 'bg-gold/15 text-gold-2 ring-gold/30',
@@ -179,6 +180,7 @@ function PickerBody({ target, walk, onClose }: { target: PrintPickerTarget; walk
   const apply = useCallback(
     (p: ScryfallCard) => {
       if (browse || !deck) {
+        if (!requireAccount(NEEDS_ACCOUNT.prints)) return
         const on = toggleFav(p)
         toast.success(on ? `★ Favorit: ${p.set_name}` : `Favorit entfernt: ${p.set_name}`)
         return

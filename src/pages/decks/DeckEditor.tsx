@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState, type DragEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { clsx } from 'clsx'
 import { motion } from 'motion/react'
-import { AlertTriangle, ArrowDownWideNarrow, ArrowUpNarrowWide, BarChart3, ChevronDown, Copy, Crown, Download, Layers, MoreHorizontal, Pencil, Plus, Printer, Search, Shuffle, SlidersHorizontal, Swords, Trash2, Wand2, Images, X, Share2, Save, Check, CloudOff, Loader2, Zap } from 'lucide-react'
+import { AlertTriangle, ArrowDownWideNarrow, ArrowUpNarrowWide, BarChart3, ChevronDown, Copy, Crown, Download, Layers, MoreHorizontal, Pencil, Plus, Printer, Search, Shuffle, SlidersHorizontal, Swords, Trash2, Wand2, Images, X, Share2, Save, CloudOff, Zap } from 'lucide-react'
 import { Page } from '@/components/layout/AppShell'
 import { Button, IconButton } from '@/components/ui/Button'
 import { Chip, EmptyState, Segmented } from '@/components/ui/controls'
@@ -30,10 +30,10 @@ import { useDeckBracket } from '@/lib/bracket'
 import { CardSearch, CARD_DRAG_MIME } from '@/components/search/CardSearch'
 import { useDecks, deckColorIdentity, deckCount, deckPrice, boardList, type Board, type Deck, type DeckCard } from '@/store/decks'
 import { useSettings } from '@/store/settings'
-import { useAuth } from '@/store/auth'
 import { loadSetMap } from '@/lib/prints'
 import type { ScryfallCard } from '@/lib/scryfall'
 import { cardStatusOf, useCardStatus } from '@/lib/cardStatus'
+import { NEEDS_ACCOUNT, requireAccount, useHasAccount } from '@/lib/account/gate'
 
 const SIZE_KEY = 'mf-deck-card-size'
 const VIEW_KEY = 'mf-deck-view'
@@ -223,7 +223,7 @@ function Editor({ deck }: { deck: Deck }) {
             <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
               <span className={clsx('rounded-full px-3 py-1 font-semibold ring-1', count === 100 ? 'bg-success/10 text-success ring-success/30' : 'bg-white/5 text-ink-2 ring-line')}>{count}/100</span>
               <span className="rounded-full bg-white/5 px-3 py-1 text-ink-2 ring-1 ring-line">{formatMoney(deckPrice(deck, currency), currency)}</span>
-              <SaveState updatedAt={deck.updatedAt} />
+              <SaveState />
               <BracketChip state={bracket} onOpen={() => setBracketOpen(true)} />
               <button
                 onClick={() => setGcOpen((v) => !v)}
@@ -533,60 +533,25 @@ function Editor({ deck }: { deck: Deck }) {
 }
 
 /** Stable key for printing variants of the same name within a group. */
-/** Deck changes are written instantly (local + cloud sync); this makes that visible. */
-function SaveState({ updatedAt }: { updatedAt: number }) {
-  const user = useAuth((s) => s.user)
-  const sync = useAuth((s) => s.sync)
-  const [fresh, setFresh] = useState(false)
-  useEffect(() => {
-    if (Date.now() - updatedAt > 3000) return
-    setFresh(true)
-    const t = setTimeout(() => setFresh(false), 1200)
-    return () => clearTimeout(t)
-  }, [updatedAt])
-  const cloudBusy = user && sync === 'syncing'
-  const cloudBad = user && (sync === 'error' || sync === 'offline')
-  const label = fresh ? 'Speichert …' : cloudBusy ? 'Synchronisiert …' : cloudBad ? (sync === 'offline' ? 'Offline gespeichert' : 'Sync-Fehler') : user ? 'Synchronisiert' : 'Gespeichert'
-  // every label sits in the same grid cell → the chip keeps the width of the longest one and the
-  // row never re-wraps while typing (that made the page jump)
-  const labels = user ? ['Speichert …', 'Synchronisiert …', 'Synchronisiert', 'Offline gespeichert', 'Sync-Fehler'] : ['Speichert …', 'Gespeichert']
+/**
+ * Decks live in the account and every change is saved right away – nothing to show then. Signed
+ * out a deck can be tried out but is not saved: say so, "Speichern" opens the sign-in.
+ */
+function SaveState() {
+  const signedIn = useHasAccount()
+  if (signedIn) return null
   return (
-    <span
-      className={clsx('inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs ring-1 transition', cloudBad ? 'bg-danger/10 text-[#ff8a87] ring-danger/30' : 'bg-white/5 text-muted ring-line')}
-      title={user ? 'Änderungen werden sofort gespeichert und mit deinem Konto synchronisiert' : 'Änderungen werden sofort auf diesem Gerät gespeichert'}
-      aria-live="polite"
-    >
-      {fresh || cloudBusy ? <Loader2 size={13} className="shrink-0 animate-spin" /> : cloudBad ? <CloudOff size={13} className="shrink-0" /> : <Check size={13} className="shrink-0 text-success" />}
-      <span className="grid whitespace-nowrap">
-        {labels.map((l) => (
-          <span key={l} className={clsx('col-start-1 row-start-1', l !== label && 'invisible')} aria-hidden={l !== label}>
-            {l}
-          </span>
-        ))}
-      </span>
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-gold/10 px-3 py-1 text-xs text-gold-2 ring-1 ring-gold/30" title="Ohne Konto wird das Deck nicht gespeichert und ist nach dem Schließen weg">
+      <CloudOff size={13} className="shrink-0" /> Nicht gespeichert
     </span>
   )
 }
 
 function SaveButton() {
-  const user = useAuth((s) => s.user)
-  const [busy, setBusy] = useState(false)
-  const save = async () => {
-    setBusy(true)
-    try {
-      if (user) {
-        const { flushSync } = await import('@/lib/cloud/sync')
-        await flushSync()
-      }
-      toast.success(user ? 'Deck gespeichert und synchronisiert' : 'Deck gespeichert')
-    } catch {
-      toast.error('Lokal gespeichert – Synchronisieren hat nicht geklappt')
-    } finally {
-      setBusy(false)
-    }
-  }
+  const signedIn = useHasAccount()
+  if (signedIn) return null
   return (
-    <Button icon={busy ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />} onClick={save} disabled={busy}>
+    <Button variant="primary" icon={<Save size={16} />} onClick={() => requireAccount(NEEDS_ACCOUNT.deck)}>
       Speichern
     </Button>
   )

@@ -4,6 +4,7 @@ import { uid } from '@/lib/id'
 import { COLORS, type Color, type ScryfallCard } from '@/lib/scryfall'
 import { toDeckCard, type Board, type DeckCard } from './deckCard'
 import { usePrints } from './prints'
+import { accountStorage } from '@/lib/account/accountData'
 
 export { toDeckCard, isBasicLand, allowsMultiple } from './deckCard'
 export type { DeckCard, Board } from './deckCard'
@@ -302,7 +303,7 @@ export const useDecks = create<DecksState>()(
       }
     },
     {
-      name: 'mf-decks',
+      name: 'mf-decks', storage: accountStorage,
       version: 2,
       migrate: (state, version) => {
         const s = state as { decks?: Deck[] }

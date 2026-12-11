@@ -789,7 +789,7 @@ export default function CustomArtEditor({ target, onClose }: { target: CustomArt
                   <Toggle checked={everywhere} onChange={setEverywhere} label={`In allen Decks für ${card.name}`} description="Sonst findest du das Artwork unter Decks → Eigene Artworks und im Versionen-Dialog der Karte" />
                 </Section>
               )}
-              <p className="text-xs text-muted">Eigene Artworks werden nur auf diesem Gerät gespeichert. Mit „Alle exportieren“ auf der Artworks-Seite nimmst du sie auf ein anderes Gerät mit.</p>
+              <p className="text-xs text-muted">Eigene Artworks werden auf diesem Gerät gespeichert (nicht im Konto) und beim Abmelden entfernt. Mit „Alle exportieren“ auf der Artworks-Seite nimmst du sie auf ein anderes Gerät mit.</p>
             </div>
           </div>
         </div>

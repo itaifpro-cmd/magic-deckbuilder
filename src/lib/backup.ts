@@ -7,7 +7,10 @@
 import { clear, createStore, entries, setMany } from 'idb-keyval'
 
 const PREFIX = 'mf-'
-const EXCLUDED = (k: string) => k === 'mf-ai-key' || k.startsWith('mf-cache-')
+// session keys never travel in a backup: who is signed in, whose cache this is and what sync already
+// uploaded – restoring them could sign someone out or make sync delete decks in the account
+const SESSION_KEYS = new Set(['mf-auth-hint', 'mf-account-owner'])
+const EXCLUDED = (k: string) => k === 'mf-ai-key' || k.startsWith('mf-cache-') || k.startsWith('mf-sync-') || SESSION_KEYS.has(k)
 const hasIdb = typeof indexedDB !== 'undefined'
 const gamesStore = () => (hasIdb ? createStore('manaforge-games', 'games') : undefined)
 

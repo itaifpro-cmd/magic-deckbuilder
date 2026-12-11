@@ -1,5 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import { accountStorage } from '@/lib/account/accountData'
+import { NEEDS_ACCOUNT, requireAccount } from '@/lib/account/gate'
 
 export interface FavCard {
   id: string
@@ -24,6 +26,7 @@ export const useFavorites = create<FavState>()(
       cards: {},
       recent: [],
       toggle: (c) =>
+        requireAccount(NEEDS_ACCOUNT.favorites) &&
         set((s) => {
           const next = { ...s.cards }
           if (next[c.name]) delete next[c.name]
@@ -34,6 +37,6 @@ export const useFavorites = create<FavState>()(
       pushRecent: (c) =>
         set((s) => ({ recent: [{ ...c, addedAt: Date.now() }, ...s.recent.filter((r) => r.name !== c.name)].slice(0, 24) })),
     }),
-    { name: 'mf-favorites', version: 1 },
+    { name: 'mf-favorites', storage: accountStorage, version: 1 },
   ),
 )

@@ -66,3 +66,14 @@ describe('localDiff', () => {
     expect(r.tombstones).toEqual(['x'])
   })
 })
+
+describe('first sync after signing in (account data was switched, bookkeeping empty)', () => {
+  it('downloads the account, uploads tried-out decks and deletes nothing', async () => {
+    const { mergeDecks } = await import('./merge')
+    const mk = (id: string, t = 1) => ({ id, name: id, commanders: [], cards: [], side: [], maybe: [], createdAt: t, updatedAt: t, source: 'manual' as const, tags: [] })
+    const r = mergeDecks([mk('tried', 5)], [{ id: 'cloud', updatedAt: 3, deleted: false, deck: mk('cloud', 3) }], {})
+    expect(r.local.map((d) => d.id).sort()).toEqual(['cloud', 'tried'])
+    expect(r.upload.map((d) => d.id)).toEqual(['tried'])
+    expect(r.tombstones).toEqual([])
+  })
+})

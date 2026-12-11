@@ -8,9 +8,10 @@
 import { useEffect } from 'react'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import { createStore, del, get, set as idbSet } from 'idb-keyval'
+import { clear as idbClear, createStore, del, get, set as idbSet } from 'idb-keyval'
 import { uid } from '@/lib/id'
 import type { CustomArt } from '@/lib/customArt/types'
+import { accountStorage } from '@/lib/account/accountData'
 
 const hasIdb = typeof indexedDB !== 'undefined'
 const store = hasIdb ? createStore('manaforge-custom-art', 'blobs') : undefined
@@ -27,6 +28,11 @@ export async function getBlob(key: string): Promise<Blob | undefined> {
   const b = (await get(key, store)) as Blob | undefined
   if (b) memBlobs.set(key, b)
   return b
+}
+/** Deletes every artwork picture on this device (sign-out / other account). */
+export async function clearCustomArtBlobs() {
+  memBlobs.clear()
+  if (store) await idbClear(store).catch(() => undefined)
 }
 async function delBlob(key: string) {
   memBlobs.delete(key)
@@ -94,7 +100,7 @@ export const useCustomArts = create<State>()(
       byId: (id) => getState().arts.find((a) => a.id === id),
       forCard: (oracleId, name) => getState().arts.filter((a) => (oracleId && a.oracleId === oracleId) || a.oracleName === name),
     }),
-    { name: 'mf-custom-arts', version: 1, partialize: (s) => ({ arts: s.arts }) },
+    { name: 'mf-custom-arts', storage: accountStorage, version: 1, partialize: (s) => ({ arts: s.arts }) },
   ),
 )
 

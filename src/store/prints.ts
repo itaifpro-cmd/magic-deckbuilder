@@ -8,6 +8,8 @@ import { persist } from 'zustand/middleware'
 import type { ScryfallCard } from '@/lib/scryfall'
 import { toDeckCard, type DeckCard } from './deckCard'
 import { useSettings } from './settings'
+import { accountStorage } from '@/lib/account/accountData'
+import { NEEDS_ACCOUNT, requireAccount } from '@/lib/account/gate'
 
 export interface FavPrint extends DeckCard {
   addedAt: number
@@ -32,6 +34,7 @@ export const usePrints = create<PrintsState>()(
     (set, get) => ({
       favs: {},
       toggle: (card) => {
+        if (!requireAccount(NEEDS_ACCOUNT.prints)) return false
         const dc = (card as ScryfallCard).object === 'card' ? toDeckCard(card as ScryfallCard, 1) : { ...(card as DeckCard), qty: 1 }
         const k = key(dc.name)
         const list = get().favs[k] ?? []
@@ -47,6 +50,7 @@ export const usePrints = create<PrintsState>()(
       },
       isFav: (printId) => Object.values(get().favs).some((l) => l.some((f) => f.id === printId)),
       makePreferred: (name, printId) =>
+        requireAccount(NEEDS_ACCOUNT.prints) &&
         set((s) => {
           const list = s.favs[key(name)] ?? []
           const f = list.find((x) => x.id === printId)
@@ -64,7 +68,7 @@ export const usePrints = create<PrintsState>()(
       preferred: (name) => get().favs[key(name)]?.[0] ?? get().favs[key(name.split(' // ')[0])]?.[0],
       favoritesFor: (name) => get().favs[key(name)] ?? [],
     }),
-    { name: 'mf-print-favs', version: 1 },
+    { name: 'mf-print-favs', storage: accountStorage, version: 1 },
   ),
 )
 

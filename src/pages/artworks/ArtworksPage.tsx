@@ -160,7 +160,7 @@ export default function ArtworksPage() {
                 ))}
               </AnimatePresence>
             </div>
-            <p className="mt-6 text-xs text-muted">Artworks liegen nur auf diesem Gerät (auch nicht im Konto-Sync). Mit „Alle exportieren“ bekommst du eine ZIP-Datei, die du auf einem anderen Gerät hier wieder importierst.</p>
+            <p className="mt-6 text-xs text-muted">Artworks liegen nur auf diesem Gerät, nicht im Konto. Mit „Alle exportieren“ bekommst du eine ZIP-Datei, die du auf einem anderen Gerät hier wieder importierst.</p>
           </>
         )}
 

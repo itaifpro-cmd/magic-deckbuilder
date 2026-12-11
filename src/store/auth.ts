@@ -1,6 +1,8 @@
 /**
  * Account state (Firebase Auth). Not persisted itself – Firebase keeps the session; a small hint in
  * localStorage tells us to load the SDK on start only for people who actually signed in before.
+ * Decks, favourites, AI players, games and own artworks need an account (see lib/account): signing
+ * in switches the device cache to that account, signing out removes it.
  */
 import { create } from 'zustand'
 import { firebase, firebaseConfigured } from '@/lib/cloud/firebase'
@@ -69,9 +71,12 @@ export const useAuth = create<AuthState>()((set, get) => {
       fb.authMod.onAuthStateChanged(fb.auth, async (u) => {
         if (!u) {
           localStorage.removeItem(HINT)
-          set({ user: null, ready: true, sync: 'off' })
+          // stop sync before the data goes – it would read the emptied stores as deletions
           const { stopSync } = await import('@/lib/cloud/sync')
           stopSync()
+          const { leaveAccount } = await import('@/lib/account/session')
+          await leaveAccount()
+          set({ user: null, ready: true, sync: 'off' })
           return
         }
         localStorage.setItem(HINT, '1')
@@ -82,6 +87,9 @@ export const useAuth = create<AuthState>()((set, get) => {
           photo: u.photoURL ?? undefined,
           provider: u.providerData[0]?.providerId ?? 'password',
         }
+        // drop another account's cache, keep decks tried out while signed out
+        const { enterAccount } = await import('@/lib/account/session')
+        await enterAccount(user.uid)
         set({ user, ready: true, error: undefined })
         const { startSync } = await import('@/lib/cloud/sync')
         startSync(user).catch((e) => get().setSync('error', authMessage(e)))
@@ -114,7 +122,11 @@ export const useAuth = create<AuthState>()((set, get) => {
     init: () => {
       if (!firebaseConfigured) return
       if (localStorage.getItem(HINT)) attach()
-      else set({ ready: true })
+      else {
+        set({ ready: true })
+        // a cache without a session (signed out in another tab, hint lost): not kept
+        void import('@/lib/account/session').then((m) => m.leaveAccount())
+      }
     },
     signInGoogle: () =>
       run(async () => {

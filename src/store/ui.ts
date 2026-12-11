@@ -15,6 +15,10 @@ interface UiState {
   noteShownPrint: (name: string, id: string) => void
   paletteOpen: boolean
   setPalette: (v: boolean) => void
+  /** why the sign-in dialog is open (null = closed) */
+  loginReason: string | null
+  askLogin: (reason: string) => void
+  closeLogin: () => void
 }
 
 const front = (n: string) => n.split(' // ')[0].toLowerCase()
@@ -32,4 +36,7 @@ export const useUi = create<UiState>((set, get) => ({
   closeCard: () => set({ cardDetail: null }),
   paletteOpen: false,
   setPalette: (v) => set({ paletteOpen: v }),
+  loginReason: null,
+  askLogin: (reason) => set({ loginReason: reason }),
+  closeLogin: () => set({ loginReason: null }),
 }))

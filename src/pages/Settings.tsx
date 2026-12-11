@@ -44,9 +44,10 @@ import { AI_MODELS, AiError, askClaude, getAiKey, maskKey, setAiKey, setAiModel,
 import { clearCaches, downloadBackup, formatBytes, readBackupFile, requestPersistence, restoreBackup, storageInfo, summarize, type Backup } from '@/lib/backup'
 import { useInstall } from '@/lib/install'
 import { autocomplete, cardImage, getCardByName } from '@/lib/scryfall'
+import { NEEDS_ACCOUNT, requireAccount, useHasAccount } from '@/lib/account/gate'
 
 const SECTIONS = [
-  { id: 'konto', label: 'Konto & Sync', icon: Cloud },
+  { id: 'konto', label: 'Konto', icon: Cloud },
   { id: 'profil', label: 'Profil', icon: User },
   { id: 'darstellung', label: 'Darstellung', icon: Palette },
   { id: 'ai', label: 'KI (Claude)', icon: Sparkles },
@@ -104,7 +105,7 @@ export default function SettingsPage() {
 
   return (
     <Page>
-      <PageTitle eyebrow="Einstellungen" title="Profil & Einstellungen" subtitle="Ohne Konto bleibt alles lokal in diesem Browser – mit Konto auf allen Geräten." />
+      <PageTitle eyebrow="Einstellungen" title="Profil & Einstellungen" subtitle="Einstellungen gelten auf diesem Gerät. Decks, Favoriten und Spiele gibt es mit Konto – auf allen Geräten." />
       <div className="lg:grid lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-8">
         <nav className="no-scrollbar sticky top-14 z-20 -mx-4 mb-5 flex gap-1.5 overflow-x-auto bg-bg/85 px-4 py-2 backdrop-blur md:top-16 lg:top-24 lg:mx-0 lg:mb-0 lg:block lg:h-fit lg:space-y-0.5 lg:bg-transparent lg:p-0 lg:backdrop-blur-none" aria-label="Abschnitte">
           {SECTIONS.map((s) => (
@@ -168,6 +169,17 @@ function Field({ label, hint, children }: { label: ReactNode; hint?: ReactNode; 
 // ------------------------------------------------------------------ profile
 
 function ProfileSection({ flash }: { flash: string | null }) {
+  const signedIn = useHasAccount()
+  if (!signedIn)
+    return (
+      <Section id="profil" title="Profil" icon={<User size={18} />} subtitle="Dein Name und Avatar erscheinen in Partien und auf der Startseite." flash={flash}>
+        <p className="text-sm text-muted">Dein Spielerprofil wird in deinem Konto gespeichert – melde dich oben unter „Konto“ an, um es zu bearbeiten.</p>
+      </Section>
+    )
+  return <ProfileEditor flash={flash} />
+}
+
+function ProfileEditor({ flash }: { flash: string | null }) {
   const me = usePlayers((s) => s.me)
   const updateMe = usePlayers((s) => s.updateMe)
   const [name, setName] = useState(me.name)
@@ -536,6 +548,7 @@ function DataSection({ flash }: { flash: string | null }) {
   }
   const restore = async (mode: 'replace' | 'merge') => {
     if (!pending) return
+    if (!requireAccount(NEEDS_ACCOUNT.backup)) return
     setRestoring(true)
     try {
       await restoreBackup(pending, mode)
@@ -550,7 +563,7 @@ function DataSection({ flash }: { flash: string | null }) {
   const pct = info.data?.usage != null && info.data.quota ? Math.min(100, (info.data.usage / info.data.quota) * 100) : 0
 
   return (
-    <Section id="daten" title="Daten & Backup" icon={<HardDrive size={18} />} subtitle="Decks, Favoriten, Profile und Spielstände liegen nur auf diesem Gerät." flash={flash}>
+    <Section id="daten" title="Daten & Backup" icon={<HardDrive size={18} />} subtitle="Decks, Favoriten und Profile liegen in deinem Konto, Spielstände auf diesem Gerät. Ein Backup sichert alles als Datei." flash={flash}>
       <div className="grid gap-3 sm:grid-cols-3">
         <Stat label="Decks" value={decks} />
         <Stat label="Lieblingsdrucke" value={favs} />
@@ -788,7 +801,7 @@ function AccountsSection({ flash }: { flash: string | null }) {
 
 function CloudSection({ flash }: { flash: string | null }) {
   return (
-    <Section id="konto" title="Konto & Sync" icon={<Cloud size={18} />} subtitle="Decks auf allen Geräten und Decks per Link teilen." flash={flash}>
+    <Section id="konto" title="Konto" icon={<Cloud size={18} />} subtitle="Decks, Favoriten und Spiele – gespeichert in deinem Konto, auf allen Geräten." flash={flash}>
       <AccountPanel />
     </Section>
   )

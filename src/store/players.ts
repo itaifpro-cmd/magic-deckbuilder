@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { uid } from '@/lib/id'
 import type { Difficulty, Personality } from '@/engine/types'
+import { accountStorage } from '@/lib/account/accountData'
 
 export interface PlayerProfile {
   id: string
@@ -92,6 +93,6 @@ export const usePlayers = create<PlayersState>()(
         set((s) => ({ me: bump(s.me), players: s.players.map(bump) }))
       },
     }),
-    { name: 'mf-players', version: 1 },
+    { name: 'mf-players', storage: accountStorage, version: 1 },
   ),
 )

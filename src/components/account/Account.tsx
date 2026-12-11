@@ -1,53 +1,27 @@
 /**
- * Account UI: sign-in (Google / e-mail), sync status, sign-out – plus the small avatar button
- * for the navigation bars. Everything degrades gracefully when Firebase isn't configured.
+ * Account UI: sign-in (Google / e-mail) and sign-out – plus the small avatar button for the
+ * navigation bars. Decks, favourites, AI players and playing need an account (lib/account).
  */
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { clsx } from 'clsx'
-import { Cloud, CloudOff, LogOut, Mail, RefreshCw, Settings, UserRound } from 'lucide-react'
+import { CloudOff, LogOut, Mail, Settings, UserRound } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Spinner, TextInput } from '@/components/ui/controls'
 import { toast } from '@/components/ui/toast'
-import { useAuth, type SyncStatus } from '@/store/auth'
+import { useAuth } from '@/store/auth'
 import { usePlayers } from '@/store/players'
-
-const SYNC_LABEL: Record<SyncStatus, string> = {
-  off: 'Nicht synchronisiert',
-  syncing: 'Synchronisiere …',
-  ok: 'Synchronisiert',
-  error: 'Fehler beim Synchronisieren',
-  offline: 'Offline – wird nachgeholt',
-}
-
-export function SyncDot({ status, className }: { status: SyncStatus; className?: string }) {
-  return (
-    <span
-      className={clsx(
-        'inline-block h-2.5 w-2.5 rounded-full ring-2 ring-bg',
-        status === 'ok' && 'bg-success',
-        status === 'syncing' && 'animate-pulse bg-gold',
-        status === 'error' && 'bg-danger',
-        status === 'offline' && 'bg-muted',
-        status === 'off' && 'hidden',
-        className,
-      )}
-      title={SYNC_LABEL[status]}
-    />
-  )
-}
 
 /** Avatar / settings button for the top bars. */
 export function AccountButton({ mobile = false }: { mobile?: boolean }) {
   const user = useAuth((s) => s.user)
-  const sync = useAuth((s) => s.sync)
   const me = usePlayers((s) => s.me)
   const photo = user?.photo ?? me.avatar
   const size = mobile ? 'h-7 w-7' : 'h-8 w-8'
   return (
     <Link
       to="/settings"
-      title={user ? `${user.name} · ${SYNC_LABEL[sync]}` : 'Profil & Einstellungen'}
+      title={user ? `${user.name} · Profil & Einstellungen` : 'Anmelden & Einstellungen'}
       aria-label="Profil & Einstellungen"
       className={clsx('relative grid place-items-center rounded-xl text-ink-2 hover:bg-white/8 hover:text-ink', mobile ? 'h-10 w-10' : 'h-10 px-2')}
     >
@@ -58,14 +32,13 @@ export function AccountButton({ mobile = false }: { mobile?: boolean }) {
       ) : (
         <Settings size={mobile ? 20 : 18} />
       )}
-      {user && <SyncDot status={sync} className="absolute bottom-1 right-1" />}
     </Link>
   )
 }
 
 /** Full account panel (Settings → Konto). */
 export function AccountPanel() {
-  const { configured, ready, user, busy, error, sync, syncError, lastSync } = useAuth()
+  const { configured, ready, user, busy, error } = useAuth()
   const signInGoogle = useAuth((s) => s.signInGoogle)
   const signOut = useAuth((s) => s.signOut)
   const [emailMode, setEmailMode] = useState(false)
@@ -77,7 +50,7 @@ export function AccountPanel() {
         <div>
           <p className="font-medium text-ink">Konten sind noch nicht eingerichtet</p>
           <p className="mt-1">
-            Die Cloud (Firebase) ist für diese Installation noch nicht verbunden. Bis dahin bleiben alle Daten auf diesem Gerät – über „Daten & Backup“ kannst du sie trotzdem auf ein anderes Gerät mitnehmen.
+            Die Cloud (Firebase) ist für diese Installation noch nicht verbunden. Ohne Konto lassen sich keine Decks, Favoriten oder Spielstände speichern.
           </p>
         </div>
       </div>
@@ -109,36 +82,17 @@ export function AccountPanel() {
             Abmelden
           </Button>
         </div>
-        <div className="flex flex-wrap items-center gap-3 rounded-xl bg-surface-2 p-3 text-sm ring-1 ring-line">
-          <Cloud size={18} className={sync === 'error' ? 'text-danger' : 'text-gold'} />
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 font-medium">
-              <SyncDot status={sync} /> {SYNC_LABEL[sync]}
-            </div>
-            <div className="text-xs text-muted">
-              {sync === 'error' && syncError ? syncError : lastSync ? `Zuletzt: ${new Date(lastSync).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}` : 'Decks, Lieblingsdrucke, Favoriten, KI-Spieler und Einstellungen'}
-            </div>
-          </div>
-          <Button
-            size="sm"
-            icon={<RefreshCw size={14} />}
-            onClick={async () => {
-              const { flushSync } = await import('@/lib/cloud/sync')
-              await flushSync()
-              toast.success('Synchronisiert')
-            }}
-          >
-            Jetzt
-          </Button>
-        </div>
-        <p className="text-xs text-muted">Spielstände bleiben auf dem jeweiligen Gerät. Beim Abmelden bleiben deine Daten auf diesem Gerät erhalten.</p>
+        <p className="text-sm text-ink-2">
+          Deine Decks, Lieblingsdrucke, Favoriten und KI-Spieler sind in deinem Konto gespeichert – auf jedem Gerät, auf dem du angemeldet bist. Jede Änderung wird sofort gespeichert.
+        </p>
+        <p className="text-xs text-muted">Spielstände und eigene Artworks bleiben auf diesem Gerät. Beim Abmelden wird alles von diesem Gerät entfernt.</p>
       </div>
     )
 
   return (
     <div className="space-y-4">
       <p className="text-sm text-ink-2">
-        Melde dich an, um deine Decks, Lieblingsdrucke und Einstellungen auf allen Geräten zu haben und Decks per Link zu teilen. Ohne Konto funktioniert weiterhin alles lokal – beim ersten Login werden deine vorhandenen Decks übernommen.
+        Mit Konto speicherst du Decks, Lieblingsdrucke und Favoriten, spielst gegen die KI, erstellst eigene Artworks und teilst Decks per Link – auf allen Geräten. Ohne Konto kannst du alles ansehen und Decks ausprobieren, gespeichert wird aber nichts.
       </p>
       <div className="flex flex-wrap gap-2">
         <Button variant="primary" onClick={() => signInGoogle().catch(() => undefined)} disabled={busy} icon={busy ? <Spinner className="h-4 w-4" /> : <GoogleIcon />}>

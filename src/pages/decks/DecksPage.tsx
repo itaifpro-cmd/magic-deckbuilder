@@ -5,7 +5,7 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowRight, Crown, Heart, Layers, Palette, Plus, Printer, Sparkles, Star, Upload } from 'lucide-react'
+import { ArrowRight, Crown, Heart, Layers, LogIn, Palette, Plus, Printer, Sparkles, Star, Upload } from 'lucide-react'
 import { useCustomArts } from '@/store/customArts'
 import { Page, PageTitle } from '@/components/layout/AppShell'
 import { Button } from '@/components/ui/Button'
@@ -17,6 +17,7 @@ import { DeckTile } from '@/components/deck/DeckTile'
 import { DeckImport } from '@/components/deck/DeckImport'
 import { FavoritesManager } from '@/components/deck/FavoritesManager'
 import { CardSearch } from '@/components/search/CardSearch'
+import { NEEDS_ACCOUNT, requireAccount, useHasAccount } from '@/lib/account/gate'
 import { useDecks, deckColorIdentity, deckPrice, type Deck } from '@/store/decks'
 import { usePrints } from '@/store/prints'
 import { useSettings } from '@/store/settings'
@@ -27,6 +28,7 @@ type SortBy = 'updated' | 'name' | 'colors' | 'price'
 
 export default function DecksPage() {
   const decks = useDecks((s) => s.decks)
+  const signedIn = useHasAccount()
   const artCount = useCustomArts((s) => s.arts.length)
   const favCount = usePrints((s) => Object.values(s.favs).reduce((n, l) => n + l.length, 0))
   const [params, setParams] = useSearchParams()
@@ -67,6 +69,17 @@ export default function DecksPage() {
         }
       />
 
+      {!signedIn && (
+        <div className="mb-5 flex flex-wrap items-center gap-3 rounded-2xl bg-gold/10 p-4 text-sm ring-1 ring-gold/30">
+          <LogIn size={18} className="shrink-0 text-gold" />
+          <span className="min-w-0 flex-1">
+            <span className="font-medium text-ink">Du bist nicht angemeldet.</span> Du kannst Decks bauen und importieren, um sie auszuprobieren – gespeichert werden sie erst mit Konto. Beim Anmelden übernehmen wir deine Decks aus dieser Sitzung.
+          </span>
+          <Button variant="primary" size="sm" onClick={() => requireAccount(NEEDS_ACCOUNT.deck)}>
+            Anmelden
+          </Button>
+        </div>
+      )}
       <div className="mb-5 flex flex-wrap items-center gap-2">
       <Segmented
         value={tab}
