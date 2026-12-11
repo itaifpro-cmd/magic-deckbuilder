@@ -29,14 +29,15 @@ import { Button } from '@/components/ui/Button'
 import { Segmented, Spinner, TextInput, Toggle } from '@/components/ui/controls'
 import { confirmDialog } from '@/components/ui/confirm'
 import { toast } from '@/components/ui/toast'
-import { cardImage, getCardById, getCardByName, searchCards, type ScryfallCard } from '@/lib/scryfall'
-import { artWindow, autoColor, designOf, FRAME_SWATCH, faceOf, framedSupported, renderCustomCard, type RenderSpec } from '@/lib/customArt/render'
+import { cardImage, getCardById, getCardByName, getSets, searchCards, setIconUrl, type ScryfallCard, type ScryfallSet } from '@/lib/scryfall'
+import { artWindow, autoColor, designOf, FRAME_SWATCH, faceOf, framedSupported, hasReminder, renderCustomCard, type RenderSpec } from '@/lib/customArt/render'
 import { blobFromUrl, effectiveDpi, loadCrossOrigin, normaliseSource, pictureFromBlob, pictureSize, type Picture } from '@/lib/customArt/image'
-import { COLOR_LABEL, DEFAULT_TRANSFORM, FRAME_HINT, FRAME_LABEL, type ArtTransform, type FrameColor, type FrameStyle } from '@/lib/customArt/types'
+import { COLOR_LABEL, DEFAULT_FOOTER, DEFAULT_TRANSFORM, FRAME_HINT, FRAME_LABEL, RARITIES, RARITY_LABEL, type ArtTransform, type FrameColor, type FrameStyle, type Rarity } from '@/lib/customArt/types'
 import { customSourceBlob, useCustomArts } from '@/store/customArts'
 import { useDecks } from '@/store/decks'
 import { setUserFont, setUserFontFromUrl, SLOT_LABEL, userFontNames, type UserFontSlot } from '@/lib/customArt/fonts'
 import { hasImageDrag, imageFromDataTransfer, type CustomArtTarget } from './editorStore'
+import { centerToT, fitZoom, geoOf, NO_GUIDES, snapMove, TransformBox, useElementSize, type Guides, type StageCtx } from './TransformBox'
 
 const PREVIEW_W = 760
 const FRAMES: FrameStyle[] = ['original', 'extended', 'fullart', 'textless']
@@ -150,8 +151,8 @@ export default function CustomArtEditor({ target, onClose }: { target: CustomArt
         if (!alive) return
         setCard(c)
         if (existing) {
-          const { name, oracleName, showOracleName, artist, frame, color, transform, flavorText, face } = existing
-          setSpecState({ name, oracleName, showOracleName, artist, frame, color, transform, flavorText, face })
+          const { name, oracleName, showOracleName, artist, frame, color, transform, flavorText, face, rarity, footer, reminderText, setCode, setSymbol } = existing
+          setSpecState({ name, oracleName, showOracleName, artist, frame, color, transform, flavorText, face, rarity, footer, reminderText, setCode, setSymbol })
           const src = await customSourceBlob(existing.id)
           if (!alive) return
           if (src) setPic({ picture: await pictureFromBlob(src), blob: src, kind: 'stored', label: 'Gespeichertes Bild' })
@@ -226,29 +227,62 @@ export default function CustomArtEditor({ target, onClose }: { target: CustomArt
   }, [card, spec, pic, fontsVersion, draw])
 
   // ------------------------------------------------------------ gestures
+  const stageRef = useRef<HTMLDivElement>(null)
+  const stageSize = useElementSize(stageRef, [card, spec === null])
+  const [guides, setGuides] = useState<Guides>(NO_GUIDES)
+  // view zoom (Photoshop-like): the card is shown smaller when the picture reaches far beyond it
+  const previewRef = useRef<HTMLDivElement>(null)
+  const previewSize = useElementSize(previewRef, [card, spec === null])
+  const [zoom, setZoom] = useState(1)
+  const [dragging, setDragging] = useState(false)
   const pointers = useRef(new Map<number, { x: number; y: number }>())
-  const windowPx = () => {
-    const r = canvasRef.current?.getBoundingClientRect()
-    const w = artWindow(spec?.frame ?? 'original')
-    return { w: (r?.width ?? 1) * (w.x1 - w.x0), h: (r?.height ?? 1) * (w.y1 - w.y0) }
-  }
+  /** single-finger move: where it started (snapping works on the unsnapped position) */
+  const moveStart = useRef<{ x: number; y: number; t: ArtTransform } | null>(null)
   const canTransform = !!pic && !!spec
+  const stageCtx = (): StageCtx | null => {
+    const L = latest.current
+    if (!L.pic || !L.spec || !stageSize.w) return null
+    const { w: iw, h: ih } = pictureSize(L.pic.picture)
+    return { sw: stageSize.w, sh: stageSize.h, win: artWindow(L.spec.frame), iw, ih }
+  }
+  const windowPx = () => {
+    const c = stageCtx()
+    return c ? { w: c.sw * (c.win.x1 - c.win.x0), h: c.sh * (c.win.y1 - c.win.y0) } : { w: 1, h: 1 }
+  }
 
   const onPointerDown = (e: React.PointerEvent) => {
     if (!canTransform) return
+    setDragging(true)
     ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    moveStart.current = pointers.current.size === 1 ? { x: e.clientX, y: e.clientY, t: spec!.transform } : null
   }
   const onPointerMove = (e: React.PointerEvent) => {
     const prev = pointers.current.get(e.pointerId)
     if (!prev || !canTransform) return
     const pts = [...pointers.current.entries()]
-    const { w, h } = windowPx()
     if (pts.length === 1) {
-      const dx = e.clientX - prev.x
-      const dy = e.clientY - prev.y
-      setTransform((t) => ({ ...t, x: t.x + dx / w, y: t.y + dy / h }))
+      const c = stageCtx()
+      const st = moveStart.current ?? (moveStart.current = { x: e.clientX, y: e.clientY, t: latest.current.spec!.transform })
+      if (c) {
+        const g = geoOf(c, st.t)
+        g.cx += (e.clientX - st.x) / zoom
+        g.cy += (e.clientY - st.y) / zoom
+        let cx = g.cx
+        let cy = g.cy
+        if (!(e.ctrlKey || e.metaKey)) {
+          const sn = snapMove(c, g)
+          cx = sn.cx
+          cy = sn.cy
+          setGuides(sn.guides)
+        } else setGuides(NO_GUIDES)
+        setTransform((t) => ({ ...t, ...centerToT(c, cx, cy) }))
+      }
     } else if (pts.length >= 2) {
+      moveStart.current = null
+      const wp = windowPx()
+      const w = wp.w * zoom
+      const h = wp.h * zoom
       const other = pts.find(([id]) => id !== e.pointerId)![1]
       const d0 = Math.hypot(prev.x - other.x, prev.y - other.y)
       const d1 = Math.hypot(e.clientX - other.x, e.clientY - other.y)
@@ -268,9 +302,21 @@ export default function CustomArtEditor({ target, onClose }: { target: CustomArt
   }
   const onPointerUp = (e: React.PointerEvent) => {
     pointers.current.delete(e.pointerId)
+    if (!pointers.current.size) setDragging(false)
+    moveStart.current = null
+    setGuides(NO_GUIDES)
   }
 
-  const stageRef = useRef<HTMLDivElement>(null)
+  // re-fit the view when the picture changes – never while dragging (the handle would jump away)
+  useEffect(() => {
+    if (dragging) return
+    const c = stageCtx()
+    if (!c || !spec || !previewSize.w) return setZoom(1)
+    const pad = 16
+    setZoom(fitZoom(c, spec.transform, previewSize.w - pad, previewSize.h - pad))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dragging, spec?.transform, spec?.frame, pic, stageSize.w, stageSize.h, previewSize.w, previewSize.h])
+
   useEffect(() => {
     const el = stageRef.current
     if (!el) return
@@ -470,9 +516,9 @@ export default function CustomArtEditor({ target, onClose }: { target: CustomArt
           <Spinner />
         </div>
       ) : (
-        <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,auto)_minmax(0,1fr)] md:grid-cols-[minmax(0,1fr)_400px] md:grid-rows-1">
+        <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,auto)_minmax(0,1fr)] md:grid-cols-[minmax(0,1fr)_400px] md:grid-rows-1 lg:grid-cols-[340px_minmax(0,1fr)_380px]">
           {/* preview */}
-          <div className="relative flex items-center justify-center bg-[radial-gradient(circle_at_50%_40%,rgba(255,255,255,.06),transparent_65%)] p-3 md:p-8">
+          <div ref={previewRef} className="relative flex select-none items-center justify-center overflow-hidden bg-[radial-gradient(circle_at_50%_40%,rgba(255,255,255,.06),transparent_65%)] p-3 md:p-10 lg:order-2">
             <div
               ref={stageRef}
               tabIndex={0}
@@ -482,16 +528,30 @@ export default function CustomArtEditor({ target, onClose }: { target: CustomArt
               onPointerUp={onPointerUp}
               onPointerCancel={onPointerUp}
               onDoubleClick={() => fit('cover')}
+              style={{ transform: zoom < 1 ? `scale(${zoom})` : undefined, transition: dragging ? undefined : 'transform .18s ease-out' }}
               aria-label="Vorschau – ziehen zum Verschieben, Mausrad oder zwei Finger zum Zoomen und Drehen, Pfeiltasten zum Verschieben"
               className={clsx(
-                'relative aspect-[63/88] h-[44dvh] max-w-full touch-none select-none rounded-[4.75%/3.5%] shadow-[0_30px_80px_-20px_rgba(0,0,0,.9)] outline-none ring-gold/60 focus-visible:ring-2 md:h-auto md:max-h-[calc(100dvh-170px)] md:w-[min(100%,calc((100dvh-170px)*63/88))]',
+                'relative aspect-[63/88] h-[44dvh] max-w-full touch-none select-none rounded-[4.75%/3.5%] shadow-[0_30px_80px_-20px_rgba(0,0,0,.9)] outline-none ring-gold/60 focus-visible:ring-2 md:h-auto md:max-h-[calc(100dvh-220px)] md:w-[min(100%,calc((100dvh-220px)*63/88))]',
                 canTransform ? 'cursor-grab active:cursor-grabbing' : 'cursor-default',
               )}
             >
-              <canvas ref={canvasRef} className="h-full w-full rounded-[4.75%/3.5%]" />
-              {compare && officialImg && <img src={officialImg} alt="Offizielle Karte" className="absolute inset-0 h-full w-full rounded-[4.75%/3.5%] object-cover" />}
+              <canvas ref={canvasRef} className="relative z-10 h-full w-full rounded-[4.75%/3.5%]" />
+              {canTransform && !compare && stageSize.w > 0 && (
+                <TransformBox
+                  stageRef={stageRef}
+                  ctx={{ sw: stageSize.w, sh: stageSize.h, win: artWindow(spec.frame), iw: pictureSize(pic.picture).w, ih: pictureSize(pic.picture).h }}
+                  transform={spec.transform}
+                  picture={pic.picture}
+                  guides={guides}
+                  setGuides={setGuides}
+                  onChange={(t) => setTransform(() => t)}
+                  clampScale={clampScale}
+                  onDragging={setDragging}
+                />
+              )}
+              {compare && officialImg && <img src={officialImg} alt="Offizielle Karte" className="absolute inset-0 z-10 h-full w-full rounded-[4.75%/3.5%] object-cover" />}
               {picBusy && (
-                <div className="absolute inset-0 grid place-items-center rounded-[4.75%/3.5%] bg-black/30">
+                <div className="absolute inset-0 z-30 grid place-items-center rounded-[4.75%/3.5%] bg-black/30">
                   <Spinner />
                 </div>
               )}
@@ -515,9 +575,178 @@ export default function CustomArtEditor({ target, onClose }: { target: CustomArt
             </button>
           </div>
 
-          {/* controls */}
-          <div className="min-h-0 overflow-y-auto border-t border-line md:border-l md:border-t-0">
-            <div className="space-y-6 p-4 md:p-5">
+          {/* controls: small screens one column (content first), wide screens design left / content right */}
+          <div className="min-h-0 overflow-y-auto border-t border-line md:border-l md:border-t-0 lg:contents">
+            <aside aria-label="Inhalt" className="lg:order-3 lg:min-h-0 lg:overflow-y-auto lg:border-l lg:border-line">
+              <div className="space-y-6 p-4 md:p-5">
+                <PanelTitle>Inhalt</PanelTitle>
+              <Section title="Texte">
+                {isDfc(card) && (
+                  <div className="mb-3">
+                    <Segmented
+                      size="sm"
+                      value={String(spec.face) as '0' | '1'}
+                      onChange={(v) => {
+                        const face = Number(v)
+                        const d = defaultSpec(card, face)
+                        setSpec({ face, name: d.name, oracleName: d.name })
+                        if (!pic || pic.kind === 'default') void loadDefaultArt(card, face)
+                      }}
+                      options={[
+                        { value: '0', label: 'Vorderseite' },
+                        { value: '1', label: 'Rückseite' },
+                      ]}
+                    />
+                  </div>
+                )}
+                <Label text="Name">
+                  <div className="flex gap-2">
+                    <TextInput value={spec.name} onChange={(e) => setSpec({ name: e.target.value })} placeholder={spec.oracleName} maxLength={60} className="h-10" />
+                    {spec.name !== spec.oracleName && (
+                      <Button className="h-10" variant="ghost" title="Offiziellen Namen verwenden" onClick={() => setSpec({ name: spec.oracleName })}>
+                        <Undo2 size={15} />
+                      </Button>
+                    )}
+                  </div>
+                </Label>
+                <div className={clsx(spec.name.trim() === spec.oracleName && 'pointer-events-none opacity-40')}>
+                  <Toggle
+                    checked={spec.showOracleName}
+                    onChange={(v) => setSpec({ showOracleName: v })}
+                    label="Offiziellen Namen darunter zeigen"
+                    description={`Kleine Zeile „${spec.oracleName}“ unter dem Namen – wie bei Secret-Lair- und Universes-Beyond-Karten`}
+                  />
+                </div>
+                <Label text="Artist">
+                  <TextInput value={spec.artist} onChange={(e) => setSpec({ artist: e.target.value })} placeholder="Wer hat das Bild gemacht?" maxLength={60} className="h-10" />
+                </Label>
+                <Label text="Flavor-Text">
+                  <div>
+                    <Segmented
+                      size="sm"
+                      value={flavorMode}
+                      onChange={(m) => setSpec({ flavorText: m === 'card' ? null : m === 'none' ? '' : (spec.flavorText || faceOf(card, spec.face).flavor || ' ') })}
+                      options={[
+                        { value: 'card', label: 'Von der Karte' },
+                        { value: 'custom', label: 'Eigener' },
+                        { value: 'none', label: 'Ohne' },
+                      ]}
+                    />
+                    {flavorMode === 'custom' && (
+                      <textarea
+                        value={spec.flavorText ?? ''}
+                        onChange={(e) => setSpec({ flavorText: e.target.value || ' ' })}
+                        rows={3}
+                        maxLength={240}
+                        className="mt-2 w-full rounded-xl bg-surface-2 px-3.5 py-2.5 text-[16px] italic text-ink ring-1 ring-line outline-none placeholder:text-muted focus:ring-gold/50"
+                        placeholder="Dein Flavor-Text …"
+                      />
+                    )}
+                  </div>
+                </Label>
+                {hasReminder(faceOf(card, spec.face).oracle) && (
+                  <Toggle
+                    checked={spec.reminderText !== false}
+                    onChange={(v) => setSpec({ reminderText: v ? undefined : false })}
+                    label="Erklärungstexte zeigen"
+                    description="Die Erklärungen in Klammern im Regeltext, z. B. was ein Food-Token ist"
+                  />
+                )}
+              </Section>
+
+              <Section title="Seltenheit & Set" hint="Das Set-Symbol steht am Ende der Typzeile, in der Farbe der Seltenheit. Eigene Symbole mit transparentem Hintergrund werden ebenfalls eingefärbt.">
+                <div className="mb-3">
+                  <Segmented
+                    size="sm"
+                    value={(spec.rarity ?? card.rarity) as Rarity}
+                    onChange={(r) => setSpec({ rarity: r === card.rarity ? undefined : r })}
+                    options={RARITIES.map((r) => ({ value: r, label: RARITY_LABEL[r] }))}
+                  />
+                </div>
+                <SetSymbolPicker cardSet={card.set} setCode={spec.setCode} setSymbol={spec.setSymbol} onChange={(patch) => setSpec(patch)} />
+              </Section>
+
+              <Section title="Fußzeile">
+                <Label text="Text unten rechts">
+                  <TextInput value={spec.footer ?? DEFAULT_FOOTER} onChange={(e) => setSpec({ footer: e.target.value })} placeholder="leer = nichts" maxLength={48} className="h-10" />
+                </Label>
+              </Section>
+
+              {target.deck && (
+                <Section title="Verwenden">
+                  <Toggle checked={useInDeck} onChange={setUseInDeck} label="In diesem Deck verwenden" description="Die Karte zeigt und druckt dann dein Artwork" />
+                  <Toggle checked={everywhere} onChange={setEverywhere} label={`In allen Decks für ${card.name}`} description="Ersetzt das Bild dieser Karte in jedem deiner Decks" />
+                </Section>
+              )}
+              {!target.deck && (
+                <Section title="Verwenden">
+                  <Toggle checked={everywhere} onChange={setEverywhere} label={`In allen Decks für ${card.name}`} description="Sonst findest du das Artwork unter Decks → Eigene Artworks und im Versionen-Dialog der Karte" />
+                </Section>
+              )}
+              <p className="text-xs text-muted">Eigene Artworks werden nur auf diesem Gerät gespeichert. Mit „Alle exportieren“ auf der Artworks-Seite nimmst du sie auf ein anderes Gerät mit.</p>
+              </div>
+            </aside>
+            <aside aria-label="Gestaltung" className="border-t border-line lg:order-1 lg:min-h-0 lg:overflow-y-auto lg:border-r lg:border-t-0">
+              <div className="space-y-6 p-4 md:p-5">
+                <PanelTitle>Gestaltung</PanelTitle>
+              <Section title="Rahmen" hint={FRAME_HINT[spec.frame]}>
+                <div className="grid grid-cols-4 gap-2">
+                  {FRAMES.map((f) => {
+                    const disabled = (f === 'original' || f === 'extended') && !framedOk
+                    return (
+                      <button
+                        key={f}
+                        type="button"
+                        disabled={disabled}
+                        title={disabled ? 'Für diesen Kartentyp (z. B. Planeswalker, Saga, Schlacht) gibt es nur Full Art' : FRAME_HINT[f]}
+                        onClick={() => {
+                          frameTouched.current = true
+                          setSpec({ frame: f })
+                        }}
+                        className={clsx(
+                          'flex flex-col items-center gap-1.5 rounded-xl p-2 text-xs transition disabled:opacity-35',
+                          design === f ? 'bg-gold/15 text-gold-2 ring-1 ring-gold/50' : 'bg-surface-2 text-ink-2 ring-1 ring-line hover:text-ink',
+                        )}
+                      >
+                        <FrameIcon frame={f} />
+                        {FRAME_LABEL[f]}
+                      </button>
+                    )
+                  })}
+                </div>
+              </Section>
+
+              <Section
+                title="Rahmenfarbe"
+                hint={
+                  !framed
+                    ? 'Full Art hat keinen farbigen Rahmen.'
+                    : spec.color === 'auto'
+                      ? `Automatisch: ${COLOR_LABEL[resolvedColor]} – mit dem echten Scan dieser Karte`
+                      : 'Der Rahmen kommt vom Scan einer offiziellen Karte in dieser Farbe; Texte und Symbole werden neu gesetzt.'
+                }
+              >
+                <div className={clsx('flex flex-wrap gap-2', !framed && 'pointer-events-none opacity-40')}>
+                  {COLORS.map((c) => {
+                    const sw = FRAME_SWATCH[c === 'auto' ? resolvedColor : c]
+                    return (
+                      <button
+                        key={c}
+                        type="button"
+                        title={c === 'auto' ? `Automatisch (${COLOR_LABEL[resolvedColor]})` : COLOR_LABEL[c]}
+                        aria-label={COLOR_LABEL[c]}
+                        aria-pressed={spec.color === c}
+                        onClick={() => setSpec({ color: c })}
+                        className={clsx('relative grid h-9 place-items-center rounded-full text-[11px] font-semibold ring-2 transition', c === 'auto' ? 'px-3' : 'w-9', spec.color === c ? 'ring-gold' : 'ring-transparent hover:ring-white/30')}
+                        style={{ background: c === 'M' ? 'linear-gradient(135deg,#f0d77c,#b8902e)' : sw, color: ['B', 'U', 'R', 'G'].includes(c === 'auto' ? resolvedColor : c) ? '#fff' : '#1a1712' }}
+                      >
+                        {c === 'auto' ? 'Auto' : spec.color === c ? <Check size={15} /> : null}
+                      </button>
+                    )
+                  })}
+                </div>
+              </Section>
+
               <Section title="Bild">
                 <input
                   ref={fileRef}
@@ -614,7 +843,7 @@ export default function CustomArtEditor({ target, onClose }: { target: CustomArt
               </Section>
 
               {canTransform && (
-                <Section title="Ausrichten" hint="Im Bild ziehen zum Verschieben · Mausrad oder zwei Finger zum Zoomen und Drehen · Doppelklick füllt das Fenster">
+                <Section title="Ausrichten" hint="Im Bild ziehen zum Verschieben · Ecken und Kanten des blauen Rahmens zum Skalieren (Alt = von der Mitte) · runder Anfasser oder knapp außerhalb einer Ecke zum Drehen (Shift = 15°) · rastet an Kartenrand, Bildfenster und Mitte ein (Strg/⌘ hält das Einrasten aus) · Doppelklick füllt das Fenster">
                   <Slider
                     label="Zoom"
                     value={Math.log(spec.transform.scale)}
@@ -652,145 +881,9 @@ export default function CustomArtEditor({ target, onClose }: { target: CustomArt
                 </Section>
               )}
 
-              <Section title="Rahmen" hint={FRAME_HINT[spec.frame]}>
-                <div className="grid grid-cols-4 gap-2">
-                  {FRAMES.map((f) => {
-                    const disabled = (f === 'original' || f === 'extended') && !framedOk
-                    return (
-                      <button
-                        key={f}
-                        type="button"
-                        disabled={disabled}
-                        title={disabled ? 'Für diesen Kartentyp (z. B. Planeswalker, Saga, Schlacht) gibt es nur Full Art' : FRAME_HINT[f]}
-                        onClick={() => {
-                          frameTouched.current = true
-                          setSpec({ frame: f })
-                        }}
-                        className={clsx(
-                          'flex flex-col items-center gap-1.5 rounded-xl p-2 text-xs transition disabled:opacity-35',
-                          design === f ? 'bg-gold/15 text-gold-2 ring-1 ring-gold/50' : 'bg-surface-2 text-ink-2 ring-1 ring-line hover:text-ink',
-                        )}
-                      >
-                        <FrameIcon frame={f} />
-                        {FRAME_LABEL[f]}
-                      </button>
-                    )
-                  })}
-                </div>
-              </Section>
-
-              <Section
-                title="Rahmenfarbe"
-                hint={
-                  !framed
-                    ? 'Full Art hat keinen farbigen Rahmen.'
-                    : spec.color === 'auto'
-                      ? `Automatisch: ${COLOR_LABEL[resolvedColor]} – mit dem echten Scan dieser Karte`
-                      : 'Der Rahmen kommt vom Scan einer offiziellen Karte in dieser Farbe; Texte und Symbole werden neu gesetzt.'
-                }
-              >
-                <div className={clsx('flex flex-wrap gap-2', !framed && 'pointer-events-none opacity-40')}>
-                  {COLORS.map((c) => {
-                    const sw = FRAME_SWATCH[c === 'auto' ? resolvedColor : c]
-                    return (
-                      <button
-                        key={c}
-                        type="button"
-                        title={c === 'auto' ? `Automatisch (${COLOR_LABEL[resolvedColor]})` : COLOR_LABEL[c]}
-                        aria-label={COLOR_LABEL[c]}
-                        aria-pressed={spec.color === c}
-                        onClick={() => setSpec({ color: c })}
-                        className={clsx('relative grid h-9 place-items-center rounded-full text-[11px] font-semibold ring-2 transition', c === 'auto' ? 'px-3' : 'w-9', spec.color === c ? 'ring-gold' : 'ring-transparent hover:ring-white/30')}
-                        style={{ background: c === 'M' ? 'linear-gradient(135deg,#f0d77c,#b8902e)' : sw, color: ['B', 'U', 'R', 'G'].includes(c === 'auto' ? resolvedColor : c) ? '#fff' : '#1a1712' }}
-                      >
-                        {c === 'auto' ? 'Auto' : spec.color === c ? <Check size={15} /> : null}
-                      </button>
-                    )
-                  })}
-                </div>
-              </Section>
-
-              <Section title="Texte">
-                {isDfc(card) && (
-                  <div className="mb-3">
-                    <Segmented
-                      size="sm"
-                      value={String(spec.face) as '0' | '1'}
-                      onChange={(v) => {
-                        const face = Number(v)
-                        const d = defaultSpec(card, face)
-                        setSpec({ face, name: d.name, oracleName: d.name })
-                        if (!pic || pic.kind === 'default') void loadDefaultArt(card, face)
-                      }}
-                      options={[
-                        { value: '0', label: 'Vorderseite' },
-                        { value: '1', label: 'Rückseite' },
-                      ]}
-                    />
-                  </div>
-                )}
-                <Label text="Name">
-                  <div className="flex gap-2">
-                    <TextInput value={spec.name} onChange={(e) => setSpec({ name: e.target.value })} placeholder={spec.oracleName} maxLength={60} className="h-10" />
-                    {spec.name !== spec.oracleName && (
-                      <Button className="h-10" variant="ghost" title="Offiziellen Namen verwenden" onClick={() => setSpec({ name: spec.oracleName })}>
-                        <Undo2 size={15} />
-                      </Button>
-                    )}
-                  </div>
-                </Label>
-                <div className={clsx(spec.name.trim() === spec.oracleName && 'pointer-events-none opacity-40')}>
-                  <Toggle
-                    checked={spec.showOracleName}
-                    onChange={(v) => setSpec({ showOracleName: v })}
-                    label="Offiziellen Namen darunter zeigen"
-                    description={`Kleine Zeile „${spec.oracleName}“ unter dem Namen – wie bei Secret-Lair- und Universes-Beyond-Karten`}
-                  />
-                </div>
-                <Label text="Artist">
-                  <TextInput value={spec.artist} onChange={(e) => setSpec({ artist: e.target.value })} placeholder="Wer hat das Bild gemacht?" maxLength={60} className="h-10" />
-                </Label>
-                <Label text="Flavor-Text">
-                  <div>
-                    <Segmented
-                      size="sm"
-                      value={flavorMode}
-                      onChange={(m) => setSpec({ flavorText: m === 'card' ? null : m === 'none' ? '' : (spec.flavorText || faceOf(card, spec.face).flavor || ' ') })}
-                      options={[
-                        { value: 'card', label: 'Von der Karte' },
-                        { value: 'custom', label: 'Eigener' },
-                        { value: 'none', label: 'Ohne' },
-                      ]}
-                    />
-                    {flavorMode === 'custom' && (
-                      <textarea
-                        value={spec.flavorText ?? ''}
-                        onChange={(e) => setSpec({ flavorText: e.target.value || ' ' })}
-                        rows={3}
-                        maxLength={240}
-                        className="mt-2 w-full rounded-xl bg-surface-2 px-3.5 py-2.5 text-[16px] italic text-ink ring-1 ring-line outline-none placeholder:text-muted focus:ring-gold/50"
-                        placeholder="Dein Flavor-Text …"
-                      />
-                    )}
-                  </div>
-                </Label>
-              </Section>
-
               <FontsSection onChange={() => setFontsVersion((v) => v + 1)} />
-
-              {target.deck && (
-                <Section title="Verwenden">
-                  <Toggle checked={useInDeck} onChange={setUseInDeck} label="In diesem Deck verwenden" description="Die Karte zeigt und druckt dann dein Artwork" />
-                  <Toggle checked={everywhere} onChange={setEverywhere} label={`In allen Decks für ${card.name}`} description="Ersetzt das Bild dieser Karte in jedem deiner Decks" />
-                </Section>
-              )}
-              {!target.deck && (
-                <Section title="Verwenden">
-                  <Toggle checked={everywhere} onChange={setEverywhere} label={`In allen Decks für ${card.name}`} description="Sonst findest du das Artwork unter Decks → Eigene Artworks und im Versionen-Dialog der Karte" />
-                </Section>
-              )}
-              <p className="text-xs text-muted">Eigene Artworks werden nur auf diesem Gerät gespeichert. Mit „Alle exportieren“ auf der Artworks-Seite nimmst du sie auf ein anderes Gerät mit.</p>
-            </div>
+              </div>
+            </aside>
           </div>
         </div>
       )}
@@ -832,6 +925,10 @@ function Section({ title, hint, children }: { title: string; hint?: ReactNode; c
       {hint && <p className="mt-2 text-xs text-muted">{hint}</p>}
     </section>
   )
+}
+
+function PanelTitle({ children }: { children: ReactNode }) {
+  return <h2 className="text-sm font-semibold text-ink">{children}</h2>
 }
 
 function Label({ text, children }: { text: string; children: ReactNode }) {
@@ -1065,6 +1162,137 @@ function ArtSearch({ initial, onPick }: { initial: string; onPick: (c: ScryfallC
         ))}
         {list && !list.length && !busy && <div className="col-span-3 p-3 text-center text-xs text-muted">Nichts gefunden</div>}
       </div>
+    </div>
+  )
+}
+
+/** Read an own set symbol: SVG stays SVG, other pictures are downscaled to ≤ 256 px PNG. */
+async function symbolDataUrl(file: File): Promise<string> {
+  if (file.size > 3_000_000) throw new Error('Die Datei ist zu groß (max. 3 MB)')
+  if (file.type === 'image/svg+xml' || file.name.toLowerCase().endsWith('.svg')) {
+    const text = await file.text()
+    return `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(text)))}`
+  }
+  const pic = await pictureFromBlob(file)
+  const { w, h } = pictureSize(pic)
+  const k = Math.min(1, 256 / Math.max(w, h))
+  const c = document.createElement('canvas')
+  c.width = Math.max(1, Math.round(w * k))
+  c.height = Math.max(1, Math.round(h * k))
+  const ctx = c.getContext('2d')!
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(pic, 0, 0, c.width, c.height)
+  return c.toDataURL('image/png')
+}
+
+let setsPromise: Promise<ScryfallSet[]> | null = null
+
+/** Set symbol: the card's own, the symbol of any other set, or an own picture. */
+function SetSymbolPicker({ cardSet, setCode, setSymbol, onChange }: { cardSet: string; setCode?: string; setSymbol?: string; onChange: (p: { setCode?: string; setSymbol?: string }) => void }) {
+  const mode: 'card' | 'set' | 'own' = setSymbol ? 'own' : setCode && setCode !== cardSet ? 'set' : 'card'
+  const [open, setOpen] = useState<'set' | 'own' | null>(null)
+  const shown = open ?? (mode === 'card' ? null : mode)
+  const [sets, setSets] = useState<ScryfallSet[] | null>(null)
+  const [q, setQ] = useState('')
+  const fileRef = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (shown !== 'set' || sets) return
+    setsPromise ??= getSets().catch(() => {
+      setsPromise = null
+      return []
+    })
+    void setsPromise.then(setSets)
+  }, [shown, sets])
+  const list = useMemo(() => {
+    if (!sets) return []
+    const needle = q.trim().toLowerCase()
+    const seen = new Set<string>()
+    return sets
+      .filter((x) => !x.digital && x.icon_svg_uri && (!needle || x.code.includes(needle) || x.name.toLowerCase().includes(needle)))
+      .filter((x) => {
+        // many sets share one icon (tokens, promos): show each icon once unless searching
+        const icon = x.icon_svg_uri.split('?')[0]
+        if (needle) return true
+        if (seen.has(icon)) return false
+        seen.add(icon)
+        return true
+      })
+      .slice(0, 60)
+  }, [sets, q])
+  const current = setSymbol ?? setIconUrl(setCode || cardSet)
+  return (
+    <div>
+      <div className="flex items-center gap-3">
+        <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-white/90 ring-1 ring-line">
+          <img src={current} alt="Set-Symbol" className="max-h-8 max-w-9 object-contain" />
+        </div>
+        <Segmented
+          size="sm"
+          value={shown ?? 'card'}
+          onChange={(m) => {
+            if (m === 'card') {
+              setOpen(null)
+              onChange({ setCode: undefined, setSymbol: undefined })
+            } else setOpen(m)
+            if (m === 'own' && !setSymbol) fileRef.current?.click()
+          }}
+          options={[
+            { value: 'card', label: 'Der Karte' },
+            { value: 'set', label: 'Anderes Set' },
+            { value: 'own', label: 'Eigenes' },
+          ]}
+        />
+      </div>
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*,.svg"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          e.target.value = ''
+          if (!f) return
+          symbolDataUrl(f)
+            .then((url) => onChange({ setSymbol: url }))
+            .catch((err) => toast.error(err instanceof Error ? err.message : 'Bild konnte nicht gelesen werden'))
+        }}
+      />
+      {shown === 'own' && (
+        <div className="mt-2 flex gap-2">
+          <Button size="sm" icon={<Upload size={14} />} onClick={() => fileRef.current?.click()}>
+            {setSymbol ? 'Anderes Symbol' : 'Symbol hochladen'}
+          </Button>
+          {setSymbol && (
+            <Button size="sm" variant="ghost" onClick={() => onChange({ setSymbol: undefined })}>
+              Entfernen
+            </Button>
+          )}
+        </div>
+      )}
+      {shown === 'set' && (
+        <div className="mt-2 rounded-xl bg-surface-2 p-2.5 ring-1 ring-line">
+          <TextInput value={q} onChange={(e) => setQ(e.target.value)} placeholder="Set suchen (Name oder Kürzel)" className="h-9 text-sm" />
+          <div className="mt-2 grid max-h-56 grid-cols-6 gap-1.5 overflow-y-auto">
+            {!sets && (
+              <div className="col-span-6 grid place-items-center p-3">
+                <Spinner />
+              </div>
+            )}
+            {list.map((x) => (
+              <button
+                key={x.code}
+                type="button"
+                title={`${x.name} (${x.code.toUpperCase()})`}
+                onClick={() => onChange({ setCode: x.code, setSymbol: undefined })}
+                className={clsx('grid aspect-square place-items-center rounded-lg bg-white/90 p-1.5 ring-2 transition', setCode === x.code && !setSymbol ? 'ring-gold' : 'ring-transparent hover:ring-gold/50')}
+              >
+                <img src={x.icon_svg_uri} alt={x.name} loading="lazy" className="max-h-full max-w-full object-contain" />
+              </button>
+            ))}
+            {sets && !list.length && <div className="col-span-6 p-3 text-center text-xs text-muted">Kein Set gefunden</div>}
+          </div>
+        </div>
+      )}
     </div>
   )
 }

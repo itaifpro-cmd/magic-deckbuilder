@@ -12,12 +12,12 @@
 import { setIconUrl, symbolUrl, type ScryfallCard } from '@/lib/scryfall'
 import { ARTIST_FONT, hasUserFont, INFO_FONT, ITALIC_FONT, loadCardFonts, NAME_FONT, RULES_FONT } from './fonts'
 import { barIsDark, cleanBar, cleanBox, findTemplate, GEO, sample, templateSupported, type Template } from './template'
-import type { ArtTransform, CustomArt, FrameColor, FrameStyle } from './types'
+import { DEFAULT_FOOTER, type ArtTransform, type CustomArt, type FrameColor, type FrameStyle } from './types'
 
 export { loadCardFonts }
 export const CARD_RATIO = 88 / 63
 
-export type RenderSpec = Pick<CustomArt, 'name' | 'oracleName' | 'showOracleName' | 'artist' | 'frame' | 'color' | 'transform' | 'flavorText' | 'face'>
+export type RenderSpec = Pick<CustomArt, 'name' | 'oracleName' | 'showOracleName' | 'artist' | 'frame' | 'color' | 'transform' | 'flavorText' | 'face' | 'rarity' | 'footer' | 'reminderText' | 'setCode' | 'setSymbol'>
 
 export interface RenderInput {
   card: ScryfallCard
@@ -457,9 +457,28 @@ const RARITY_FILL: Record<string, [string, string]> = {
   mythic: ['#b33c0b', '#f6a03c'],
 }
 
-async function drawSetSymbol(ctx: CanvasRenderingContext2D, set: string, rarity: string, right: number, cy: number, h: number) {
-  const img = await loadSvg(setIconUrl(set))
+/** Does a picture have transparent parts (then it is a shape that gets the rarity colours)? */
+function hasAlpha(img: HTMLImageElement) {
+  const c = document.createElement('canvas')
+  c.width = 32
+  c.height = 32
+  const x = c.getContext('2d', { willReadFrequently: true })!
+  x.drawImage(img, 0, 0, 32, 32)
+  const d = x.getImageData(0, 0, 32, 32).data
+  for (let i = 3; i < d.length; i += 4) if (d[i] < 250) return true
+  return false
+}
+
+async function drawSetSymbol(ctx: CanvasRenderingContext2D, set: string, rarity: string, right: number, cy: number, h: number, own?: string) {
+  const img = own ? await loadImage(own) : await loadSvg(setIconUrl(set))
   if (!img || !img.width) return right
+  if (own && !hasAlpha(img)) {
+    // a picture without transparency: shown as it is
+    const w = Math.min((img.width / img.height) * h, h * 1.6)
+    const hh = (img.height / img.width) * w
+    ctx.drawImage(img, right - w, cy - hh / 2, w, hh)
+    return right - w
+  }
   const w = Math.min((img.width / img.height) * h, h * 1.6)
   const hh = w === h * 1.6 ? (img.height / img.width) * w : h
   const x = right - w
@@ -577,6 +596,29 @@ export function artWindow(frame: FrameStyle): { x0: number; y0: number; x1: numb
 
 const RARITY_LETTER: Record<string, string> = { common: 'C', uncommon: 'U', rare: 'R', mythic: 'M', special: 'S', bonus: 'B' }
 
+/** Rules text without reminder text (the explanations in parentheses); lines that were only reminder text go. */
+export function stripReminder(text: string) {
+  return text
+    .split('\n')
+    .map((l) => l.replace(/\s*\([^()]*\)/g, '').trim())
+    .filter(Boolean)
+    .join('\n')
+}
+
+export function hasReminder(text: string) {
+  return /\([^()]*\)/.test(text)
+}
+
+/** Set code shown on the card (symbol and collector line). */
+export function setCodeOf(card: ScryfallCard, spec: RenderSpec, base = card) {
+  return (spec.setCode || base.set).toLowerCase()
+}
+
+/** Rarity shown on the card: the user's choice or the print's own. */
+export function rarityOf(card: ScryfallCard, spec: RenderSpec) {
+  return spec.rarity ?? card.rarity
+}
+
 // ------------------------------------------------------------------ entry
 
 export async function renderCustomCard(input: RenderInput): Promise<HTMLCanvasElement> {
@@ -588,6 +630,7 @@ export async function renderCustomCard(input: RenderInput): Promise<HTMLCanvasEl
   const ctx = canvas.getContext('2d')!
   const { card, spec } = input
   const f = faceOf(card, spec.face)
+  if (spec.reminderText === false) f.oracle = stripReminder(f.oracle)
   await loadCardFonts()
   const syms = await loadSymbols([f.manaCost, f.oracle])
   let design = designOf(spec.frame)
@@ -777,11 +820,14 @@ async function renderFramed(ctx: CanvasRenderingContext2D, W: number, H: number,
   const nameText = spec.name || f.name
   const nameChanged = !own || nameText !== printed!.name
   const flavor = spec.flavorText ?? f.flavor
-  const boxChanged = !own || (spec.flavorText !== null && spec.flavorText !== printed!.flavor)
+  const boxChanged = !own || (spec.flavorText !== null && spec.flavorText !== printed!.flavor) || (spec.reminderText === false && hasReminder(faceOf(card, spec.face).oracle))
   const stat = f.power != null && f.toughness != null ? `${f.power}/${f.toughness}` : undefined
+  const rarity = rarityOf(card, spec)
+  // own scan with another rarity: the printed set symbol has to be redrawn, and with it the type line
+  const retype = !own || rarity !== tpl.card.rarity || !!spec.setSymbol || (!!spec.setCode && spec.setCode.toLowerCase() !== tpl.card.set)
   const prep = prepareFrame(tpl, {
     name: !nameChanged ? 'keep' : own ? 'name' : 'all',
-    type: !own,
+    type: retype,
     box: boxChanged,
     pt: !own && !!stat,
   })
@@ -844,9 +890,9 @@ async function renderFramed(ctx: CanvasRenderingContext2D, W: number, H: number,
   }
 
   // 5) type line + set symbol
-  if (!own) {
+  if (retype) {
     const right = px(0.9235)
-    const setLeft = await drawSetSymbol(ctx, card.set, card.rarity, right, py(0.5895), py(0.026))
+    const setLeft = await drawSetSymbol(ctx, setCodeOf(card, spec, own ? tpl.card : card), rarity, right, py(0.5895), py(0.026), spec.setSymbol)
     const x = px(0.0835)
     const g = prep.type
     const ratio = capRatio(ctx, typeFont)
@@ -884,7 +930,7 @@ async function renderFramed(ctx: CanvasRenderingContext2D, W: number, H: number,
   // first line only on the left: the holo stamp in the middle reaches down to 0.943
   ctx.fillRect(px(0.045), py(0.9345), px(0.38), py(0.052))
   ctx.fillRect(px(0.045), py(0.9505), px(0.91), py(0.036))
-  drawInfo(ctx, W, H, own ? tpl.card : card, spec.artist, hasBox ? 0.745 : 0.94, false)
+  drawInfo(ctx, W, H, own ? tpl.card : card, spec, hasBox ? 0.745 : 0.94)
   // rounded card corners exactly as on the scan
   ctx.save()
   ctx.globalCompositeOperation = 'destination-in'
@@ -993,28 +1039,39 @@ async function renderFullArt(ctx: CanvasRenderingContext2D, W: number, H: number
   let typeBaseline: number
   if (!textless && (f.oracle || flavor)) {
     // the last line keeps room for the P/T next to it
-    const block = layoutText(ctx, f.oracle, flavor, px(0.835), py(0.36), py(0.0291), syms, white, 'rgba(255,255,255,.7)', 0.32, stat ? px(0.14) : 0, 1.11)
+    const block = layoutText(ctx, f.oracle, flavor, px(0.835), py(0.36), py(0.0291), syms, white, null, 0.32, stat ? px(0.14) : 0, 1.11)
     const lh = block.size * 1.11
     const top = lastBaseline - block.height + lh - block.size * 0.8
     block.draw(left, top)
     typeBaseline = top + block.size * 0.8 - py(0.047)
   } else typeBaseline = py(0.905)
-  const ts = fitFont(ctx, f.typeLine, typeFont, py(0.0325), px(stat && textless ? 0.7 : 0.84))
+  const ss = py(0.044)
+  let statLeft = px(0.9)
+  if (stat) {
+    ctx.font = nameFont(ss)
+    statLeft -= ctx.measureText(stat).width
+  }
+  // set symbol in the rarity colour at the end of the type line (left of the P/T when they share the line)
+  const typeRight = stat && textless ? statLeft - px(0.03) : px(0.927)
+  const symH = py(0.027)
+  const typeCap = py(0.0325) * capRatio(ctx, typeFont)
+  const setLeft = await drawSetSymbol(ctx, setCodeOf(card, spec), rarityOf(card, spec), typeRight, typeBaseline - typeCap / 2, symH, spec.setSymbol)
+  const ts = fitFont(ctx, f.typeLine, typeFont, py(0.0325), setLeft - px(0.02) - left)
   ctx.font = typeFont(ts)
   putText(ctx, f.typeLine, left, typeBaseline, { color: '#fff', outline: ts * 0.15 })
   if (stat) {
-    const ss = py(0.044)
     ctx.font = nameFont(ss)
     ctx.textAlign = 'right'
     putText(ctx, stat, px(0.9), py(0.9106), { color: '#fff', outline: ss * 0.13 })
     ctx.textAlign = 'left'
   }
-  drawInfo(ctx, W, H, card, spec.artist, 0.94, true)
+  drawInfo(ctx, W, H, card, spec, 0.94)
 }
 
 // ------------------------------------------------------------------ info line
 
-function drawInfo(ctx: CanvasRenderingContext2D, W: number, H: number, card: ScryfallCard, artist: string, rightLimit: number, fullArt: boolean) {
+function drawInfo(ctx: CanvasRenderingContext2D, W: number, H: number, card: ScryfallCard, spec: RenderSpec, rightLimit: number) {
+  const artist = spec.artist
   // measured on 2023+ scans (744×1040): caps 12 px high, baselines at 985 / 1004, left edge 49
   const cap = H * 0.01154
   const x = W * 0.0659
@@ -1030,8 +1087,8 @@ function drawInfo(ctx: CanvasRenderingContext2D, W: number, H: number, card: Scr
   const sample = 'R 0387'
   const track = Math.max(0, (H * 0.0663 - ctx.measureText(sample).width) / (sample.length - 1))
   const num = String(card.collector_number ?? '').padStart(4, '0')
-  tracked(ctx, `${RARITY_LETTER[card.rarity] ?? ''} ${num}`.trim(), x, y1, track)
-  const end = tracked(ctx, `${card.set.toUpperCase()} • DE`, x, y2, track)
+  tracked(ctx, `${RARITY_LETTER[rarityOf(card, spec)] ?? ''} ${num}`.trim(), x, y1, track)
+  const end = tracked(ctx, `${setCodeOf(card, spec).toUpperCase()} • DE`, x, y2, track)
   const bx = end + cap * (14 / 12)
   brush(ctx, bx, y2, cap, ink)
   const ax = bx + cap * (22 / 12)
@@ -1046,5 +1103,18 @@ function drawInfo(ctx: CanvasRenderingContext2D, W: number, H: number, card: Scr
     ctx.font = af(artistCap / capRatio(ctx, af))
     ctx.fillText(name, ax, y2)
   } else smallCaps(ctx, name, ax, y2, artistCap, 640, NAME_FONT)
+  // bottom right: free line (where printed cards carry their legal line)
+  const footer = (spec.footer ?? DEFAULT_FOOTER).trim()
+  if (footer) {
+    ctx.font = infoFont(size)
+    const fTrack = track * 0.6
+    let wFooter = 0
+    for (const ch of footer) wFooter += ctx.measureText(ch).width + fTrack
+    wFooter -= fTrack
+    // too long: shrink font and tracking together
+    const k = Math.min(1, (W * 0.28) / Math.max(wFooter, 1))
+    ctx.font = infoFont(size * k)
+    tracked(ctx, footer, W * 0.934 - wFooter * k, y2, fTrack * k)
+  }
   ctx.restore()
 }

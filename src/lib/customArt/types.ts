@@ -45,9 +45,24 @@ export interface CustomArt {
   flavorText: string | null
   /** front (0) or back (1) face of double-faced cards */
   face: number
+  /** rarity shown (set symbol colour, collector line); missing = the card's own */
+  rarity?: Rarity
+  /** small line bottom right (like the legal line of printed cards); missing = DEFAULT_FOOTER, '' = none */
+  footer?: string
+  /** false = hide reminder text (the explanations in parentheses); missing = show */
+  reminderText?: boolean
+  /** set whose symbol (and code in the collector line) is shown; missing = the card's own */
+  setCode?: string
+  /** own set symbol as data URL (PNG/SVG); wins over setCode */
+  setSymbol?: string
   createdAt: number
   updatedAt: number
 }
+
+export type Rarity = 'common' | 'uncommon' | 'rare' | 'mythic'
+export const RARITIES: Rarity[] = ['common', 'uncommon', 'rare', 'mythic']
+export const RARITY_LABEL: Record<Rarity, string> = { common: 'Common', uncommon: 'Uncommon', rare: 'Rare', mythic: 'Mythic' }
+export const DEFAULT_FOOTER = 'NOT FOR SALE'
 
 export const FRAME_LABEL: Record<FrameStyle, string> = {
   original: 'Standard',
