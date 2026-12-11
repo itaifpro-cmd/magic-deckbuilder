@@ -7,6 +7,8 @@
  * cards, companions, tags (Scryfall function tags, EDHREC themes + typal) and new cards.
  * The sidebar filters apply everywhere; EDHREC lists are filtered in the browser.
  */
+import { SearchScope, scopePlaceholder } from '@/components/search/SearchScope'
+import { useSettings } from '@/store/settings'
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { clsx } from 'clsx'
@@ -177,6 +179,7 @@ export function CardLibrary() {
 
   const debouncedText = useDebounced(filters.text, 320)
   const effective = useMemo(() => ({ ...filters, text: debouncedText }), [filters, debouncedText])
+  const searchFields = useSettings((s) => s.searchFields)
 
   // filters → URL (?s=…); a changed ?s= from outside (link, back button) → filters
   const sParam = filtersToParam(effective)
@@ -254,9 +257,10 @@ export function CardLibrary() {
             value={filters.text}
             onChange={(e) => patch({ text: e.target.value })}
             onClear={() => patch({ text: '' })}
-            placeholder={cat.key === 'tags' && mode.kind === 'tagBrowser' ? 'Karten suchen …' : 'Name, Effekt, Typ …'}
+            placeholder={scopePlaceholder(searchFields, cat.key === 'tags' && mode.kind === 'tagBrowser' ? 'Karten suchen …' : 'Name, Effekt, Typ …')}
             aria-label="Karten suchen"
           />
+          <SearchScope small />
           <IdentityPicker value={filters.identity} onChange={(identity) => patch({ identity })} />
           {showFilters && (
             <button
@@ -536,7 +540,8 @@ const SECTION_START = 18
 const SECTION_STEP = 36
 
 function ScryfallContent({ filters, extra, isAll, group }: { filters: SearchFilters; extra: string; isAll: boolean; group: LibGroup }) {
-  const built = buildQuery(filters)
+  const searchFields = useSettings((s) => s.searchFields)
+  const built = buildQuery(filters, searchFields)
   const isDefault = !built && isAll
   const id = filters.identity ? ` id<=${filters.identity.join('').toLowerCase() || 'c'}` : ''
   const base = built || `legal:commander game:paper${id}`
@@ -750,7 +755,8 @@ function EdhrecContent({
   const key = paths.join('|')
   const q = useAsync(() => loadEdhrec(paths, labels), [key])
   const fresh = q.data && !q.loading
-  const filtered = useMemo(() => (q.data ? q.data.items.filter((it) => matchesFilters(it.card, filters)) : []), [q.data, filters])
+  const searchFields = useSettings((s) => s.searchFields)
+  const filtered = useMemo(() => (q.data ? q.data.items.filter((it) => matchesFilters(it.card, filters, searchFields)) : []), [q.data, filters, searchFields])
   const groups = useMemo(() => groupItems(sortItems(filtered, sort, dir), group), [filtered, sort, dir, group])
   const ignored = serverOnlyFilters(filters)
 

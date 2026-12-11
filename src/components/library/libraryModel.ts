@@ -3,7 +3,7 @@
  * Pure helpers (no React) – used by CardLibrary and covered by unit tests.
  */
 import { COLORS, isCommanderEligible, priceEur, priceUsd, type Color, type ScryfallCard } from '@/lib/scryfall'
-import { looksLikeSyntax, type SearchFilters } from '@/lib/searchQuery'
+import { DEFAULT_SEARCH_FIELDS, looksLikeSyntax, type SearchField, type SearchFilters } from '@/lib/searchQuery'
 import { primaryType, TYPE_ORDER } from '@/components/deck/grouping'
 
 export type LibCategory = 'all' | 'top' | 'gamechangers' | 'mana' | 'lands' | 'combos' | 'salt' | 'banned' | 'companions' | 'tags' | 'new'
@@ -275,10 +275,21 @@ export function serverOnlyFilters(f: SearchFilters): string[] {
 }
 
 /** Applies the search filters to an already loaded card (EDHREC lists are filtered in the browser). */
-export function matchesFilters(c: ScryfallCard, f: SearchFilters): boolean {
+export function matchesFilters(c: ScryfallCard, f: SearchFilters, fields: SearchField[] = DEFAULT_SEARCH_FIELDS): boolean {
   const text = f.text.trim()
   if (text && !looksLikeSyntax(text)) {
-    const hay = `${c.name}\n${c.printed_name ?? ''}\n${c.flavor_name ?? ''}\n${c.type_line}\n${oracleOf(c)}\n${(c.keywords ?? []).join(' ')}`.toLowerCase()
+    const use = new Set(fields.length ? fields : DEFAULT_SEARCH_FIELDS)
+    const hay = [
+      use.has('name') && `${c.name}\n${c.printed_name ?? ''}\n${c.flavor_name ?? ''}`,
+      use.has('type') && c.type_line,
+      use.has('text') && oracleOf(c),
+      use.has('keywords') && (c.keywords ?? []).join(' '),
+      use.has('flavor') && (c.flavor_text ?? c.card_faces?.map((x) => x.flavor_text ?? '').join('\n') ?? ''),
+      use.has('artist') && (c.artist ?? ''),
+    ]
+      .filter(Boolean)
+      .join('\n')
+      .toLowerCase()
     if (!words(text).every((w) => hay.includes(w))) return false
   }
   const cols = cardColors(c)

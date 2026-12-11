@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState, type DragEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { clsx } from 'clsx'
 import { motion } from 'motion/react'
-import { AlertTriangle, ArrowDownWideNarrow, ArrowUpNarrowWide, BarChart3, ChevronDown, Copy, Crown, Download, Layers, MoreHorizontal, Pencil, Plus, Printer, Search, Shuffle, SlidersHorizontal, Swords, Trash2, Wand2, X, Share2, Save, Check, CloudOff, Loader2, Zap } from 'lucide-react'
+import { AlertTriangle, ArrowDownWideNarrow, ArrowUpNarrowWide, BarChart3, ChevronDown, Copy, Crown, Download, Layers, MoreHorizontal, Pencil, Plus, Printer, Search, Shuffle, SlidersHorizontal, Swords, Trash2, Wand2, Images, X, Share2, Save, Check, CloudOff, Loader2, Zap } from 'lucide-react'
 import { Page } from '@/components/layout/AppShell'
 import { Button, IconButton } from '@/components/ui/Button'
 import { Chip, EmptyState, Segmented } from '@/components/ui/controls'
@@ -19,6 +19,7 @@ import { DeckCardTile } from '@/components/deck/DeckCardTile'
 import { GROUP_LABELS, SORT_LABELS, groupCards, sortCards, type GroupMode, type SortMode } from '@/components/deck/grouping'
 import { deckWarnings } from '@/components/deck/validation'
 import { DeckTools } from '@/components/deck/DeckTools'
+import { resumeWalk, useWalkProgress } from '@/components/deck/printPickerStore'
 import { DeckExportSheet } from '@/components/deck/DeckExportSheet'
 import { DeckStats } from '@/components/deck/DeckStats'
 import { SampleHand } from '@/components/deck/SampleHand'
@@ -252,6 +253,7 @@ function Editor({ deck }: { deck: Deck }) {
             <Button icon={<Wand2 size={16} />} onClick={() => setFranchise(true)} title="Favoriten, Franchise, Rahmen & mehr für das ganze Deck">
               Werkzeuge
             </Button>
+            <ResumeWalkButton deck={deck} />
             <Button icon={<BarChart3 size={16} />} onClick={() => setStatsOpen(true)} className="hidden sm:inline-flex">
               Statistik
             </Button>
@@ -595,4 +597,15 @@ function variantIndex(list: DeckCard[], i: number) {
   let n = 0
   for (let k = 0; k < i; k++) if (list[k].name === name) n++
   return n
+}
+
+/** Shown while a walkthrough ("Alle Karten durchklicken") of this deck is paused. */
+function ResumeWalkButton({ deck }: { deck: Deck }) {
+  const saved = useWalkProgress((s) => s.byDeck[deck.id])
+  if (!saved) return null
+  return (
+    <Button icon={<Images size={16} />} onClick={() => resumeWalk(deck)} title="Alle Karten durchklicken – an der pausierten Stelle weitermachen" aria-label="Durchklicken fortsetzen">
+      <span className="tabular-nums">{saved.index + 1}/{saved.total}</span>
+    </Button>
+  )
 }

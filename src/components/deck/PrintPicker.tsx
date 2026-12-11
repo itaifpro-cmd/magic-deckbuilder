@@ -11,10 +11,10 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import { clsx } from 'clsx'
-import { Check, Filter, Minus, Palette, Pencil, Plus, Search, Star, X } from 'lucide-react'
+import { Check, ChevronLeft, Filter, Minus, Palette, Pause, Pencil, Plus, Search, SkipForward, Star, X } from 'lucide-react'
 import { useCustomArts, useCustomArtUrl } from '@/store/customArts'
 import { openCustomArtEditor } from '@/components/customArt/editorStore'
-import { usePrintPicker, type PrintPickerTarget } from './printPickerStore'
+import { onWalkFinished, usePrintPicker, type PrintPickerTarget, type Walk } from './printPickerStore'
 import { useDecks, variantsOf, type DeckCard } from '@/store/decks'
 import { usePrints, useFavPrintIds } from '@/store/prints'
 import { useSettings } from '@/store/settings'
@@ -46,6 +46,15 @@ export function fmtPrice(c: { priceEur?: number | null; priceUsd?: number | null
 export function PrintPickerHost() {
   const target = usePrintPicker((s) => s.target)
   const close = usePrintPicker((s) => s.close)
+  const walk = usePrintPicker((s) => s.walk)
+  useEffect(() => {
+    onWalkFinished((n) => toast.success(`Fertig – alle ${n} Karten durchgeklickt`))
+  }, [])
+  const closeOrPause = useCallback(() => {
+    const w = usePrintPicker.getState().walk
+    close()
+    if (w) toast.success(`Pausiert bei Karte ${w.index + 1} von ${w.items.length} – über „Durchklicken fortsetzen“ geht es weiter`)
+  }, [close])
   useEffect(() => {
     if (!target) return
     // opening the versions counts as "looked at" – even when nothing is changed
@@ -60,7 +69,7 @@ export function PrintPickerHost() {
     <AnimatePresence>
       {target && (
         <div className="fixed inset-0 z-[85]">
-          <motion.div className="absolute inset-0 bg-black/70 backdrop-blur-[2px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={close} />
+          <motion.div className="absolute inset-0 bg-black/70 backdrop-blur-[2px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={closeOrPause} />
           <motion.div
             role="dialog"
             aria-modal="true"
@@ -71,7 +80,7 @@ export function PrintPickerHost() {
             exit={{ opacity: 0, y: 20 }}
             transition={{ type: 'spring', stiffness: 420, damping: 38 }}
           >
-            <PickerBody key={`${target.deckId}-${target.name}-${target.board}`} target={target} onClose={close} />
+            <PickerBody key={`${target.deckId}-${target.name}-${target.board}`} target={target} walk={walk} onClose={closeOrPause} />
           </motion.div>
         </div>
       )}
@@ -80,7 +89,9 @@ export function PrintPickerHost() {
   )
 }
 
-function PickerBody({ target, onClose }: { target: PrintPickerTarget; onClose: () => void }) {
+function PickerBody({ target, walk, onClose }: { target: PrintPickerTarget; walk: Walk | null; onClose: () => void }) {
+  // in the walkthrough a finished choice moves on to the next card instead of closing
+  const done = useCallback(() => (walk ? usePrintPicker.getState().next() : onClose()), [walk, onClose])
   const deck = useDecks((s) => s.decks.find((d) => d.id === target.deckId))
   const { swapPrint, setQty, addCard } = useDecks.getState()
   const currency = useSettings((s) => s.currency)
@@ -181,14 +192,14 @@ function PickerBody({ target, onClose }: { target: PrintPickerTarget; onClose: (
       if (p.id === selectedVariant.id) {
         // picking the official print again drops an own artwork
         if (selectedVariant.custom) useDecks.getState().setCustomArt(deck.id, target.board, selectedVariant.id, undefined)
-        if (variants.length <= 1) onClose()
+        if (variants.length <= 1) done()
         return
       }
       swapPrint(deck.id, selectedVariant.id, p, target.board)
       setSelected(p.id)
-      if (variants.length <= 1) onClose()
+      if (variants.length <= 1) done()
     },
-    [browse, deck, selected, selectedVariant, variants.length, target.board, addCard, swapPrint, onClose, toggleFav],
+    [browse, deck, selected, selectedVariant, variants.length, target.board, addCard, swapPrint, done, toggleFav],
   )
 
   useEffect(() => {
@@ -248,6 +259,7 @@ function PickerBody({ target, onClose }: { target: PrintPickerTarget; onClose: (
           </div>
           <h2 className="truncate text-lg font-semibold">{target.name}</h2>
         </div>
+        {walk && <WalkControls walk={walk} onPause={onClose} />}
         <button onClick={() => setShowFilters((v) => !v)} className={clsx('grid h-10 w-10 place-items-center rounded-xl text-ink-2 hover:bg-white/8 md:hidden', showFilters && 'bg-white/10 text-ink')} aria-label="Filter">
           <Filter size={18} />
         </button>
@@ -256,6 +268,11 @@ function PickerBody({ target, onClose }: { target: PrintPickerTarget; onClose: (
         </button>
       </div>
 
+      {walk && (
+        <div className="h-1 w-full bg-white/5" aria-hidden>
+          <div className="h-full bg-gradient-to-r from-gold to-gold-2 transition-[width] duration-300" style={{ width: `${((walk.index + 1) / walk.items.length) * 100}%` }} />
+        </div>
+      )}
       {/* your versions + own artworks: one compact row */}
       <div className="scroll-x items-center gap-1.5 border-b border-line px-4 py-2 md:px-5">
         {!browse && (
@@ -377,7 +394,7 @@ function PickerBody({ target, onClose }: { target: PrintPickerTarget; onClose: (
               </div>
               <div className="mt-auto flex gap-2">
                 <button onClick={() => apply(highlighted)} className="flex h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-gold-2 to-gold text-sm font-semibold text-on-gold">
-                  {browse ? <Star size={16} /> : <Check size={16} />} {browse ? (favIds.has(highlighted.id) ? 'Favorit entfernen' : 'Als Favorit') : selected === 'new' ? 'Hinzufügen' : 'Übernehmen'} <kbd className="rounded bg-black/15 px-1 text-[10px]">↵</kbd>
+                  {browse ? <Star size={16} /> : <Check size={16} />} {browse ? (favIds.has(highlighted.id) ? 'Favorit entfernen' : 'Als Favorit') : selected === 'new' ? 'Hinzufügen' : walk && variants.length <= 1 ? 'Übernehmen & weiter' : 'Übernehmen'} <kbd className="rounded bg-black/15 px-1 text-[10px]">↵</kbd>
                 </button>
                 <button
                   onClick={() => toggleFav(highlighted)}
@@ -388,7 +405,7 @@ function PickerBody({ target, onClose }: { target: PrintPickerTarget; onClose: (
                   <Star size={17} className={favIds.has(highlighted.id) ? 'fill-gold text-gold' : 'text-ink-2'} />
                 </button>
               </div>
-              <div className="text-[11px] text-muted">← → wählen · ↵ übernehmen · Esc schließen</div>
+              <div className="text-[11px] text-muted">← → wählen · ↵ übernehmen{walk ? ' & weiter · Esc pausieren' : ' · Esc schließen'}</div>
             </>
           ) : (
             <div className="card-frame skeleton w-full rounded-[4.75%/3.5%]" />
@@ -545,6 +562,27 @@ function OwnArtTile({ id, label, active, onPick }: { id: string; label: string; 
       </button>
       <button type="button" aria-label="Artwork bearbeiten" onClick={() => openCustomArtEditor({ artId: id })} className="grid h-6 w-6 place-items-center rounded-md text-muted hover:bg-white/8 hover:text-ink">
         <Pencil size={12} />
+      </button>
+    </div>
+  )
+}
+
+/** Walkthrough ("Alle Karten durchklicken"): position, back, skip, pause. */
+function WalkControls({ walk, onPause }: { walk: Walk; onPause: () => void }) {
+  const { next, prev } = usePrintPicker.getState()
+  return (
+    <div className="flex shrink-0 items-center gap-1.5">
+      <span className="mr-1 hidden text-sm tabular-nums text-ink-2 sm:inline">
+        Karte <b className="text-ink">{walk.index + 1}</b> / {walk.items.length}
+      </span>
+      <button onClick={prev} disabled={walk.index === 0} className="grid h-10 w-10 place-items-center rounded-xl text-ink-2 hover:bg-white/8 disabled:opacity-30" aria-label="Vorherige Karte" title="Vorherige Karte">
+        <ChevronLeft size={19} />
+      </button>
+      <button onClick={next} className="flex h-10 items-center gap-1.5 rounded-xl bg-surface-3 px-3 text-sm ring-1 ring-line hover:ring-line-strong" title="Diese Version behalten und zur nächsten Karte">
+        <SkipForward size={16} /> <span className="hidden sm:inline">{walk.index + 1 >= walk.items.length ? 'Fertig' : 'Weiter'}</span>
+      </button>
+      <button onClick={onPause} className="flex h-10 items-center gap-1.5 rounded-xl px-3 text-sm text-ink-2 hover:bg-white/8" title="Pausieren – später an dieser Stelle fortsetzen (Esc)">
+        <Pause size={16} /> <span className="hidden md:inline">Pause</span>
       </button>
     </div>
   )

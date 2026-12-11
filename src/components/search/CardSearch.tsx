@@ -7,6 +7,8 @@
  * Drag & drop: with `dragSource`, tiles are HTML5-draggable; dataTransfer carries the full
  * Scryfall card JSON as 'application/x-mf-card' (CARD_DRAG_MIME) and the name as text/plain.
  */
+import { SearchScope, scopePlaceholder } from '@/components/search/SearchScope'
+import { useSettings } from '@/store/settings'
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { clsx } from 'clsx'
@@ -94,7 +96,8 @@ export function CardSearch({
 
   const debouncedText = useDebounced(filters.text, 320)
   const effective = useMemo(() => ({ ...filters, text: debouncedText }), [filters, debouncedText])
-  const built = buildQuery(effective)
+  const searchFields = useSettings((s) => s.searchFields)
+  const built = buildQuery(effective, searchFields)
   const isDefault = !built
   const query = built || `legal:commander game:paper${effective.identity ? ` id<=${effective.identity.join('').toLowerCase() || 'c'}` : ''}`
   const order = isDefault ? 'edhrec' : effective.order
@@ -140,9 +143,10 @@ export function CardSearch({
             value={filters.text}
             onChange={(e) => patch({ text: e.target.value })}
             onClear={() => patch({ text: '' })}
-            placeholder={compact ? 'Karten suchen…' : 'Name, Effekt, Typ, Schlüsselwort …'}
+            placeholder={scopePlaceholder(searchFields, compact ? 'Karten suchen…' : 'Name, Effekt, Typ, Schlüsselwort …')}
             aria-label="Karten suchen"
           />
+          <SearchScope small={compact} />
           <button
             type="button"
             onClick={() => setSheet(true)}

@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { DEFAULT_ACCENT, type AccentId } from '@/lib/accent'
+import { DEFAULT_SEARCH_FIELDS, type SearchField } from '@/lib/searchQuery'
 
 export interface Settings {
   /** Speed of AI turns / animations in the game */
@@ -26,6 +27,8 @@ export interface Settings {
   showAltArts: boolean
   /** Show the favourite print (Lieblingsdruck) wherever a card appears by name – lists, search, recommendations … */
   favArtEverywhere: boolean
+  /** Card search: which parts of a card the free text looks at (name, rules text, type …) */
+  searchFields: SearchField[]
 }
 
 interface SettingsState extends Settings {
@@ -48,6 +51,7 @@ export const useSettings = create<SettingsState>()(
       markCards: true,
       showAltArts: true,
       favArtEverywhere: true,
+      searchFields: DEFAULT_SEARCH_FIELDS,
       set: (patch) => set(patch),
     }),
     { name: 'mf-settings', version: 1 },

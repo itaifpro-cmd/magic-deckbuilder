@@ -109,31 +109,46 @@ function quote(s: string) {
   return `"${s.replace(/"/g, '')}"`
 }
 
-/** Free text → full-text query across name, oracle text, type line and keywords. */
-export function fullTextQuery(text: string): string {
+/** Which parts of a card the free text searches ("Suchen in"). */
+export type SearchField = 'name' | 'text' | 'type' | 'keywords' | 'flavor' | 'artist'
+export const SEARCH_FIELDS: { value: SearchField; label: string; prefix: string }[] = [
+  { value: 'name', label: 'Name', prefix: '' },
+  { value: 'text', label: 'Regeltext', prefix: 'o' },
+  { value: 'type', label: 'Typzeile', prefix: 't' },
+  { value: 'keywords', label: 'Schlüsselwörter', prefix: 'kw' },
+  { value: 'flavor', label: 'Flavortext', prefix: 'ft' },
+  { value: 'artist', label: 'Illustrator', prefix: 'a' },
+]
+export const DEFAULT_SEARCH_FIELDS: SearchField[] = ['name', 'text', 'type', 'keywords']
+
+function clause(q: string, fields: SearchField[]) {
+  const parts = SEARCH_FIELDS.filter((f) => fields.includes(f.value)).map((f) => (f.prefix ? `${f.prefix}:${q}` : q))
+  return parts.length === 1 ? parts[0] : `(${parts.join(' or ')})`
+}
+
+/** Free text → query across the chosen fields (default: name, oracle text, type line and keywords). */
+export function fullTextQuery(text: string, fields: SearchField[] = DEFAULT_SEARCH_FIELDS): string {
   const t = text.trim()
   if (!t) return ''
   if (looksLikeSyntax(t)) return t
-  // "quoted phrases" stay together, other words are ANDed – each word may hit any field.
+  const use = fields.length ? fields : DEFAULT_SEARCH_FIELDS
+  // "quoted phrases" stay together, other words are ANDed – each word may hit any chosen field.
   const parts: string[] = []
   const re = /"([^"]+)"|(\S+)/g
   let m: RegExpExecArray | null
   while ((m = re.exec(t))) parts.push(m[1] ?? m[2])
+  const terms = parts.map((p) => clause(quote(p), use))
   // a multi-word input without quotes: try the whole phrase as well as all words
-  const terms = parts.map((p) => {
-    const q = quote(p)
-    return `(${q} or o:${q} or t:${q} or kw:${q})`
-  })
   if (parts.length > 1 && !t.includes('"')) {
-    const whole = quote(t)
-    return `((${terms.join(' ')}) or o:${whole} or ${whole})`
+    const whole = clause(quote(t), use)
+    return `((${terms.join(' ')}) or ${whole.startsWith('(') ? whole.slice(1, -1) : whole})`
   }
   return terms.join(' ')
 }
 
-export function buildQuery(f: SearchFilters): string {
+export function buildQuery(f: SearchFilters, fields: SearchField[] = DEFAULT_SEARCH_FIELDS): string {
   const q: string[] = []
-  const text = fullTextQuery(f.text)
+  const text = fullTextQuery(f.text, fields)
   if (text) q.push(text)
 
   const cols = COLORS.filter((c) => f.colors.includes(c)).join('').toLowerCase()
