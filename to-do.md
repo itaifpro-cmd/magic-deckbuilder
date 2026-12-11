@@ -21,8 +21,8 @@ Stand: 10.12.2026
 
 ### EDHREC-Decklisten einzelner User-Decks
 - `json.edhrec.com/pages/decks/<commander>[/<bracket|budget|thema>].json` liefert die Liste der echten Spieler-Decks mit Metadaten (Datum, Preis, Salz, Typ-Mix, Tags, Bracket). Die Kartenliste eines einzelnen Decks (`deckpreview`) ist für fremde Seiten gesperrt (403).
-- **Aktuell:** Commander-Seite → „Echte Decks von Spielern“ (filterbar nach Bracket, Budget, Thema, Tags; sortierbar); die Kartenliste öffnet sich auf EDHREC. Dazu Durchschnitts-Decks, Themen, Budget-Varianten und Precons.
-- **Lösung für Kartenlisten in der App:** nur mit Erlaubnis von EDHREC bzw. über einen eigenen Proxy (siehe Moxfield).
+- **Aktuell:** Commander-Seite → „Echte Decks von Spielern“ (filterbar nach Bracket, Budget, Thema, Tags; sortierbar). Mit eingerichtetem Deck-Proxy (Cloudflare Worker in `worker/`, siehe `worker/README.md`) klappt ein Klick die komplette Liste in der App auf (Bilder/Liste, Übernehmen, Drucken, Link zum Original); ohne Proxy öffnet sie sich auf EDHREC. Dazu Durchschnitts-Decks, Themen, Budget-Varianten und Precons.
+- **Offen:** EDHREC um Erlaubnis für die Nutzung von `deckpreview` fragen. Salz pro Karte im Deck hervorheben (braucht die Salz-Werte der einzelnen Karten).
 
 ### Online-Multiplayer
 - Braucht einen Echtzeit-Server für Lobby, Synchronisation und Anti-Cheat bei verdeckten Karten. Optionen:

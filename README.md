@@ -32,6 +32,9 @@ Die App nutzt Hash-Routing und relative Pfade, läuft also auf jedem statischen 
 
 **Als App installieren:** Seite im Browser öffnen → „Zum Home-Bildschirm“ (iOS/Android) bzw. Installieren-Symbol in der Adressleiste (Chrome/Edge).
 
+### Deck-Proxy (Spieler-Decks in der App)
+Optional. Ein kleiner Cloudflare Worker (`worker/`) liest die Kartenlisten einzelner EDHREC-Spieler-Decks, damit sie direkt in der App angezeigt werden. Workflow `.github/workflows/worker.yml` deployt ihn, sobald die Secrets `CLOUDFLARE_API_TOKEN` und `CLOUDFLARE_ACCOUNT_ID` gesetzt sind; die App findet ihn über die Variable `VITE_DECK_PROXY_URL`. Einrichtung: [`worker/README.md`](worker/README.md).
+
 ### Firebase (Konten, Sync, Teilen, Hosting)
 Optional. Ohne Konfiguration läuft alles lokal. Einrichtung Schritt für Schritt: [`FIREBASE.md`](FIREBASE.md).
 Workflow `.github/workflows/firebase.yml` deployt App + `firestore.rules`, sobald das Secret `FIREBASE_SERVICE_ACCOUNT` gesetzt ist.

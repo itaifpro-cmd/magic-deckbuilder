@@ -1,0 +1,9 @@
+# Cloudflare Worker: reads the card list of single EDHREC player decks for the app (see src/index.ts).
+# Deploy: `npx wrangler deploy` in this folder, or automatically via .github/workflows/worker.yml.
+name = "commandzone-decks"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+[vars]
+# Sites that may use the proxy. ":*" = any port (local development).
+ALLOWED_ORIGINS = "https://commandzone.web.app,https://commandzone.firebaseapp.com,https://magic-deckbuilder-b4dfe.web.app,https://magic-deckbuilder-b4dfe.firebaseapp.com,http://localhost:*,http://127.0.0.1:*"
