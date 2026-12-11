@@ -1,4 +1,4 @@
-import { memo, useState, type ReactNode } from 'react'
+import { memo, useEffect, useRef, useState, type ReactNode } from 'react'
 import { clsx } from 'clsx'
 import { RotateCw } from 'lucide-react'
 import { cardImage, type ScryfallCard } from '@/lib/scryfall'
@@ -10,6 +10,7 @@ import { useSettings } from '@/store/settings'
 import { useUi } from '@/store/ui'
 import { useCustomArtImage } from '@/store/customArts'
 import { favImageLike, useFavArt } from '@/store/prints'
+import { useAltArt, useFranchisePrint } from './artDisplay'
 
 export interface CardLike {
   name: string
@@ -73,7 +74,10 @@ export const CardImage = memo(function CardImage({
   status?: boolean
   /** Click opens the card detail page (when no onClick is given) */
   detail?: boolean
-  /** Show the favourite print instead (follows the setting); off where the exact print matters (deck, set, all prints) */
+  /**
+   * May show another print of the card: the franchise print inside an ArtScope, the favourite print,
+   * or a special frame / slideshow (Kartenbilder setting). Off where the exact print matters (deck, set, all prints).
+   */
   favArt?: boolean
 }) {
   const [loaded, setLoaded] = useState(false)
@@ -81,9 +85,14 @@ export const CardImage = memo(function CardImage({
   const [flip, setFlip] = useState(false)
   const menuCtx = useCardMenuCtx()
   const own = useCustomArtImage(card.custom)
-  const fav = useFavArt(card.name, card.id, favArt && !card.custom)
+  const frameRef = useRef<HTMLElement>(null)
+  const swap = favArt && !card.custom
+  const franchise = useFranchisePrint(card.name, card.id, card.scryfall, swap, frameRef)
+  const favPrint = useFavArt(card.name, card.id, swap && franchise === undefined)
+  const alt = useAltArt(card.name, card.id, swap && franchise === undefined && !favPrint, frameRef)
+  const fav = typeof franchise === 'object' ? franchise : (favPrint ?? alt)
   if (fav) {
-    // Lieblingsdruck statt des gelieferten Drucks – gleiche Bildgröße, eigene Rückseite
+    // anderer Druck statt des gelieferten (Franchise, Lieblingsdruck, Kartenbilder) – gleiche Bildgröße, eigene Rückseite
     card = { ...card, id: fav.id, image: favImageLike(fav, card.image) ?? card.image, backImage: fav.backImage ? favImageLike(fav, card.backImage, true) : undefined, scryfall: undefined }
   }
   const front = own.url && own.face === 0 ? own.url : card.image
@@ -104,6 +113,16 @@ export const CardImage = memo(function CardImage({
           )
   const hoverProps = useCardHover(hover || onMenu ? { name: card.name, image: hover ? front : undefined, backImage: back } : null, { onMenu })
   const src = own.pending && (flip ? own.face === 1 : own.face === 0) ? undefined : flip && back ? back : front
+  // slideshow: fade the new artwork in over the previous one
+  const fade = !!alt && fav === alt
+  const [swapImg, setSwapImg] = useState<{ cur?: string; prev?: string }>({ cur: src })
+  if (swapImg.cur !== src) setSwapImg({ cur: src, prev: fade ? swapImg.cur : undefined })
+  const prevSrc = swapImg.prev
+  useEffect(() => {
+    if (!prevSrc) return
+    const t = window.setTimeout(() => setSwapImg((s) => ({ cur: s.cur })), 700)
+    return () => window.clearTimeout(t)
+  }, [prevSrc])
   const markOn = useSettings((s) => s.markCards)
   const cardStatus = useStatusOf(card.name, card.scryfall)
   if (!onClick && detail) onClick = () => useUi.getState().openCard(card.scryfall ?? { name: card.name, id: card.id })
@@ -118,7 +137,7 @@ export const CardImage = memo(function CardImage({
   }
 
   return (
-    <figure className={clsx('group relative m-0 flex flex-col gap-1.5', className)}>
+    <figure ref={frameRef} className={clsx('group relative m-0 flex flex-col gap-1.5', className)}>
       <div
         {...hoverProps}
         onClick={onClick}
@@ -130,6 +149,7 @@ export const CardImage = memo(function CardImage({
         )}
       >
         {!loaded && !failed && (src || own.pending) && <div className="skeleton absolute inset-0" />}
+        {prevSrc && prevSrc !== src && <img src={prevSrc} alt="" aria-hidden draggable={false} className="absolute inset-0 h-full w-full object-cover" />}
         {own.pending && !src ? null : src && !failed ? (
           <img
             src={src}
@@ -140,7 +160,7 @@ export const CardImage = memo(function CardImage({
             draggable={false}
             onLoad={() => setLoaded(true)}
             onError={() => setFailed(true)}
-            className={clsx('absolute inset-0 h-full w-full object-cover transition-opacity duration-300', loaded ? 'opacity-100' : 'opacity-0', imgClassName)}
+            className={clsx('absolute inset-0 h-full w-full object-cover transition-opacity duration-300', loaded ? 'opacity-100' : 'opacity-0', prevSrc && 'art-fade-in', imgClassName)}
           />
         ) : (
           <div className="absolute inset-0 flex flex-col justify-between bg-gradient-to-b from-surface-3 to-surface p-[8%]">

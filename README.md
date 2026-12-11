@@ -5,7 +5,9 @@ Commander-Decks bauen, Commander entdecken und **gegen KI-Gegner spielen** – a
 **Live:** <https://commandzone.web.app>
 
 - **Commander & Karten entdecken** – live aus Scryfall (immer aktuelle Sets und Karten), Beliebtheit, Durchschnittsdecks und echte Spieler-Decks von EDHREC.
-- **Karten-Bibliothek** – alle Karten wie im Deck-Editor gruppiert (Typ, Manawert, Farbe, Seltenheit), mit Kategorien Top-Karten, Game Changer, Mana & Ramp, Länder, Combos, Salzigste, Gebannt, Companions, Tags & Themen und Neu. Kartendetails mit EDHREC-Statistiken (Inklusion, Commander, Combos, ähnliche Karten, Preise).
+- **Karten-Bibliothek** – alle Karten wie im Deck-Editor gruppiert (Typ, Manawert, Farbe, Seltenheit), mit Kategorien Top-Karten, Game Changer, Mana & Ramp, Länder, Combos, Salzigste, Gebannt, Companions, Tags & Themen und Neu. Commander nach Anzahl EDHREC-Decks sortierbar. Kartendetails mit EDHREC-Statistiken (Inklusion, Commander, Combos, ähnliche Karten, Preise).
+- **Kartenbilder** – Lieblingsdrucke überall, sonst wahlweise Standard oder besondere Rahmen (Full Art, randlos, Showcase, Extended Art) und eine Dia-Show durch die Artworks. In Franchise-Suchen zeigen Karten ihren Franchise-Druck.
+- **Franchise-Decks** – auf der Commander-Seite ein Deck zu 100 % aus einem Franchise bauen (das Franchise des Commanders ist vorausgewählt): die meistgespielten Karten, die es dort gibt, alle im Franchise-Druck. Suche und Empfehlungen im Editor bleiben dann im Franchise.
 - **Deckbuilder** – Karten per Drag & Drop, Statistiken, Mana-Kurve, Bracket aus den Karten erkannt (Game Changer, Landzerstörung, Extra-Züge, Combos) und einstellbar, Empfehlungen und Cut-Kandidaten, Probehand, Import und Export (Moxfield, Archidekt, Arena).
 - **Spielen** – Commander mit 2–4 Spielern gegen KI-Gegner mit eigener Persönlichkeit. Regeln werden automatisch angewendet, alles per Drag & Drop. Braucht ein Konto; Spielstände liegen auf dem Gerät, du kannst also jederzeit weiterspielen.
 - **News & Sets** – aktuelle Meldungen, kommende Sets, Bannliste und Game Changers.

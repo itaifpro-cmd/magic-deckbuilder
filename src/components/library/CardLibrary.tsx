@@ -8,6 +8,10 @@
  * The sidebar filters apply everywhere; EDHREC lists are filtered in the browser.
  */
 import { SearchScope, scopePlaceholder } from '@/components/search/SearchScope'
+import { ArtModeMenu } from '@/components/search/ArtModeMenu'
+import { ArtScope } from '@/components/cards/artDisplay'
+import { useCommanderDeckCounts } from '@/hooks/useCommanderDeckCounts'
+import { getFranchise } from '@/lib/franchises'
 import { useSettings } from '@/store/settings'
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
@@ -33,7 +37,7 @@ import {
   type EdhrecColorCombo, type EdhrecListCard,
 } from '@/lib/edhrec'
 import { COLORS, getCardsByIds, getCardsByNames, getCreatureTypes, imageById, type Color, type ScryfallCard } from '@/lib/scryfall'
-import { buildQuery, countActiveFilters, defaultFilters, filtersFromParam, filtersToParam, type SearchFilters } from '@/lib/searchQuery'
+import { buildQuery, countActiveFilters, defaultFilters, filtersFromParam, filtersToParam, scryfallOrder, type SearchFilters } from '@/lib/searchQuery'
 import { useUi } from '@/store/ui'
 import {
   CATEGORIES, FUNCTION_TAGS, GROUP_LABELS, LIB_SORT_DIR, LIB_SORT_LABELS, MANA_KINDS, PERIODS, SCRYFALL_SECTIONS, categoryDef, daysAgo, germanMonths,
@@ -261,6 +265,7 @@ export function CardLibrary() {
             aria-label="Karten suchen"
           />
           <SearchScope small />
+          <ArtModeMenu small />
           <IdentityPicker value={filters.identity} onChange={(identity) => patch({ identity })} />
           {showFilters && (
             <button
@@ -290,7 +295,7 @@ export function CardLibrary() {
                 </select>
               </label>
               {scry ? (
-                <SortControl filters={filters} onChange={patch} />
+                <SortControl filters={filters} onChange={patch} allowDecks />
               ) : (
                 <div className="flex h-9 items-center rounded-lg bg-surface-2 ring-1 ring-line">
                   <select
@@ -358,12 +363,14 @@ export function CardLibrary() {
           />
           {showFilters && <ActiveChips filters={filters} onChange={patch} />}
 
+          <ArtScope franchise={effective.franchise ? getFranchise(effective.franchise) : null}>
           {mode.kind === 'scryfall' && <ScryfallContent key={`${cat.key}|${mode.extra}`} filters={effective} extra={mode.extra} isAll={cat.key === 'all'} group={group} />}
           {mode.kind === 'edhrec' && (
             <EdhrecContent paths={mode.paths} labels={mode.labels} filters={effective} group={group} sort={sortState.sort} dir={sortState.dir} salt={cat.key === 'salt'} tagSlug={mode.tagSlug} />
           )}
           {mode.kind === 'combos' && <ComboBrowser identity={effective.identity} onIdentity={(identity) => patch({ identity })} text={debouncedText} />}
           {mode.kind === 'tagBrowser' && <TagBrowser onPick={(t) => setParam({ tag: t })} />}
+          </ArtScope>
         </div>
       </div>
 
@@ -536,6 +543,8 @@ const LibTile = memo(function LibTile({ card, index, sub }: { card: ScryfallCard
 
 // ------------------------------------------------------------------ Scryfall-backed categories
 
+/** "Meiste Decks": how many results (EDHREC order) are loaded and re-sorted by deck count */
+const DECK_SORT_LIMIT = 700
 const SECTION_START = 18
 const SECTION_STEP = 36
 
@@ -546,10 +555,31 @@ function ScryfallContent({ filters, extra, isAll, group }: { filters: SearchFilt
   const id = filters.identity ? ` id<=${filters.identity.join('').toLowerCase() || 'c'}` : ''
   const base = built || `legal:commander game:paper${id}`
   const query = [base, extra].filter(Boolean).join(' ')
-  const order = isDefault ? 'edhrec' : filters.order
-  const opts = { order, dir: filters.dir, unique: filters.unique } as const
+  const order = isDefault ? 'edhrec' : scryfallOrder(filters.order)
+  // "Meiste Decks": the most popular commanders (EDHREC order), re-sorted by their EDHREC deck count
+  const deckSort = !isDefault && filters.order === 'decks'
+  const showCounts = deckSort || (!isDefault && filters.isCommander)
+  const opts = { order, dir: deckSort ? 'auto' : filters.dir, unique: filters.unique } as const
   const probe = useScryfallSearch(query, opts)
-  const sentinel = useInfiniteScroll(probe.loadMore, group === 'none' && probe.hasMore && !probe.loading)
+  const sentinel = useInfiniteScroll(probe.loadMore, group === 'none' && probe.hasMore && !probe.loading && !deckSort)
+  const counts = useCommanderDeckCounts(probe.cards, showCounts)
+  const { hasMore, loading, loadMore } = probe
+  const loadedCount = probe.cards.length
+  useEffect(() => {
+    if (deckSort && hasMore && !loading && loadedCount < DECK_SORT_LIMIT) loadMore()
+  }, [deckSort, hasMore, loading, loadedCount, loadMore])
+  const deckSortReady = deckSort && counts.ready && !probe.stale && (!hasMore || loadedCount >= DECK_SORT_LIMIT)
+  const sortedByDecks = useMemo(() => {
+    if (!deckSortReady) return probe.cards
+    const sign = filters.dir === 'asc' ? -1 : 1
+    return [...probe.cards].sort((a, b) => sign * ((counts.count(b) ?? 0) - (counts.count(a) ?? 0)))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [probe.cards, deckSortReady, filters.dir])
+  const sub = (c: ScryfallCard) => {
+    if (!showCounts) return undefined
+    const n = counts.count(c)
+    return n === undefined ? undefined : fmtDecks(n)
+  }
 
   if (probe.error && !probe.cards.length) return <ErrorState error={probe.error} onRetry={probe.retry} />
   const settled = !probe.stale
@@ -559,6 +589,7 @@ function ScryfallContent({ filters, extra, isAll, group }: { filters: SearchFilt
         <span>
           <b className="font-semibold text-ink">{probe.total.toLocaleString('de-DE')}</b> {probe.total === 1 ? 'Karte' : 'Karten'}
           {isDefault && ' · nach Beliebtheit'}
+          {deckSort && (deckSortReady ? ` · nach Anzahl Decks auf EDHREC${probe.total > loadedCount ? ` (die ${loadedCount.toLocaleString('de-DE')} beliebtesten)` : ''}` : ' · lade Deckzahlen von EDHREC …')}
         </span>
       ) : (
         <span>Suche läuft …</span>
@@ -586,13 +617,13 @@ function ScryfallContent({ filters, extra, isAll, group }: { filters: SearchFilt
 
   // everything in one page → group in the browser; otherwise one Scryfall query per section
   const complete = settled && probe.cards.length >= probe.total
-  if (group === 'none' || group === 'list') {
+  if (group === 'none' || group === 'list' || deckSort) {
     return (
-      <div className={clsx('transition-opacity', !settled && 'opacity-50')}>
+      <div className={clsx('transition-opacity', (!settled || (deckSort && !deckSortReady)) && 'opacity-50')}>
         {status}
         <div className="grid gap-2.5 md:gap-3" style={GRID_STYLE}>
-          {probe.cards.map((c, i) => (
-            <LibTile key={c.id} card={c} index={i} />
+          {sortedByDecks.map((c, i) => (
+            <LibTile key={c.id} card={c} index={i} sub={sub(c)} />
           ))}
         </div>
         <div ref={sentinel} className="h-8" />
@@ -601,7 +632,7 @@ function ScryfallContent({ filters, extra, isAll, group }: { filters: SearchFilt
   }
   if (complete) {
     const groups = groupItems(
-      probe.cards.map((c, i) => ({ card: c, lists: [], rank: i })),
+      probe.cards.map((c, i) => ({ card: c, lists: [], rank: i, numDecks: showCounts ? counts.count(c) : undefined })),
       group,
     )
     return (
@@ -629,15 +660,16 @@ function ScryfallContent({ filters, extra, isAll, group }: { filters: SearchFilt
             </section>
           }
         >
-          <ScrySection label={s.key} q={`${query} ${s.q}`} opts={opts} />
+          <ScrySection label={s.key} q={`${query} ${s.q}`} opts={opts} counts={showCounts} />
         </InView>
       ))}
     </div>
   )
 }
 
-function ScrySection({ label, q, opts }: { label: string; q: string; opts: { order: SearchFilters['order']; dir: SearchFilters['dir']; unique: SearchFilters['unique'] } }) {
+function ScrySection({ label, q, opts, counts: withCounts = false }: { label: string; q: string; opts: { order: ReturnType<typeof scryfallOrder>; dir: SearchFilters['dir']; unique: SearchFilters['unique'] }; counts?: boolean }) {
   const s = useScryfallSearch(q, opts)
+  const counts = useCommanderDeckCounts(s.cards, withCounts)
   const [limit, setLimit] = useState(SECTION_START)
   if (s.error && !s.cards.length) return null
   if (!s.stale && !s.loading && s.total === 0) return null
@@ -649,9 +681,10 @@ function ScrySection({ label, q, opts }: { label: string; q: string; opts: { ord
         <SkeletonGrid n={6} />
       ) : (
         <div className="grid gap-2.5 md:gap-3" style={GRID_STYLE}>
-          {shown.map((c, i) => (
-            <LibTile key={c.id} card={c} index={i} />
-          ))}
+          {shown.map((c, i) => {
+            const n = withCounts ? counts.count(c) : undefined
+            return <LibTile key={c.id} card={c} index={i} sub={n === undefined ? undefined : fmtDecks(n)} />
+          })}
         </div>
       )}
       <MoreButton

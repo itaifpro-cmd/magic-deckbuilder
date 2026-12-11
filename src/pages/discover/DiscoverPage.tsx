@@ -21,6 +21,8 @@ import { CardImage } from '@/components/cards/CardImage'
 import { ManaSymbol } from '@/components/cards/ManaCost'
 import { SetIcon } from '@/components/cards/SetIcon'
 import { FranchisePicker } from '@/components/search/FilterPanel'
+import { ArtModeMenu } from '@/components/search/ArtModeMenu'
+import { ArtScope } from '@/components/cards/artDisplay'
 import { useAsync, useDebounced } from '@/hooks/useAsync'
 import {
   EDHREC_BRACKETS, EDHREC_THEMES, edhrecSlug, getAverageDeckDetailed, getCommanderList, getSetCommanders, getTopCards, getTopCommanders,
@@ -387,10 +389,12 @@ function CommanderBrowser() {
             {desc ? <ArrowDownWideNarrow size={16} /> : <ArrowUpNarrowWide size={16} />}
           </button>
         </div>
+        <ArtModeMenu small />
         <ViewToggle value={view} onChange={(v) => set({ view: v === 'img' ? null : v })} layoutId="discover-view" />
         {view !== 'spot' && <PerRowSlider value={perRow} onChange={setPerRow} min={view === 'deck' ? 6 : 2} max={view === 'deck' ? 16 : 10} />}
       </div>
 
+      <ArtScope franchise={fr}>
       {list.error ? (
         <ErrorState error={list.error} onRetry={list.reload} />
       ) : !list.data ? (
@@ -420,6 +424,7 @@ function CommanderBrowser() {
           ))}
         </div>
       )}
+      </ArtScope>
       {list.data && list.data.length > (view === 'deck' ? Math.min(limit, 20) : view === 'spot' ? Math.min(limit, 24) : limit) && (
         <div className="mt-6 flex justify-center">
           <Button variant="secondary" onClick={() => setLimit((l) => l + (view === 'img' ? 30 : view === 'spot' ? 12 : 10))}>

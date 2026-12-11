@@ -7,7 +7,8 @@ import { COLORS, type Color, type SearchOptions } from './scryfall'
 import { getFranchise, franchiseQuery } from './franchises'
 
 export type ColorMode = 'include' | 'exact' | 'atMost'
-export type SortKey = NonNullable<SearchOptions['order']>
+/** Scryfall orders, plus 'decks' = commanders by EDHREC deck count (sorted here, see CardSearch) */
+export type SortKey = NonNullable<SearchOptions['order']> | 'decks'
 
 export interface SearchFilters {
   text: string
@@ -87,6 +88,7 @@ export const KEYWORD_OPTIONS = [
 
 export const SORT_OPTIONS: { value: SortKey; label: string }[] = [
   { value: 'edhrec', label: 'Beliebtheit (EDHREC)' },
+  { value: 'decks', label: 'Meiste Decks (Commander)' },
   { value: 'name', label: 'Name' },
   { value: 'cmc', label: 'Manawert' },
   { value: 'color', label: 'Farbe' },
@@ -99,6 +101,11 @@ export const SORT_OPTIONS: { value: SortKey; label: string }[] = [
   { value: 'toughness', label: 'Widerstand' },
   { value: 'artist', label: 'Illustrator' },
 ]
+
+/** The order to ask Scryfall for ('decks' is sorted locally, starting from the EDHREC ranking). */
+export function scryfallOrder(order: SortKey): NonNullable<SearchOptions['order']> {
+  return order === 'decks' ? 'edhrec' : order
+}
 
 /** Does the text already use Scryfall syntax (operators, keys, boolean groups)? */
 export function looksLikeSyntax(text: string): boolean {
@@ -187,7 +194,7 @@ export function buildQuery(f: SearchFilters, fields: SearchField[] = DEFAULT_SEA
   }
   for (const k of f.keywords) q.push(`(kw:${quote(k)} or o:${quote(k)})`)
   if (f.commanderLegal) q.push('legal:commander')
-  if (f.isCommander) q.push('is:commander')
+  if (f.isCommander || f.order === 'decks') q.push('is:commander')
   if (f.gameChanger) q.push('is:gamechanger')
   const pMin = parseFloat(f.priceMin.replace(',', '.'))
   const pMax = parseFloat(f.priceMax.replace(',', '.'))

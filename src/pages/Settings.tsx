@@ -2,6 +2,7 @@
  * Profile & settings: profile, Claude API key (own key, local only), deckbuilder + game options,
  * backup/restore of all local data, install as app, account connections (honest status), credits.
  */
+import { ART_STYLE_OPTIONS, SLIDESHOW_SPEEDS } from '@/components/search/ArtModeMenu'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { clsx } from 'clsx'
@@ -475,6 +476,34 @@ function DeckbuilderSection({ flash }: { flash: string | null }) {
           label="Lieblings-Artworks überall zeigen"
           description="Hat eine Karte einen Lieblingsdruck, erscheint überall dieses Artwork – in Suche, Empfehlungen, Listen und Kartenseiten. Decks, Set-Seiten und die Ansicht „Alle Drucke“ zeigen weiter den echten Druck."
         />
+        <div className="flex flex-wrap items-center justify-between gap-3 py-3">
+          <div className="min-w-0 flex-1">
+            <div className="text-sm font-medium">Kartenbilder</div>
+            <div className="text-xs text-muted">Für Karten ohne Lieblingsdruck: der normale Druck oder – wenn es einen gibt – einer mit besonderem Rahmen (Full Art, randlos, Showcase, Extended Art). In Franchise-Suchen zeigen Karten ihren Franchise-Druck.</div>
+          </div>
+          <Segmented
+            value={s.artStyle ?? 'standard'}
+            onChange={(v) => s.set({ artStyle: v })}
+            options={ART_STYLE_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
+          />
+        </div>
+        <Toggle
+          checked={!!s.artSlideshow}
+          onChange={(v) => s.set({ artSlideshow: v })}
+          label="Dia-Show durch die Artworks"
+          description={s.artStyle === 'special' ? 'Karten ohne Lieblingsdruck wechseln durch ihre besonderen Drucke (oder alle Artworks, wenn es keine gibt)' : 'Karten ohne Lieblingsdruck wechseln durch alle ihre Artworks'}
+        />
+        {s.artSlideshow && (
+          <div className="flex flex-wrap items-center justify-between gap-3 py-3">
+            <div className="text-sm font-medium">Wechsel alle</div>
+            <Segmented
+              size="sm"
+              value={String(s.slideshowSeconds ?? 6)}
+              onChange={(v) => s.set({ slideshowSeconds: Number(v) })}
+              options={SLIDESHOW_SPEEDS.map((n) => ({ value: String(n), label: `${n} s` }))}
+            />
+          </div>
+        )}
       </div>
     </Section>
   )
