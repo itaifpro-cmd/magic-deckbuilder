@@ -2,11 +2,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { clsx } from 'clsx'
-import { Crown, Heart, Layers, Plus, RotateCw, Zap } from 'lucide-react'
+import { Crown, Heart, Layers, Plus, RotateCw, Star, Zap } from 'lucide-react'
 import { useUi } from '@/store/ui'
 import { useDecks, toDeckCard } from '@/store/decks'
 import { useFavorites } from '@/store/favorites'
 import { useSettings } from '@/store/settings'
+import { usePrints } from '@/store/prints'
 import { Sheet } from '@/components/ui/Sheet'
 import { Button } from '@/components/ui/Button'
 import { Spinner } from '@/components/ui/controls'
@@ -82,6 +83,27 @@ function CardDetailBody({ card, base, onPrint, onClose }: { card: ScryfallCard; 
   const pushRecent = useFavorites((s) => s.pushRecent)
   const eligible = isCommanderEligible(card)
   const prints = useAsync(() => getPrints(base), [base.oracle_id ?? base.name])
+  const favList = usePrints((s) => s.favs[base.name.toLowerCase()])
+  const favIds = useMemo(() => (favList ?? []).map((f) => f.id), [favList])
+  const preferredId = favIds[0]
+  const isPreferred = preferredId === card.id
+  // Favourites first (preferred first), then Scryfall's order
+  const sortedPrints = useMemo(() => {
+    const list = prints.data ?? []
+    const rank = (id: string) => { const i = favIds.indexOf(id); return i < 0 ? Infinity : i }
+    return [...list].sort((a, b) => rank(a.id) - rank(b.id))
+  }, [prints.data, favIds])
+  const togglePreferred = () => {
+    const ps = usePrints.getState()
+    if (isPreferred) {
+      ps.remove(base.name, card.id)
+      toast.success('Lieblingsdruck entfernt')
+      return
+    }
+    if (!favIds.includes(card.id)) ps.toggle(card)
+    ps.makePreferred(base.name, card.id)
+    toast.success(`Lieblingsdruck: ${card.set_name}`)
+  }
   const faces = card.card_faces && card.card_faces.length > 1 ? card.card_faces : null
   const doubleImg = !!card.card_faces?.[1]?.image_uris
 
@@ -284,15 +306,34 @@ function CardDetailBody({ card, base, onPrint, onClose }: { card: ScryfallCard; 
         )}
 
         <div>
-          <div className="mb-2 text-sm font-medium">Drucke {prints.data ? <span className="text-muted">({prints.data.length})</span> : null}</div>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <div className="text-sm font-medium">Drucke {prints.data ? <span className="text-muted">({prints.data.length})</span> : null}</div>
+            <button
+              type="button"
+              onClick={togglePreferred}
+              className={clsx(
+                'flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ring-1 transition',
+                isPreferred ? 'bg-gold/15 text-gold ring-gold/40 hover:bg-gold/25' : 'text-ink-2 ring-line hover:ring-line-strong',
+              )}
+              title={isPreferred ? 'Lieblingsdruck entfernen' : 'Diesen Druck als Lieblingsdruck merken (wird beim Hinzufügen zu Decks verwendet)'}
+            >
+              <Star size={13} className={isPreferred ? 'fill-gold text-gold' : ''} />
+              {isPreferred ? 'Lieblingsdruck' : 'Als Lieblingsdruck'}
+            </button>
+          </div>
           {prints.loading ? (
             <div className="flex gap-2">
               {Array.from({ length: 5 }, (_, i) => <div key={i} className="card-frame skeleton w-20 shrink-0 rounded-md" />)}
             </div>
           ) : (
             <div className="scroll-x gap-2 pb-1">
-              {(prints.data ?? []).map((p) => (
-                <button key={p.id} onClick={() => onPrint(p)} className={clsx('w-20 rounded-md p-0.5 transition', p.id === card.id ? 'ring-2 ring-gold' : 'ring-1 ring-transparent hover:ring-line-strong')} title={`${p.set_name} (${p.released_at ?? ''})`}>
+              {sortedPrints.map((p) => (
+                <button key={p.id} onClick={() => onPrint(p)} className={clsx('relative w-20 shrink-0 rounded-md p-0.5 transition', p.id === card.id ? 'ring-2 ring-gold' : 'ring-1 ring-transparent hover:ring-line-strong')} title={`${p.set_name} (${p.released_at ?? ''})${p.id === preferredId ? ' · Lieblingsdruck' : favIds.includes(p.id) ? ' · Favorit' : ''}`}>
+                  {favIds.includes(p.id) && (
+                    <span className="absolute right-1 top-1 z-10 grid size-5 place-items-center rounded-full bg-black/70 backdrop-blur">
+                      <Star size={11} className={p.id === preferredId ? 'fill-gold text-gold' : 'text-gold'} />
+                    </span>
+                  )}
                   <img src={cardImage(p, 'small')} alt={p.set_name} loading="lazy" className="card-frame w-full rounded-[4.75%/3.5%]" />
                   <div className="mt-1 flex items-center justify-center gap-1 text-[10px] text-muted">
                     <SetIcon code={p.set} rarity={p.rarity} size={11} />
