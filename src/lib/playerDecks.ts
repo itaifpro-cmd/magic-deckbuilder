@@ -2,12 +2,15 @@
  * Card lists of single EDHREC player decks, read through the deck proxy (worker/, see
  * src/proxy.config.ts). Without a configured proxy `playerDecksInApp` is false and the app links
  * to EDHREC instead.
+ *
+ * A player deck opens on its own page (/deck/edhrec/:hash) as a deck that only lives in memory;
+ * "In meine Decks" saves a copy. What EDHREC's deck table knows about the deck (date, price,
+ * bracket, tags, salt) travels in the page's query string, because the card list does not carry it.
  */
 import { deckProxyUrl } from '@/proxy.config'
-import { getCardsByIdentifiers } from './scryfall'
-import { buildDeck, type BuildResult } from './deckOps'
-import type { EdhrecDeckGroup, EdhrecUserDeck } from './edhrec'
-import type { BracketLevel } from '@/store/decks'
+import { resolveDeckEntries, type BuildEntry } from './deckOps'
+import type { EdhrecUserDeck } from './edhrec'
+import type { BracketLevel, Deck } from '@/store/decks'
 
 export const playerDecksInApp = !!deckProxyUrl
 
@@ -20,25 +23,46 @@ export interface PlayerDeck {
   sourceUrl?: string
 }
 
-export interface PlayerDeckDetailed extends PlayerDeck {
-  /** cards grouped by type in the app's usual order, with Scryfall ids for images */
-  groups: EdhrecDeckGroup[]
-  /** Scryfall ids of the commanders that were found, with their names at the same index */
-  commanderIds: string[]
-  commanderNames: string[]
-  total: number
+/** What the deck table on the commander page knew about the deck. */
+export interface PlayerDeckMeta {
+  /** slug of the commander page the deck was opened from (for the way back) */
+  commanderSlug?: string
+  date?: string
+  /** USD as computed by EDHREC */
+  price?: number
+  salt?: number
+  bracket?: BracketLevel
+  tags: string[]
 }
 
-const TYPE_ORDER: [string, string][] = [
-  ['Creature', 'Kreaturen'],
-  ['Instant', 'Spontanzauber'],
-  ['Sorcery', 'Hexereien'],
-  ['Artifact', 'Artefakte'],
-  ['Enchantment', 'Verzauberungen'],
-  ['Planeswalker', 'Planeswalker'],
-  ['Battle', 'Schlachten'],
-  ['Land', 'Länder'],
-]
+export const edhrecPreviewUrl = (hash: string) => `https://edhrec.com/deckpreview/${hash}`
+
+/** In-app address of a player deck (hash route, opens in a new tab). */
+export function playerDeckHref(d: EdhrecUserDeck, commanderSlug: string): string {
+  const q = new URLSearchParams({ c: commanderSlug })
+  if (d.date) q.set('d', d.date)
+  if (d.price) q.set('p', String(Math.round(d.price)))
+  if (d.salt) q.set('s', String(Math.round(d.salt)))
+  if (d.bracket) q.set('b', String(d.bracket))
+  if (d.tags.length) q.set('t', d.tags.slice(0, 8).join('|'))
+  return `#/deck/edhrec/${encodeURIComponent(d.hash)}?${q}`
+}
+
+export function parsePlayerDeckMeta(q: URLSearchParams): PlayerDeckMeta {
+  const num = (k: string) => {
+    const n = Number(q.get(k))
+    return q.has(k) && Number.isFinite(n) ? n : undefined
+  }
+  const b = num('b')
+  return {
+    commanderSlug: q.get('c') || undefined,
+    date: q.get('d') || undefined,
+    price: num('p'),
+    salt: num('s'),
+    bracket: b && b >= 1 && b <= 5 ? (b as BracketLevel) : undefined,
+    tags: (q.get('t') ?? '').split('|').filter(Boolean),
+  }
+}
 
 const cache = new Map<string, Promise<PlayerDeck>>()
 
@@ -57,44 +81,36 @@ export function getPlayerDeck(hash: string): Promise<PlayerDeck> {
   return p
 }
 
-/** Deck incl. Scryfall ids (one collection request per 75 cards, cached by the Scryfall client). */
-export async function getPlayerDeckDetailed(hash: string): Promise<PlayerDeckDetailed> {
-  const deck = await getPlayerDeck(hash)
-  const known = new Set(TYPE_ORDER.map(([t]) => t))
-  const types = [...TYPE_ORDER, ...Object.keys(deck.cards).filter((t) => !known.has(t)).map((t): [string, string] => [t, t])]
-  const commanderSet = new Set(deck.commanders)
-  const raw = types
-    .map(([type, label]) => ({ label, cards: (deck.cards[type] ?? []).filter(([n]) => !commanderSet.has(n)) }))
-    .filter((g) => g.cards.length)
-  const names = [...deck.commanders, ...raw.flatMap((g) => g.cards.map(([n]) => n))]
-  const { cards } = await getCardsByIdentifiers(names.map((name) => ({ name }))).catch(() => ({ cards: [] as undefined[] }))
-  const ids = new Map<string, string>()
-  names.forEach((n, i) => cards[i] && ids.set(n, cards[i]!.id))
-  const groups: EdhrecDeckGroup[] = raw.map((g) => ({
-    header: g.label,
-    cards: g.cards.map(([name, qty]) => ({ name, qty, id: ids.get(name) })),
-  }))
-  const total = deck.commanders.length + groups.reduce((s, g) => s + g.cards.reduce((a, c) => a + c.qty, 0), 0)
-  const found = deck.commanders.filter((n) => ids.has(n))
-  return { ...deck, groups, commanderIds: found.map((n) => ids.get(n)!), commanderNames: found, total }
+export interface PlayerDeckPreview {
+  /** not stored – `useDecks.createDeck(deck)` saves a copy */
+  deck: Deck
+  notFound: string[]
+  /** link to the player's original list (Moxfield, Archidekt …) if EDHREC names one */
+  sourceUrl?: string
 }
 
-/** Saves a player deck as own deck (same import path as the average decks). */
-export async function createDeckFromPlayerDeck(meta: EdhrecUserDeck, commanderFallback: string): Promise<BuildResult> {
-  const deck = await getPlayerDeck(meta.hash)
-  const commanders = deck.commanders.length ? deck.commanders : [commanderFallback]
-  const short = commanders[0].split(',')[0].split(' // ')[0]
-  const date = meta.date ? new Date(meta.date).toLocaleDateString('de-DE') : ''
-  return buildDeck({
-    name: `${short} – Spieler-Deck${date ? ` (${date})` : ''}`,
-    commanders,
-    cards: Object.values(deck.cards)
+/** Loads the list and resolves every card via Scryfall into a deck that lives in memory only. */
+export async function getPlayerDeckPreview(hash: string, meta: PlayerDeckMeta): Promise<PlayerDeckPreview> {
+  const pd = await getPlayerDeck(hash)
+  const commanders = pd.commanders
+  const isCommander = new Set(commanders)
+  const entries: BuildEntry[] = [
+    ...commanders.map((name): BuildEntry => ({ name, qty: 1, board: 'commander' })),
+    ...Object.values(pd.cards)
       .flat()
-      .map(([name, qty]) => ({ name, qty })),
+      .filter(([name]) => !isCommander.has(name))
+      .map(([name, qty]): BuildEntry => ({ name, qty, board: 'main' })),
+  ]
+  const short = (commanders[0] ?? 'Spieler-Deck').split(',')[0].split(' // ')[0]
+  const date = meta.date ? new Date(meta.date).toLocaleDateString('de-DE') : ''
+  const { draft, notFound } = await resolveDeckEntries(entries, {
+    name: `${short} – Spieler-Deck${date ? ` (${date})` : ''}`,
     source: 'edhrec',
-    sourceUrl: deck.sourceUrl ?? meta.url,
+    sourceUrl: pd.sourceUrl ?? edhrecPreviewUrl(hash),
     tags: meta.tags,
-    bracket: meta.bracket as BracketLevel | undefined,
-    description: `Echtes Spieler-Deck von EDHREC${deck.sourceUrl ? ` (Original: ${deck.sourceUrl})` : ''}.`,
+    bracket: meta.bracket,
+    description: `Echtes Spieler-Deck von EDHREC${pd.sourceUrl ? ` (Original: ${pd.sourceUrl})` : ''}.`,
   })
+  const now = Date.now()
+  return { deck: { maybe: [], side: [], ...draft, id: `edhrec-${hash}`, createdAt: now, updatedAt: now }, notFound, sourceUrl: pd.sourceUrl }
 }

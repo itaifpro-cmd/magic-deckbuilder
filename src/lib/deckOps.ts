@@ -53,6 +53,18 @@ function lineText(e: BuildEntry) {
 
 /** Resolve entries (exact printings where given) and store a new deck. */
 export async function buildDeckFromEntries(entries: BuildEntry[], opts: BuildOptions): Promise<BuildResult> {
+  const { draft, notFound } = await resolveDeckEntries(entries, opts)
+  return { deck: useDecks.getState().createDeck(draft), notFound }
+}
+
+/** A deck that only lives in memory (preview of a foreign list); `createDeck(draft)` saves it. */
+export interface DeckDraftResult {
+  draft: Partial<Deck> & Pick<Deck, 'name' | 'commanders' | 'cards' | 'source' | 'tags'>
+  notFound: string[]
+}
+
+/** Resolve entries (exact printings where given) without storing anything. */
+export async function resolveDeckEntries(entries: BuildEntry[], opts: BuildOptions): Promise<DeckDraftResult> {
   const prints = usePrints.getState()
   const resolved: (DeckCard | undefined)[] = new Array(entries.length).fill(undefined)
 
@@ -129,7 +141,7 @@ export async function buildDeckFromEntries(entries: BuildEntry[], opts: BuildOpt
   // commanders count once each
   boards.commander = boards.commander.map((c) => ({ ...c, qty: 1 }))
 
-  const deck = useDecks.getState().createDeck({
+  const draft: DeckDraftResult['draft'] = {
     name: opts.name,
     commanders: boards.commander,
     cards: boards.main,
@@ -141,8 +153,8 @@ export async function buildDeckFromEntries(entries: BuildEntry[], opts: BuildOpt
     tags: opts.tags ?? [],
     coverArt: boards.commander[0]?.art,
     ...(opts.bracket ? { bracket: opts.bracket } : {}),
-  })
-  return { deck, notFound }
+  }
+  return { draft, notFound }
 }
 
 /** Resolve names via Scryfall and store a new deck (kept for older callers). */
