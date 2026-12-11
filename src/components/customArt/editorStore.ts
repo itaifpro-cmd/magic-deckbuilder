@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type { ScryfallCard } from '@/lib/scryfall'
 import type { Board } from '@/store/deckCard'
+import { NEEDS_ACCOUNT, requireAccount } from '@/lib/account/gate'
 
 export interface CustomArtTarget {
   /** card to build on (full data saves a request) */
@@ -30,6 +31,7 @@ export const useCustomArtEditor = create<EditorState>((set) => ({
 }))
 
 export function openCustomArtEditor(t: CustomArtTarget) {
+  if (!requireAccount(NEEDS_ACCOUNT.arts)) return
   useCustomArtEditor.getState().open(t)
 }
 

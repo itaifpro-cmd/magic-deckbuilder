@@ -34,7 +34,8 @@ Stand: 10.12.2026
 ### Konten, Cloud-Sync & Teilen (Firebase) – Code fertig, Projekt muss angelegt werden
 - Umgesetzt: Login (Google/E-Mail), Sync von Decks, Lieblingsdrucken, Favoriten, KI-Spielern und Einstellungen, Decks per Link teilen, Firebase-Hosting-Workflow, Sicherheitsregeln.
 - **Offen:** Firebase-Projekt anlegen und Konfiguration eintragen → Anleitung in `FIREBASE.md`.
-- Noch nicht synchronisiert: Spielstände (bleiben auf dem Gerät).
+- Speichern nur noch mit Konto, kein rein lokaler Modus mehr. Alte anonyme Gerätedaten werden verworfen.
+- Noch nicht in der Cloud: Spielstände und eigene Artworks (liegen auf dem Gerät, werden beim Abmelden gelöscht). Für Artworks bräuchte es Firebase Storage (Blaze-Tarif).
 - Ideen: öffentliche Profilseiten, „Decks der Community“ beim Entdecken (Liste aus `shared/`), Likes/Views, Online-Multiplayer über Firestore-Echtzeit.
 
 ---

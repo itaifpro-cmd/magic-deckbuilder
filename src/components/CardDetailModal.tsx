@@ -22,6 +22,7 @@ import { toast } from '@/components/ui/toast'
 import { useAsync } from '@/hooks/useAsync'
 import { cardLinks } from '@/lib/links'
 import { cardsUrl } from '@/lib/searchQuery'
+import { NEEDS_ACCOUNT, requireAccount } from '@/lib/account/gate'
 import {
   cardImage, getCardById, getCardByName, getPrints, isCommanderEligible, priceEur, priceUsd, type ScryfallCard,
 } from '@/lib/scryfall'
@@ -94,6 +95,7 @@ function CardDetailBody({ card, base, onPrint, onClose }: { card: ScryfallCard; 
     return [...list].sort((a, b) => rank(a.id) - rank(b.id))
   }, [prints.data, favIds])
   const togglePreferred = () => {
+    if (!requireAccount(NEEDS_ACCOUNT.prints)) return
     const ps = usePrints.getState()
     if (isPreferred) {
       ps.remove(base.name, card.id)

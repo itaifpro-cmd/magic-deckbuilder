@@ -22,6 +22,7 @@ import { getCardById, getCardByName, type ScryfallCard } from '@/lib/scryfall'
 import { usePrintPicker } from '@/components/deck/printPickerStore'
 import { toast } from '@/components/ui/toast'
 import { useCardPreview } from './CardPreview'
+import { NEEDS_ACCOUNT, requireAccount } from '@/lib/account/gate'
 
 export interface MenuCard {
   name: string
@@ -158,6 +159,7 @@ export function CardMenuProvider({ children }: { children: ReactNode }) {
                 label: isFav ? 'Favoriten-Version entfernen' : 'Version als Favorit',
                 icon: <Star size={16} className={isFav ? 'fill-gold text-gold' : ''} />,
                 onSelect: run(async () => {
+                  if (!requireAccount(NEEDS_ACCOUNT.prints)) return
                   try {
                     const c = await resolveCard(card)
                     const added = usePrints.getState().toggle(c)

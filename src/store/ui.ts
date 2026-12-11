@@ -9,6 +9,10 @@ interface UiState {
   closeCard: () => void
   paletteOpen: boolean
   setPalette: (v: boolean) => void
+  /** why the sign-in dialog is open (null = closed) */
+  loginReason: string | null
+  askLogin: (reason: string) => void
+  closeLogin: () => void
 }
 
 export const useUi = create<UiState>((set) => ({
@@ -17,4 +21,7 @@ export const useUi = create<UiState>((set) => ({
   closeCard: () => set({ cardDetail: null }),
   paletteOpen: false,
   setPalette: (v) => set({ paletteOpen: v }),
+  loginReason: null,
+  askLogin: (reason) => set({ loginReason: reason }),
+  closeLogin: () => set({ loginReason: null }),
 }))

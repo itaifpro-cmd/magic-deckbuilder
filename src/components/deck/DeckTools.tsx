@@ -21,6 +21,7 @@ import { useDecks, type Board, type Deck, type DeckCard } from '@/store/decks'
 import { usePrints, useFavPrintIds } from '@/store/prints'
 import { useCardHover } from '@/components/cards/CardPreview'
 import { ensureArtCounts, resumeWalk, usePrintPicker, useWalkProgress, walkItems } from './printPickerStore'
+import { NEEDS_ACCOUNT, requireAccount } from '@/lib/account/gate'
 
 interface Row {
   key: string
@@ -456,6 +457,7 @@ function SaveFavorites({ deck, onDone }: { deck: Deck; onDone: () => void }) {
   }, [deck, basics])
   const fresh = cards.filter((c) => !favIds.has(c.id))
   const save = () => {
+    if (!requireAccount(NEEDS_ACCOUNT.prints)) return
     const prints = usePrints.getState()
     const snapshot = structuredClone(prints.favs)
     for (const c of cards) {

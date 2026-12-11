@@ -3,8 +3,9 @@
  */
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import { createStore, del, get as idbGet, set as idbSet } from 'idb-keyval'
+import { clear as idbClear, createStore, del, get as idbGet, set as idbSet } from 'idb-keyval'
 import type { GameState } from '@/engine/types'
+import { accountStorage } from '@/lib/account/accountData'
 
 export interface SavedGamePlayer {
   profileId: string
@@ -41,6 +42,11 @@ export interface MatchRecord {
 const hasIdb = typeof indexedDB !== 'undefined'
 const store = hasIdb ? createStore('manaforge-games', 'games') : undefined
 
+/** Deletes every saved game state on this device (sign-out). */
+export async function clearGameStates() {
+  if (store) await idbClear(store).catch(() => undefined)
+}
+
 export async function saveGameState(state: GameState): Promise<void> {
   if (!store) return
   await idbSet(state.id, state, store)
@@ -75,6 +81,6 @@ export const useGames = create<GamesState>()(
       },
       addHistory: (r) => set((s) => ({ history: [r, ...s.history.filter((h) => h.id !== r.id)].slice(0, 200) })),
     }),
-    { name: 'mf-games', version: 1 },
+    { name: 'mf-games', storage: accountStorage, version: 1 },
   ),
 )

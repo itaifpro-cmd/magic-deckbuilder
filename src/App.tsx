@@ -12,6 +12,8 @@ import { CardDetailModal } from '@/components/CardDetailModal'
 import { CommandPalette } from '@/components/CommandPalette'
 import { useCardStatus } from '@/lib/cardStatus'
 import { Spinner } from '@/components/ui/controls'
+import { LoginDialog } from '@/components/account/LoginDialog'
+import { NeedsAccount } from '@/components/account/NeedsAccount'
 
 const Home = lazy(() => import('@/pages/Home'))
 const CommanderBrowse = lazy(() => import('@/pages/commander/CommanderBrowse'))
@@ -50,7 +52,7 @@ function ShellRoutes() {
     return (
       <Suspense fallback={<Fallback />}>
         <Routes>
-          <Route path="/play/game/:id" element={<GamePage />} />
+          <Route path="/play/game/:id" element={<NeedsAccount title="Spielen mit Konto" text="Spiele gegen die KI, Spielstände und KI-Spieler gibt es mit Konto."><GamePage /></NeedsAccount>} />
         </Routes>
       </Suspense>
     )
@@ -71,11 +73,11 @@ function ShellRoutes() {
           <Route path="/decks" element={<DecksPage />} />
           <Route path="/decks/:id" element={<DeckEditor />} />
           <Route path="/decks/:id/print" element={<DeckPrint />} />
-          <Route path="/play" element={<PlayHub />} />
+          <Route path="/play" element={<NeedsAccount title="Spielen mit Konto" text="Spiele gegen die KI, Spielstände und KI-Spieler gibt es mit Konto. Melde dich an, um loszulegen."><PlayHub /></NeedsAccount>} />
           <Route path="/news" element={<NewsPage />} />
           <Route path="/gamechangers" element={<GameChangersPage />} />
-          <Route path="/artworks" element={<ArtworksPage />} />
-          <Route path="/favorites" element={<FavoritesPage />} />
+          <Route path="/artworks" element={<NeedsAccount title="Eigene Artworks mit Konto" text="Deine Bilder auf echten Karten gibt es mit Konto. Melde dich an, um Artworks zu erstellen."><ArtworksPage /></NeedsAccount>} />
+          <Route path="/favorites" element={<NeedsAccount title="Favoriten mit Konto" text="Lieblingskarten und Lieblingsdrucke werden in deinem Konto gespeichert. Melde dich an, um sie zu nutzen."><FavoritesPage /></NeedsAccount>} />
           <Route path="/sets/:code" element={<SetDetail />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/s/:id" element={<SharedDeckPage />} />
@@ -99,6 +101,7 @@ export default function App() {
         <CardMenuProvider>
           <ShellRoutes />
           <CardDetailModal />
+          <LoginDialog />
           <CommandPalette />
           <PrintPickerHost />
           <CustomArtEditorHost />
