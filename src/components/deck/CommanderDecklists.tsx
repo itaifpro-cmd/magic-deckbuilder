@@ -173,7 +173,7 @@ function DeckBody({ name, entry, view, perRow }: { name: string; entry: Entry; v
   )
 }
 
-function DeckTextList({ groups }: { groups: EdhrecDeckGroup[] }) {
+export function DeckTextList({ groups }: { groups: EdhrecDeckGroup[] }) {
   const openCard = useUi((s) => s.openCard)
   return (
     <div className="columns-1 gap-6 sm:columns-2 lg:columns-3">
