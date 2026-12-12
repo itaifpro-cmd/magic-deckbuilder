@@ -131,7 +131,12 @@ export async function startSync(user: AccountUser) {
         b.set(fs.doc(col, d.id), { json: JSON.stringify(d), name: d.name, updatedAt: d.updatedAt, deleted: false })
         if (d.shareId) b.set(fs.doc(db, 'shared', d.shareId), sharedPayload(d, owner), { merge: true })
       }),
-      ...tombstones.map((id) => (b: ReturnType<typeof fs.writeBatch>) => b.set(fs.doc(col, id), { deleted: true, updatedAt: Date.now(), name: '', json: '' })),
+      // the deck stays in the tombstone, so it can still be restored from another device
+      ...tombstones.map((id) => {
+        const d = useDecks.getState().trash.find((t) => t.deck.id === id)?.deck
+        return (b: ReturnType<typeof fs.writeBatch>) =>
+          b.set(fs.doc(col, id), { deleted: true, updatedAt: Date.now(), name: d?.name ?? '', json: d ? JSON.stringify(d) : '' })
+      }),
     ]
     // ≤ 2 writes per op, Firestore allows 500 per batch
     for (let i = 0; i < ops.length; i += 200) {
@@ -142,6 +147,7 @@ export async function startSync(user: AccountUser) {
     for (const d of upload) meta[d.id] = d.updatedAt
     for (const id of tombstones) delete meta[id]
     writeJson(metaKey(uid), meta)
+    if (tombstones.length) useDecks.getState().settleDeleted(tombstones)
   }
   const queue = (fn: () => Promise<void>) => {
     pending = pending
@@ -169,7 +175,8 @@ export async function startSync(user: AccountUser) {
         }
         return { id: doc.id, updatedAt: v.updatedAt ?? 0, deleted: !!v.deleted, deck }
       })
-      const r = mergeDecks(useDecks.getState().decks, remote, meta)
+      const st = useDecks.getState()
+      const r = mergeDecks(st.decks, remote, meta, st.deleted)
       meta = r.meta
       writeJson(metaKey(uid), meta)
       if (r.localChanged) {
@@ -177,6 +184,8 @@ export async function startSync(user: AccountUser) {
         useDecks.setState({ decks: r.local })
         applying = false
       }
+      st.trashRemote(r.removed)
+      st.settleDeleted(r.settled)
       queue(() => writeDecks(r.upload, r.tombstones))
     },
     (e) => setSync('error', e.message),
@@ -185,11 +194,12 @@ export async function startSync(user: AccountUser) {
   let deckTimer: ReturnType<typeof setTimeout> | undefined
   const flushDecks = () => {
     clearTimeout(deckTimer)
-    const { upload, tombstones } = localDiff(useDecks.getState().decks, meta)
+    const st = useDecks.getState()
+    const { upload, tombstones } = localDiff(st.decks, meta, st.deleted)
     return queue(() => writeDecks(upload, tombstones))
   }
   const unsubLocalDecks = useDecks.subscribe((s, prev) => {
-    if (applying || s.decks === prev.decks) return
+    if (applying || (s.decks === prev.decks && s.deleted === prev.deleted)) return
     clearTimeout(deckTimer)
     deckTimer = setTimeout(flushDecks, 1500)
   })
@@ -373,4 +383,51 @@ export async function listPublicDecks(max = 60): Promise<SharedDeck[]> {
     .filter((x): x is SharedDeck => !!x)
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .slice(0, max)
+}
+
+// ------------------------------------------------------------ recovery
+
+export interface RecoverableDeck {
+  deck: Deck
+  /** when it was deleted (cloud) or last shared (snapshot) */
+  at: number
+  source: 'cloud' | 'shared'
+}
+
+/**
+ * Decks of the signed-in user that can be brought back: deleted decks whose content is still in
+ * the cloud, and shared/public snapshots of decks that are no longer in the account.
+ */
+export async function listRecoverableDecks(): Promise<RecoverableDeck[]> {
+  const user = useAuth.getState().user
+  if (!user) return []
+  const { db, fs } = await firebase()
+  const have = new Set(useDecks.getState().decks.map((d) => d.id))
+  const out = new Map<string, RecoverableDeck>()
+  const parse = (json: unknown): Deck | null => {
+    if (typeof json !== 'string' || !json) return null
+    try {
+      const d = JSON.parse(json) as Deck
+      return d?.id && Array.isArray(d.cards) ? d : null
+    } catch {
+      return null
+    }
+  }
+  const [gone, shared] = await Promise.all([
+    fs.getDocs(fs.query(fs.collection(db, 'users', user.uid, 'decks'), fs.where('deleted', '==', true))).catch(() => null),
+    fs.getDocs(fs.query(fs.collection(db, 'shared'), fs.where('ownerUid', '==', user.uid))).catch(() => null),
+  ])
+  for (const doc of gone?.docs ?? []) {
+    const v = doc.data() as { json?: string; updatedAt?: number }
+    const deck = parse(v.json)
+    if (deck && !have.has(deck.id)) out.set(deck.id, { deck, at: v.updatedAt ?? 0, source: 'cloud' })
+  }
+  for (const doc of shared?.docs ?? []) {
+    const v = doc.data() as { json?: string; updatedAt?: number; listed?: boolean }
+    const deck = parse(v.json)
+    if (!deck || have.has(deck.id)) continue
+    const prev = out.get(deck.id)
+    if (!prev || prev.deck.updatedAt < deck.updatedAt) out.set(deck.id, { deck: { ...deck, shareId: doc.id, listed: v.listed || undefined }, at: v.updatedAt ?? 0, source: 'shared' })
+  }
+  return [...out.values()].sort((a, b) => b.at - a.at)
 }

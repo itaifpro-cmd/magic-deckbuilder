@@ -15,6 +15,7 @@ import { toast } from '@/components/ui/toast'
 import { ForgeHero } from '@/components/illustrations/ForgeHero'
 import { DeckTile } from '@/components/deck/DeckTile'
 import { DeckImport } from '@/components/deck/DeckImport'
+import { DeckTrash } from '@/components/deck/DeckTrash'
 import { FavoritesManager } from '@/components/deck/FavoritesManager'
 import { CardSearch } from '@/components/search/CardSearch'
 import { NEEDS_ACCOUNT, requireAccount, useHasAccount } from '@/lib/account/gate'
@@ -105,7 +106,12 @@ export default function DecksPage() {
 
       <AnimatePresence mode="wait" initial={false}>
         <motion.div key={tab} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }}>
-          {tab === 'decks' && (decks.length ? <DeckList decks={decks} onImport={() => setTab('import')} /> : <EmptyDecks onNew={() => setNewOpen(true)} />)}
+          {tab === 'decks' && (
+            <>
+              {decks.length ? <DeckList decks={decks} onImport={() => setTab('import')} /> : <EmptyDecks onNew={() => setNewOpen(true)} />}
+              <DeckTrash />
+            </>
+          )}
           {tab === 'import' && (
             <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
               <section className="rounded-3xl bg-surface p-4 ring-1 ring-line md:p-6">
