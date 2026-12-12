@@ -40,6 +40,10 @@ Optional. Ein kleiner Cloudflare Worker (`worker/`) liest die Kartenlisten einze
 
 ### Firebase (Konten, Sync, Teilen, Hosting)
 Nötig zum Speichern: Decks, Lieblingsdrucke, Favoriten, Spielen und eigene Artworks gibt es nur mit Konto. Ohne Konfiguration kann man nur ansehen und Decks ausprobieren. Einrichtung Schritt für Schritt: [`FIREBASE.md`](FIREBASE.md).
+
+Decks, Lieblingsdrucke, Favoriten und KI-Spieler liegen **nur in Firestore** – auf dem Gerät wird davon nichts gespeichert, die Stores sind eine Ansicht der Cloud-Dokumente (`src/lib/cloud/sync.ts`). Gelöscht wird ein Deck nur durch „Löschen“; das Dokument behält das Deck (Papierkorb unter „Meine Decks“, 30 Tage). Die Firestore-Regeln lehnen Schreibvorgänge ab, die ein Deck leeren würden. Spielstände und eigene Artworks bleiben auf dem Gerät.
+
+Lokal gegen die Emulatoren entwickeln: `firebase emulators:start --only firestore,auth --project demo-cz`, dann `VITE_FIREBASE_EMULATOR=1 VITE_FIREBASE_PROJECT_ID=demo-cz npm run dev`.
 Workflow `.github/workflows/firebase.yml` deployt App + `firestore.rules`, sobald das Secret `FIREBASE_SERVICE_ACCOUNT` gesetzt ist.
 
 ## Architektur
@@ -51,7 +55,7 @@ src/
   pages/         Seiten (Start, Commander, Decks, Spielen, News & Sets, Einstellungen)
   components/    Design-System und gemeinsame Komponenten (Kartenbild mit Zoom, Set-Symbole …)
   lib/           Scryfall-, EDHREC- und Forge-Clients, Deck-Import/Export, Links
-  store/         Persistente Zustände (zustand + localStorage/IndexedDB)
+  store/         Zustände (zustand); Kontodaten nur im Speicher, Einstellungen/Spielstände auf dem Gerät
   data/news.json Recherchierte News (Aktualisierung: /update-news, siehe unten)
 ```
 

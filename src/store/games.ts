@@ -5,7 +5,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { clear as idbClear, createStore, del, get as idbGet, set as idbSet } from 'idb-keyval'
 import type { GameState } from '@/engine/types'
-import { accountStorage } from '@/lib/account/accountData'
+import { deviceStorage } from '@/lib/account/accountData'
 
 export interface SavedGamePlayer {
   profileId: string
@@ -81,6 +81,6 @@ export const useGames = create<GamesState>()(
       },
       addHistory: (r) => set((s) => ({ history: [r, ...s.history.filter((h) => h.id !== r.id)].slice(0, 200) })),
     }),
-    { name: 'mf-games', storage: accountStorage, version: 1 },
+    { name: 'mf-games', storage: deviceStorage, version: 1 },
   ),
 )

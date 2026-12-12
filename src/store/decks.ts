@@ -112,35 +112,20 @@ export interface AddOptions {
   explicitPrint?: boolean
 }
 
-/** a deleted deck, kept for a while so it can be restored */
+/** a deleted deck in the Papierkorb (the cloud keeps it in the deleted document) */
 export interface TrashedDeck {
   deck: Deck
   deletedAt: number
-  /** 'here' = deleted on this device, 'elsewhere' = deleted on another device / in the cloud */
-  where: 'here' | 'elsewhere'
-}
-
-const TRASH_MAX = 40
-const TRASH_DAYS = 30
-
-export function addToTrash(trash: TrashedDeck[], decks: Deck[], where: TrashedDeck['where'], now = Date.now()): TrashedDeck[] {
-  const ids = new Set(decks.map((d) => d.id))
-  const fresh = decks.map((deck) => ({ deck, deletedAt: now, where }))
-  return [...fresh, ...trash.filter((t) => !ids.has(t.deck.id) && now - t.deletedAt < TRASH_DAYS * 86400_000)].slice(0, TRASH_MAX)
 }
 
 interface DecksState {
   decks: Deck[]
-  /** ids deleted on this device whose deletion still has to reach the cloud (sync writes the tombstones) */
+  /** ids deleted here whose deletion still has to reach the cloud (sync writes it) */
   deleted: string[]
-  /** recycle bin (Meine Decks → Papierkorb) */
+  /** Papierkorb (Meine Decks), filled from the cloud */
   trash: TrashedDeck[]
-  /** sync: decks were deleted on another device */
-  trashRemote: (decks: Deck[]) => void
   /** sync: these deletions reached the cloud */
   settleDeleted: (ids: string[]) => void
-  /** remove from the recycle bin for good */
-  purgeTrash: (id?: string) => void
   createDeck: (partial?: Partial<Deck>) => Deck
   updateDeck: (id: string, patch: Partial<Deck>) => void
   deleteDeck: (id: string) => void
@@ -186,14 +171,10 @@ export const useDecks = create<DecksState>()(
         decks: [],
         deleted: [],
         trash: [],
-        trashRemote: (decks) => {
-          if (decks.length) set((s) => ({ trash: addToTrash(s.trash, decks, 'elsewhere') }))
-        },
         settleDeleted: (ids) => {
           if (!ids.some((id) => get().deleted.includes(id))) return
           set((s) => ({ deleted: s.deleted.filter((id) => !ids.includes(id)) }))
         },
-        purgeTrash: (id) => set((s) => ({ trash: id ? s.trash.filter((t) => t.deck.id !== id) : [] })),
         createDeck: (partial = {}) => {
           const now = Date.now()
           const deck: Deck = {
@@ -221,7 +202,7 @@ export const useDecks = create<DecksState>()(
             return {
               decks: s.decks.filter((x) => x.id !== id),
               deleted: s.deleted.includes(id) ? s.deleted : [...s.deleted, id],
-              trash: addToTrash(s.trash, [d], 'here'),
+              trash: [{ deck: d, deletedAt: Date.now() }, ...s.trash.filter((t) => t.deck.id !== id)],
             }
           }),
         // newer than any tombstone already written, so the deck wins over its deletion everywhere
@@ -365,6 +346,7 @@ export const useDecks = create<DecksState>()(
       }
     },
     {
+      // only in memory – the decks live in the account (see lib/account/accountData.ts)
       name: 'mf-decks', storage: accountStorage,
       version: 2,
       migrate: (state, version) => {

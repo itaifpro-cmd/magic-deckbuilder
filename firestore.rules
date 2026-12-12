@@ -12,10 +12,12 @@ service cloud.firestore {
 
       match /decks/{deckId} {
         allow read, delete: if isOwner(uid);
-        // one deck document, max ~900 KB
+        // one deck document, max ~900 KB. A deck is never emptied: a deleted deck keeps its content
+        // (Papierkorb), so writes without a deck – e.g. from outdated app versions – are refused.
         allow create, update: if isOwner(uid)
           && request.resource.data.updatedAt is number
           && request.resource.data.json is string
+          && request.resource.data.json.size() > 2
           && request.resource.data.json.size() < 900000;
       }
       match /meta/{docId} {

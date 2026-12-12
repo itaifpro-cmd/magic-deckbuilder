@@ -25,6 +25,8 @@ interface AuthState {
   busy: boolean
   error?: string
   sync: SyncStatus
+  /** the account's data has arrived from the cloud (first snapshot after sign-in) */
+  loaded: boolean
   syncError?: string
   lastSync?: number
   init: () => void
@@ -68,15 +70,17 @@ export const useAuth = create<AuthState>()((set, get) => {
       const fb = await firebase()
       // finish a redirect sign-in (used when popups aren't possible, e.g. installed app)
       fb.authMod.getRedirectResult(fb.auth).catch((e) => set({ error: authMessage(e) }))
-      fb.authMod.onAuthStateChanged(fb.auth, async (u) => {
+      // one auth change at a time: a sign-in must not overtake the "signed out" answer before it
+      let chain: Promise<void> = Promise.resolve()
+      const onChange = async (u: import('firebase/auth').User | null) => {
         if (!u) {
           localStorage.removeItem(HINT)
           // stop sync before the data goes – it would read the emptied stores as deletions
           const { stopSync } = await import('@/lib/cloud/sync')
           stopSync()
           const { leaveAccount } = await import('@/lib/account/session')
-          await leaveAccount()
-          set({ user: null, ready: true, sync: 'off' })
+          leaveAccount()
+          set({ user: null, ready: true, sync: 'off', loaded: false })
           return
         }
         localStorage.setItem(HINT, '1')
@@ -89,10 +93,14 @@ export const useAuth = create<AuthState>()((set, get) => {
         }
         // drop another account's cache, keep decks tried out while signed out
         const { enterAccount } = await import('@/lib/account/session')
-        await enterAccount(user.uid)
+        if (get().user?.uid !== user.uid) set({ loaded: false })
+        enterAccount(user.uid)
         set({ user, ready: true, error: undefined })
         const { startSync } = await import('@/lib/cloud/sync')
-        startSync(user).catch((e) => get().setSync('error', authMessage(e)))
+        await startSync(user).catch((e) => get().setSync('error', authMessage(e)))
+      }
+      fb.authMod.onAuthStateChanged(fb.auth, (u) => {
+        chain = chain.then(() => onChange(u)).catch(() => undefined)
       })
     } catch (e) {
       started = false
@@ -119,14 +127,11 @@ export const useAuth = create<AuthState>()((set, get) => {
     user: null,
     busy: false,
     sync: 'off',
+    loaded: false,
     init: () => {
       if (!firebaseConfigured) return
       if (localStorage.getItem(HINT)) attach()
-      else {
-        set({ ready: true })
-        // a cache without a session (signed out in another tab, hint lost): not kept
-        void import('@/lib/account/session').then((m) => m.leaveAccount())
-      }
+      else set({ ready: true })
     },
     signInGoogle: () =>
       run(async () => {
@@ -169,6 +174,8 @@ export const useAuth = create<AuthState>()((set, get) => {
         stopSync()
         const fb = await firebase()
         await fb.authMod.signOut(fb.auth)
+        const { clearDeviceData } = await import('@/lib/account/session')
+        await clearDeviceData()
       }),
     setSync: (sync, syncError) => set({ sync, syncError, ...(sync === 'ok' ? { lastSync: Date.now() } : {}) }),
   }

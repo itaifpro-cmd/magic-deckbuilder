@@ -1,6 +1,7 @@
 /**
- * Cloud sync (Firestore) – local-first: the zustand stores stay the source the UI reads; this module
- * mirrors them to the signed-in user's documents and applies remote changes.
+ * Cloud storage (Firestore) of the signed-in account. The account data lives only here: the
+ * zustand stores are an in-memory view of these documents (nothing is stored on the device),
+ * filled from the server and written back on every change.
  *
  *   users/{uid}                 profile (name, photo) – used for shared decks
  *   users/{uid}/decks/{deckId}  { json, name, updatedAt, deleted }   one doc per deck
@@ -11,8 +12,9 @@
  * Saved games stay on the device (large and device-specific).
  */
 import { firebase } from './firebase'
-import { localDiff, mergeDecks, type RemoteDeck, type SyncMeta } from './merge'
-import { useDecks, type Deck, type DeckVisibility } from '@/store/decks'
+import { applySnapshot, legacyRescue, type RemoteDeck } from './merge'
+import { useDecks, type Deck, type DeckVisibility, type TrashedDeck } from '@/store/decks'
+import { dropLegacy, legacyData, type LegacyKey } from '@/lib/account/accountData'
 import { usePrints } from '@/store/prints'
 import { useFavorites } from '@/store/favorites'
 import { usePlayers } from '@/store/players'
@@ -25,6 +27,8 @@ type AnyStore = { getState: () => any; setState: (p: any) => void; subscribe: (f
 interface Section {
   key: 'prints' | 'favorites' | 'players' | 'settings'
   store: AnyStore
+  /** key an older app version used for this data on the device */
+  legacy?: LegacyKey
   /** union merge used the first time this device syncs (so nothing gets lost) */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   union?: (local: any, remote: any) => any
@@ -34,6 +38,7 @@ const SECTIONS: Section[] = [
   {
     key: 'prints',
     store: usePrints as unknown as AnyStore,
+    legacy: 'mf-print-favs',
     union: (l, r) => {
       const favs = { ...r.favs }
       for (const [k, list] of Object.entries(l.favs ?? {}) as [string, { id: string }[]][]) {
@@ -46,34 +51,19 @@ const SECTIONS: Section[] = [
   {
     key: 'favorites',
     store: useFavorites as unknown as AnyStore,
+    legacy: 'mf-favorites',
     union: (l, r) => ({ cards: { ...l.cards, ...r.cards }, recent: [...(r.recent ?? []), ...(l.recent ?? [])].filter((c, i, a) => a.findIndex((x) => x.name === c.name) === i).slice(0, 24) }),
   },
   {
     key: 'players',
     store: usePlayers as unknown as AnyStore,
+    legacy: 'mf-players',
     union: (l, r) => ({ me: r.me ?? l.me, players: [...(r.players ?? []), ...(l.players ?? []).filter((p: { id: string }) => !(r.players ?? []).some((x: { id: string }) => x.id === p.id))] }),
   },
   { key: 'settings', store: useSettings as unknown as AnyStore },
 ]
 
 const data = (state: Record<string, unknown>) => Object.fromEntries(Object.entries(state).filter(([, v]) => typeof v !== 'function'))
-
-const metaKey = (uid: string) => `mf-sync-${uid}`
-const prefsKey = (uid: string) => `mf-sync-prefs-${uid}`
-const readJson = <T,>(k: string, fallback: T): T => {
-  try {
-    return (JSON.parse(localStorage.getItem(k) ?? 'null') as T) ?? fallback
-  } catch {
-    return fallback
-  }
-}
-const writeJson = (k: string, v: unknown) => {
-  try {
-    localStorage.setItem(k, JSON.stringify(v))
-  } catch {
-    /* quota */
-  }
-}
 
 let current: { uid: string; stop: () => void; flush: () => Promise<void> } | null = null
 
@@ -110,45 +100,26 @@ export async function startSync(user: AccountUser) {
   const uid = user.uid
   const col = fs.collection(db, 'users', uid, 'decks')
   const prefsRef = fs.doc(db, 'users', uid, 'meta', 'prefs')
-  let meta: SyncMeta = readJson(metaKey(uid), {})
-  let prefsT: Record<string, number> = readJson(prefsKey(uid), {})
-  const firstPrefsSync = Object.keys(prefsT).length === 0
+  const old = legacyData(uid)
+  /** decks edited here that still have to be written */
+  const dirty = new Set<string>(useDecks.getState().decks.map((d) => d.id)) // tried out while signed out
+  let loaded = false
   let applying = false
   let alive = true
   let pending: Promise<void> = Promise.resolve()
   setSync(navigator.onLine ? 'syncing' : 'offline')
+  const apply = (fn: () => void) => {
+    applying = true
+    try {
+      fn()
+    } finally {
+      applying = false
+    }
+  }
 
   // profile (for shared decks)
   fs.setDoc(fs.doc(db, 'users', uid), { name: user.name, photo: user.photo ?? null, lastSeen: Date.now() }, { merge: true }).catch(() => undefined)
 
-  // ------------------------------------------------------------ decks
-  const writeDecks = async (upload: Deck[], tombstones: string[]) => {
-    if (!upload.length && !tombstones.length) return
-    setSync('syncing')
-    const owner = useAuth.getState().user ?? user
-    const ops: ((b: ReturnType<typeof fs.writeBatch>) => void)[] = [
-      ...upload.map((d) => (b: ReturnType<typeof fs.writeBatch>) => {
-        b.set(fs.doc(col, d.id), { json: JSON.stringify(d), name: d.name, updatedAt: d.updatedAt, deleted: false })
-        if (d.shareId) b.set(fs.doc(db, 'shared', d.shareId), sharedPayload(d, owner), { merge: true })
-      }),
-      // the deck stays in the tombstone, so it can still be restored from another device
-      ...tombstones.map((id) => {
-        const d = useDecks.getState().trash.find((t) => t.deck.id === id)?.deck
-        return (b: ReturnType<typeof fs.writeBatch>) =>
-          b.set(fs.doc(col, id), { deleted: true, updatedAt: Date.now(), name: d?.name ?? '', json: d ? JSON.stringify(d) : '' })
-      }),
-    ]
-    // ≤ 2 writes per op, Firestore allows 500 per batch
-    for (let i = 0; i < ops.length; i += 200) {
-      const batch = fs.writeBatch(db)
-      ops.slice(i, i + 200).forEach((op) => op(batch))
-      await batch.commit()
-    }
-    for (const d of upload) meta[d.id] = d.updatedAt
-    for (const id of tombstones) delete meta[id]
-    writeJson(metaKey(uid), meta)
-    if (tombstones.length) useDecks.getState().settleDeleted(tombstones)
-  }
   const queue = (fn: () => Promise<void>) => {
     pending = pending
       .then(fn)
@@ -161,10 +132,60 @@ export async function startSync(user: AccountUser) {
     return pending
   }
 
+  // ------------------------------------------------------------ decks
+  /** writes every deck edited here and every explicit deletion */
+  const writeDecks = async () => {
+    const st = useDecks.getState()
+    const upload = st.decks.filter((d) => dirty.has(d.id))
+    // a deletion always keeps the deck in the document (Papierkorb); without the deck nothing is written
+    const gone = st.deleted.map((id) => st.trash.find((t) => t.deck.id === id)?.deck).filter((d): d is Deck => !!d)
+    const unknown = st.deleted.filter((id) => !gone.some((d) => d.id === id))
+    if (unknown.length) st.settleDeleted(unknown)
+    if (!upload.length && !gone.length) return
+    setSync('syncing')
+    const owner = useAuth.getState().user ?? user
+    const ops: ((b: ReturnType<typeof fs.writeBatch>) => void)[] = [
+      ...upload.map((d) => (b: ReturnType<typeof fs.writeBatch>) => {
+        b.set(fs.doc(col, d.id), { json: JSON.stringify(d), name: d.name, updatedAt: d.updatedAt, deleted: false })
+        if (d.shareId) b.set(fs.doc(db, 'shared', d.shareId), sharedPayload(d, owner), { merge: true })
+      }),
+      ...gone.map((d) => (b: ReturnType<typeof fs.writeBatch>) => b.set(fs.doc(col, d.id), { json: JSON.stringify(d), name: d.name, updatedAt: Date.now(), deleted: true })),
+    ]
+    // ≤ 2 writes per op, Firestore allows 500 per batch
+    for (let i = 0; i < ops.length; i += 200) {
+      const batch = fs.writeBatch(db)
+      ops.slice(i, i + 200).forEach((op) => op(batch))
+      await batch.commit()
+    }
+    // written – unless edited again in the meantime
+    const now = new Map(useDecks.getState().decks.map((d) => [d.id, d]))
+    for (const d of upload) if (now.get(d.id) === d || !now.has(d.id)) dirty.delete(d.id)
+    useDecks.getState().settleDeleted(gone.map((d) => d.id))
+  }
+
+  let deckTimer: ReturnType<typeof setTimeout> | undefined
+  const flushDecks = () => {
+    clearTimeout(deckTimer)
+    if (!loaded) return pending
+    return queue(writeDecks)
+  }
+  const unsubLocalDecks = useDecks.subscribe((s, prev) => {
+    if (applying) return
+    if (s.decks !== prev.decks) {
+      const before = new Map(prev.decks.map((d) => [d.id, d]))
+      for (const d of s.decks) if (before.get(d.id) !== d) dirty.add(d.id)
+    }
+    if (s.decks === prev.decks && s.deleted === prev.deleted) return
+    clearTimeout(deckTimer)
+    deckTimer = setTimeout(flushDecks, 1200)
+  })
+
   const unsubDecks = fs.onSnapshot(
     col,
+    { includeMetadataChanges: true },
     (snap) => {
-      if (snap.metadata.hasPendingWrites) return
+      // only what the server confirmed: never a cached (possibly empty) view, never our own unconfirmed writes
+      if (snap.metadata.fromCache || snap.metadata.hasPendingWrites) return
       const remote: RemoteDeck[] = snap.docs.map((doc) => {
         const v = doc.data() as { json?: string; updatedAt?: number; deleted?: boolean }
         let deck: Deck | undefined
@@ -175,98 +196,116 @@ export async function startSync(user: AccountUser) {
         }
         return { id: doc.id, updatedAt: v.updatedAt ?? 0, deleted: !!v.deleted, deck }
       })
+      const first = !loaded
+      loaded = true
       const st = useDecks.getState()
-      const r = mergeDecks(st.decks, remote, meta, st.deleted)
-      meta = r.meta
-      writeJson(metaKey(uid), meta)
-      if (r.localChanged) {
-        applying = true
-        useDecks.setState({ decks: r.local })
-        applying = false
+      let local = st.decks
+      let extraTrash: TrashedDeck[] = []
+      let extraDeleted: string[] = []
+      if (first) {
+        // copies an older app version left on this device go back into the account
+        const ls = old['mf-decks'] as { decks?: Deck[]; trash?: TrashedDeck[] } | undefined
+        if (ls) {
+          const r = legacyRescue(ls.decks ?? [], ls.trash ?? [], remote)
+          const t = Date.now()
+          const back = [...r.revive.map((d, i) => ({ ...d, updatedAt: t - i })), ...r.newer]
+          for (const d of back) dirty.add(d.id)
+          local = [...back, ...local.filter((d) => !back.some((b) => b.id === d.id))]
+          extraTrash = r.trash
+          extraDeleted = r.trash.map((x) => x.deck.id)
+        }
       }
-      st.trashRemote(r.removed)
-      st.settleDeleted(r.settled)
-      queue(() => writeDecks(r.upload, r.tombstones))
+      const r = applySnapshot(local, remote, dirty, [...st.deleted, ...extraDeleted])
+      apply(() =>
+        useDecks.setState({
+          ...(r.changed || local !== st.decks ? { decks: r.decks } : {}),
+          trash: [...extraTrash, ...st.trash.filter((t) => st.deleted.includes(t.deck.id)), ...r.trash].filter((t, i, a) => a.findIndex((x) => x.deck.id === t.deck.id) === i),
+          deleted: extraDeleted.length ? [...st.deleted, ...extraDeleted] : st.deleted,
+        }),
+      )
+      if (first) {
+        useAuth.setState({ loaded: true })
+        queue(async () => {
+          await writeDecks()
+          if (old['mf-decks']) dropLegacy(['mf-decks'])
+        })
+      } else if (dirty.size || useDecks.getState().deleted.length) flushDecks()
+      else setSync('ok')
     },
     (e) => setSync('error', e.message),
   )
 
-  let deckTimer: ReturnType<typeof setTimeout> | undefined
-  const flushDecks = () => {
-    clearTimeout(deckTimer)
-    const st = useDecks.getState()
-    const { upload, tombstones } = localDiff(st.decks, meta, st.deleted)
-    return queue(() => writeDecks(upload, tombstones))
-  }
-  const unsubLocalDecks = useDecks.subscribe((s, prev) => {
-    if (applying || (s.decks === prev.decks && s.deleted === prev.deleted)) return
-    clearTimeout(deckTimer)
-    deckTimer = setTimeout(flushDecks, 1500)
-  })
-
   // ------------------------------------------------------------ prefs
-  const dirty = new Set<Section['key']>()
+  const prefsT: Record<string, number> = {}
+  const dirtyPrefs = new Set<Section['key']>()
   let prefsTimer: ReturnType<typeof setTimeout> | undefined
+  let prefsLoaded = false
   const flushPrefs = () => {
     clearTimeout(prefsTimer)
-    if (!dirty.size) return pending
+    if (!prefsLoaded || !dirtyPrefs.size) return pending
     const sections: Record<string, { t: number; json: string }> = {}
-    for (const k of dirty) {
+    for (const k of dirtyPrefs) {
       const sec = SECTIONS.find((s) => s.key === k)!
       prefsT[k] = prefsT[k] || Date.now()
       sections[k] = { t: prefsT[k], json: JSON.stringify(data(sec.store.getState())) }
     }
-    dirty.clear()
-    writeJson(prefsKey(uid), prefsT)
+    dirtyPrefs.clear()
     return queue(() => fs.setDoc(prefsRef, { sections }, { merge: true }))
   }
   const markDirty = (k: Section['key']) => {
     prefsT[k] = Date.now()
-    dirty.add(k)
+    dirtyPrefs.add(k)
     clearTimeout(prefsTimer)
-    prefsTimer = setTimeout(flushPrefs, 2000)
+    prefsTimer = setTimeout(flushPrefs, 1500)
   }
   const unsubLocalPrefs = SECTIONS.map((sec) =>
     sec.store.subscribe(() => {
       if (!applying) markDirty(sec.key)
     }),
   )
-  let firstPrefs = true
   const unsubPrefs = fs.onSnapshot(
     prefsRef,
+    { includeMetadataChanges: true },
     (snap) => {
-      if (snap.metadata.hasPendingWrites) return
+      if (snap.metadata.fromCache || snap.metadata.hasPendingWrites) return
+      const first = !prefsLoaded
+      prefsLoaded = true
       const remote = (snap.data()?.sections ?? {}) as Record<string, { t: number; json: string }>
+      const rescued: LegacyKey[] = []
       for (const sec of SECTIONS) {
         const r = remote[sec.key]
-        const localT = prefsT[sec.key] ?? 0
-        if (!r) {
-          if (firstPrefs) dirty.add(sec.key) // cloud has nothing yet → upload what we have
-          continue
-        }
-        let value: Record<string, unknown>
+        let value: Record<string, unknown> | undefined
         try {
-          value = JSON.parse(r.json)
+          value = r ? JSON.parse(r.json) : undefined
         } catch {
+          value = undefined
+        }
+        const localT = prefsT[sec.key] ?? 0
+        if (first) {
+          let next = value
+          // changed here before the account arrived: keep both
+          if (dirtyPrefs.has(sec.key) && sec.union) next = sec.union(data(sec.store.getState()), next ?? {})
+          // copy an older app version left on this device
+          const oldState = sec.legacy ? old[sec.legacy] : undefined
+          if (oldState && sec.union) {
+            next = sec.union(oldState, next ?? {})
+            rescued.push(sec.legacy!)
+            dirtyPrefs.add(sec.key)
+          }
+          if (next) apply(() => sec.store.setState(next))
+          if (next !== value || !r) dirtyPrefs.add(sec.key)
+          prefsT[sec.key] = r?.t ?? 0
           continue
         }
-        if (firstPrefs && firstPrefsSync && sec.union) {
-          // first sync on this device: keep both sides
-          applying = true
-          sec.store.setState(sec.union(data(sec.store.getState()), value))
-          applying = false
-          prefsT[sec.key] = Date.now()
-          dirty.add(sec.key)
-        } else if (r.t > localT) {
-          applying = true
-          sec.store.setState(value)
-          applying = false
+        if (r && value && r.t > localT) {
+          apply(() => sec.store.setState(value))
           prefsT[sec.key] = r.t
-        } else if (localT > r.t) dirty.add(sec.key)
+        }
       }
-      firstPrefs = false
-      writeJson(prefsKey(uid), prefsT)
-      if (dirty.size) flushPrefs()
+      if (dirtyPrefs.size) {
+        for (const k of dirtyPrefs) prefsT[k] = Date.now()
+        flushPrefs().then(() => rescued.length && dropLegacy(rescued))
+      }
     },
     (e) => setSync('error', e.message),
   )
@@ -307,6 +346,7 @@ export async function startSync(user: AccountUser) {
     },
   }
 }
+
 
 // ------------------------------------------------------------ sharing
 
@@ -385,49 +425,15 @@ export async function listPublicDecks(max = 60): Promise<SharedDeck[]> {
     .slice(0, max)
 }
 
-// ------------------------------------------------------------ recovery
+// ------------------------------------------------------------ Papierkorb
 
-export interface RecoverableDeck {
-  deck: Deck
-  /** when it was deleted (cloud) or last shared (snapshot) */
-  at: number
-  source: 'cloud' | 'shared'
-}
-
-/**
- * Decks of the signed-in user that can be brought back: deleted decks whose content is still in
- * the cloud, and shared/public snapshots of decks that are no longer in the account.
- */
-export async function listRecoverableDecks(): Promise<RecoverableDeck[]> {
+/** Remove decks from the Papierkorb for good (only ever on an explicit request). */
+export async function purgeDecks(ids: string[]): Promise<void> {
   const user = useAuth.getState().user
-  if (!user) return []
+  if (!user || !ids.length) return
   const { db, fs } = await firebase()
-  const have = new Set(useDecks.getState().decks.map((d) => d.id))
-  const out = new Map<string, RecoverableDeck>()
-  const parse = (json: unknown): Deck | null => {
-    if (typeof json !== 'string' || !json) return null
-    try {
-      const d = JSON.parse(json) as Deck
-      return d?.id && Array.isArray(d.cards) ? d : null
-    } catch {
-      return null
-    }
-  }
-  const [gone, shared] = await Promise.all([
-    fs.getDocs(fs.query(fs.collection(db, 'users', user.uid, 'decks'), fs.where('deleted', '==', true))).catch(() => null),
-    fs.getDocs(fs.query(fs.collection(db, 'shared'), fs.where('ownerUid', '==', user.uid))).catch(() => null),
-  ])
-  for (const doc of gone?.docs ?? []) {
-    const v = doc.data() as { json?: string; updatedAt?: number }
-    const deck = parse(v.json)
-    if (deck && !have.has(deck.id)) out.set(deck.id, { deck, at: v.updatedAt ?? 0, source: 'cloud' })
-  }
-  for (const doc of shared?.docs ?? []) {
-    const v = doc.data() as { json?: string; updatedAt?: number; listed?: boolean }
-    const deck = parse(v.json)
-    if (!deck || have.has(deck.id)) continue
-    const prev = out.get(deck.id)
-    if (!prev || prev.deck.updatedAt < deck.updatedAt) out.set(deck.id, { deck: { ...deck, shareId: doc.id, listed: v.listed || undefined }, at: v.updatedAt ?? 0, source: 'shared' })
-  }
-  return [...out.values()].sort((a, b) => b.at - a.at)
+  const batch = fs.writeBatch(db)
+  for (const id of ids) batch.delete(fs.doc(db, 'users', user.uid, 'decks', id))
+  await batch.commit()
+  useDecks.setState((s) => ({ trash: s.trash.filter((t) => !ids.includes(t.deck.id)) }))
 }

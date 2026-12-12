@@ -4,13 +4,14 @@
  */
 import { useAuth } from '@/store/auth'
 import { useUi } from '@/store/ui'
-import { accountOwner } from './accountData'
 
-/** Signed in – or still starting up with this device's account cache (session is being restored). */
+const restoring = () => typeof localStorage !== 'undefined' && !!localStorage.getItem('mf-auth-hint')
+
+/** Signed in – or still starting up while the session is being restored. */
 export function hasAccount(): boolean {
   const a = useAuth.getState()
   if (a.user) return true
-  return !a.ready && !!accountOwner()
+  return !a.ready && restoring()
 }
 
 /** true = go ahead; false = not signed in, the sign-in dialog is open */
@@ -24,7 +25,7 @@ export function requireAccount(reason: string): boolean {
 export function useHasAccount(): boolean {
   const user = useAuth((s) => s.user)
   const ready = useAuth((s) => s.ready)
-  return !!user || (!ready && !!accountOwner())
+  return !!user || (!ready && restoring())
 }
 
 export const NEEDS_ACCOUNT = {
@@ -37,3 +38,11 @@ export const NEEDS_ACCOUNT = {
   share: 'Teilen und öffentliche Decks gibt es mit Konto. Melde dich an, um dein Deck zu zeigen.',
   backup: 'Ein Backup wird in dein Konto zurückgespielt. Melde dich zuerst an.',
 } as const
+
+/** React: the account's data is still on its way from the cloud (show a loader, not "no decks"). */
+export function useAccountLoading(): boolean {
+  const user = useAuth((s) => s.user)
+  const ready = useAuth((s) => s.ready)
+  const loaded = useAuth((s) => s.loaded)
+  return user ? !loaded : !ready && restoring()
+}
