@@ -72,7 +72,8 @@ export async function resolveDeckEntries(entries: BuildEntry[], opts: BuildOptio
   const need: number[] = []
   entries.forEach((e, i) => {
     const fav = !e.set || opts.preferFavorites ? prints.preferred(e.name) : undefined
-    if (fav) resolved[i] = { ...fav, qty: e.qty, foil: e.foil, category: e.category, chosen: true }
+    // not marked as chosen: nobody has looked at the versions of this card in the app yet
+    if (fav) resolved[i] = { ...fav, qty: e.qty, foil: e.foil, category: e.category, chosen: undefined, printSeen: undefined }
     else need.push(i)
   })
 
@@ -131,8 +132,8 @@ export async function resolveDeckEntries(entries: BuildEntry[], opts: BuildOptio
   entries.forEach((e, i) => {
     const found = resolved[i]
     if (!found) return void notFound.push(lineText(e))
-    // a printing named in the list (set code) was picked by the player – not an automatic default
-    const dc = e.set && found.set === e.set.toLowerCase() ? { ...found, chosen: true } : found
+    // imported cards count as "not looked at yet" (check mark only after choosing a version here)
+    const dc: DeckCard = { ...found, chosen: undefined, printSeen: undefined }
     const list = boards[e.board]
     const j = list.findIndex((x) => x.id === dc.id)
     if (j >= 0) list[j] = { ...list[j], qty: list[j].qty + dc.qty }

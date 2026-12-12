@@ -169,7 +169,7 @@ export async function planFranchiseDeck(commanderName: string, f: Franchise, onS
 
 /** Save the plan as a new deck (franchise prints count as the player's own choice). */
 export function createFranchiseDeck(plan: FranchiseDeckPlan): Deck {
-  const card = (c: ScryfallCard, qty: number): DeckCard => ({ ...toDeckCard(c, qty), chosen: franchiseForSet(c.set, undefined, c.collector_number)?.id === plan.franchise.id || undefined })
+  const card = (c: ScryfallCard, qty: number): DeckCard => toDeckCard(c, qty)
   const short = plan.commander.name.split(' // ')[0]
   return useDecks.getState().createDeck({
     name: `${short} · ${plan.franchise.name}`,
