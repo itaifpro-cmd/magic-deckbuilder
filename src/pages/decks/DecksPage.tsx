@@ -75,6 +75,9 @@ export default function DecksPage() {
           <span className="min-w-0 flex-1">
             <span className="font-medium text-ink">Du bist nicht angemeldet.</span> Du kannst Decks bauen und importieren, um sie auszuprobieren – gespeichert werden sie erst mit Konto. Beim Anmelden übernehmen wir deine Decks aus dieser Sitzung.
           </span>
+          <Link to="/discover?tab=community" className="text-sm font-medium text-gold hover:underline">
+            Öffentliche Decks ansehen
+          </Link>
           <Button variant="primary" size="sm" onClick={() => requireAccount(NEEDS_ACCOUNT.deck)}>
             Anmelden
           </Button>

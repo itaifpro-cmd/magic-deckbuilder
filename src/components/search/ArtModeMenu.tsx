@@ -102,7 +102,7 @@ export function ArtModeMenu({ className, small = false }: { className?: string; 
               ))}
             </div>
           )}
-          <p className="px-2.5 pb-1.5 pt-1 text-[11px] leading-snug text-muted">Lieblingsdrucke gehen immer vor. In Franchise-Suchen zeigen Karten ihren Franchise-Druck.</p>
+          <p className="px-2.5 pb-1.5 pt-1 text-[11px] leading-snug text-muted">Lieblingsdrucke gehen immer vor. In Franchise-Suchen gilt das nur für Drucke aus dem Franchise.</p>
         </div>
       )}
     </div>

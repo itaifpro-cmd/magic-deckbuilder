@@ -12,7 +12,7 @@
  */
 import { firebase } from './firebase'
 import { localDiff, mergeDecks, type RemoteDeck, type SyncMeta } from './merge'
-import { useDecks, type Deck } from '@/store/decks'
+import { useDecks, type Deck, type DeckVisibility } from '@/store/decks'
 import { usePrints } from '@/store/prints'
 import { useFavorites } from '@/store/favorites'
 import { usePlayers } from '@/store/players'
@@ -96,7 +96,8 @@ export function sharedPayload(d: Deck, owner: AccountUser) {
     coverArt: d.coverArt ?? d.commanders[0]?.art ?? null,
     colors: [...new Set(d.commanders.flatMap((c) => c.colorIdentity))],
     cardCount: d.commanders.length + d.cards.reduce((s, c) => s + c.qty, 0),
-    json: JSON.stringify({ ...d, shareId: undefined }),
+    json: JSON.stringify({ ...d, shareId: undefined, listed: undefined }),
+    listed: !!d.listed,
     updatedAt: d.updatedAt,
   }
 }
@@ -310,11 +311,23 @@ export async function shareDeck(deck: Deck): Promise<string> {
   return id
 }
 
+/** Make a deck private (no snapshot), visible by link, or public (listed for everyone). */
+export async function setDeckVisibility(deck: Deck, v: DeckVisibility): Promise<string | undefined> {
+  if (v === 'private') {
+    await unshareDeck(deck)
+    if (deck.listed) useDecks.getState().updateDeck(deck.id, { listed: undefined })
+    return undefined
+  }
+  const listed = v === 'public'
+  if (!!deck.listed !== listed) useDecks.getState().updateDeck(deck.id, { listed: listed || undefined })
+  return shareDeck({ ...deck, listed: listed || undefined })
+}
+
 export async function unshareDeck(deck: Deck): Promise<void> {
   if (!deck.shareId) return
   const { db, fs } = await firebase()
   await fs.deleteDoc(fs.doc(db, 'shared', deck.shareId))
-  useDecks.getState().updateDeck(deck.id, { shareId: undefined })
+  useDecks.getState().updateDeck(deck.id, { shareId: undefined, listed: undefined })
 }
 
 export interface SharedDeck {
@@ -339,13 +352,25 @@ export async function getSharedDeck(id: string): Promise<SharedDeck | null> {
   return { ...v, id, deck: JSON.parse(v.json) as Deck }
 }
 
-/** Newest shared decks of all users (for "Entdecken"). */
-export async function listSharedDecks(max = 24): Promise<SharedDeck[]> {
+/**
+ * Public decks of all users, newest first (Entdecken → Community). Readable without an account.
+ * Only decks their owner made public – decks shared by link only are not listed.
+ */
+export async function listPublicDecks(max = 60): Promise<SharedDeck[]> {
   const { db, fs } = await firebase()
-  const q = fs.query(fs.collection(db, 'shared'), fs.orderBy('updatedAt', 'desc'), fs.limit(max))
+  // equality filter only (no composite index needed); sorted here
+  const q = fs.query(fs.collection(db, 'shared'), fs.where('listed', '==', true), fs.limit(300))
   const snap = await fs.getDocs(q)
-  return snap.docs.map((d) => {
-    const v = d.data() as Omit<SharedDeck, 'id' | 'deck'> & { json: string }
-    return { ...v, id: d.id, deck: JSON.parse(v.json) as Deck }
-  })
+  return snap.docs
+    .map((d): SharedDeck | null => {
+      const { json, ...v } = d.data() as Omit<SharedDeck, 'id' | 'deck'> & { json: string }
+      try {
+        return { ...v, id: d.id, deck: JSON.parse(json) as Deck }
+      } catch {
+        return null
+      }
+    })
+    .filter((x): x is SharedDeck => !!x)
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .slice(0, max)
 }

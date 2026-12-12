@@ -25,13 +25,16 @@ service cloud.firestore {
 
     match /shared/{shareId} {
       allow read: if true;
+      // "listed" = public deck (Entdecken → Community); without it only the link works
       allow create: if signedIn()
         && request.resource.data.ownerUid == request.auth.uid
+        && (!('listed' in request.resource.data) || request.resource.data.listed is bool)
         && request.resource.data.json is string
         && request.resource.data.json.size() < 900000;
       allow update: if signedIn()
         && resource.data.ownerUid == request.auth.uid
         && request.resource.data.ownerUid == request.auth.uid
+        && (!('listed' in request.resource.data) || request.resource.data.listed is bool)
         && request.resource.data.json.size() < 900000;
       allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
     }

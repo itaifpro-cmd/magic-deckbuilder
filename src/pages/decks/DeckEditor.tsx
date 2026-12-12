@@ -28,12 +28,14 @@ import { BracketChip, BracketSheet } from '@/components/deck/BracketPanel'
 import { DeckSuggestions } from '@/components/deck/DeckSuggestions'
 import { useDeckBracket } from '@/lib/bracket'
 import { CardSearch, CARD_DRAG_MIME } from '@/components/search/CardSearch'
-import { useDecks, deckColorIdentity, deckCount, deckPrice, boardList, type Board, type Deck, type DeckCard } from '@/store/decks'
+import { useDecks, deckColorIdentity, deckCount, deckPrice, boardList, deckVisibility, type Board, type Deck, type DeckCard } from '@/store/decks'
 import { useSettings } from '@/store/settings'
 import { loadSetMap } from '@/lib/prints'
 import type { ScryfallCard } from '@/lib/scryfall'
 import { cardStatusOf, useCardStatus } from '@/lib/cardStatus'
 import { NEEDS_ACCOUNT, requireAccount, useHasAccount } from '@/lib/account/gate'
+import { useAuth } from '@/store/auth'
+import { VISIBILITY } from '@/components/deck/ShareBlock'
 
 const SIZE_KEY = 'mf-deck-card-size'
 const VIEW_KEY = 'mf-deck-view'
@@ -225,6 +227,7 @@ function Editor({ deck }: { deck: Deck }) {
               <span className={clsx('rounded-full px-3 py-1 font-semibold ring-1', count === 100 ? 'bg-success/10 text-success ring-success/30' : 'bg-white/5 text-ink-2 ring-line')}>{count}/100</span>
               <span className="rounded-full bg-white/5 px-3 py-1 text-ink-2 ring-1 ring-line">{formatMoney(deckPrice(deck, currency), currency)}</span>
               <SaveState />
+              <VisibilityChip deck={deck} onOpen={() => setExportOpen(true)} />
               <BracketChip state={bracket} onOpen={() => setBracketOpen(true)} />
               <button
                 onClick={() => setGcOpen((v) => !v)}
@@ -538,6 +541,20 @@ function Editor({ deck }: { deck: Deck }) {
  * Decks live in the account and every change is saved right away – nothing to show then. Signed
  * out a deck can be tried out but is not saved: say so, "Speichern" opens the sign-in.
  */
+/** Private / with link / public – opens the share sheet (only for signed-in users). */
+function VisibilityChip({ deck, onOpen }: { deck: Deck; onOpen: () => void }) {
+  const signedIn = useHasAccount()
+  const configured = useAuth((s) => s.configured)
+  if (!signedIn || !configured) return null
+  const v = VISIBILITY[deckVisibility(deck)]
+  const Icon = v.icon
+  return (
+    <button type="button" onClick={onOpen} title={`${v.hint} Klicken zum Ändern.`} className={clsx('flex items-center gap-1.5 rounded-full px-3 py-1 ring-1 transition', deck.shareId ? 'bg-gold/10 text-gold-2 ring-gold/30 hover:bg-gold/15' : 'bg-white/5 text-ink-2 ring-line hover:bg-white/8')}>
+      <Icon size={13} /> {v.label}
+    </button>
+  )
+}
+
 function SaveState() {
   const signedIn = useHasAccount()
   if (signedIn) return null

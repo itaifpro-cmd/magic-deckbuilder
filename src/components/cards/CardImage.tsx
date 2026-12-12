@@ -114,7 +114,7 @@ export const CardImage = memo(function CardImage({
   const hoverProps = useCardHover(hover || onMenu ? { name: card.name, image: hover ? front : undefined, backImage: back } : null, { onMenu })
   const src = own.pending && (flip ? own.face === 1 : own.face === 0) ? undefined : flip && back ? back : front
   // slideshow: fade the new artwork in over the previous one
-  const fade = !!alt && fav === alt
+  const fade = typeof franchise === 'object' || (!!alt && fav === alt)
   const [swapImg, setSwapImg] = useState<{ cur?: string; prev?: string }>({ cur: src })
   if (swapImg.cur !== src) setSwapImg({ cur: src, prev: fade ? swapImg.cur : undefined })
   const prevSrc = swapImg.prev
