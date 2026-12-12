@@ -31,6 +31,8 @@ export interface Deck {
   notes?: string
   /** id of the public snapshot in Firestore (shared/{shareId}) when the deck is shared */
   shareId?: string
+  /** public: the shared deck is also listed for everyone (Entdecken → Community); without it only the link works */
+  listed?: boolean
   /** Commander bracket the owner aims for (1–5); unset = use the estimate from the cards */
   bracket?: BracketLevel
   /** Franchise-only deck (franchise id): search and suggestions stick to this franchise */
@@ -38,6 +40,12 @@ export interface Deck {
 }
 
 export type BracketLevel = 1 | 2 | 3 | 4 | 5
+
+/** Who can see a deck: only the owner, everyone with the link, or everyone (listed). */
+export type DeckVisibility = 'private' | 'link' | 'public'
+export function deckVisibility(d: Pick<Deck, 'shareId' | 'listed'>): DeckVisibility {
+  return !d.shareId ? 'private' : d.listed ? 'public' : 'link'
+}
 
 export function boardList(d: Deck, board: Board): DeckCard[] {
   if (board === 'commander') return d.commanders

@@ -18,6 +18,10 @@ export interface PoolPrint {
   set: string
   setName?: string
   rarity?: string
+  /** special frame: full art, borderless, showcase or extended art */
+  special?: boolean
+  /** illustration id (same artwork in several prints) */
+  artId?: string
 }
 
 export type PoolKind = 'special' | 'all' | `fr:${string}`
@@ -129,6 +133,11 @@ async function runBatch(kind: PoolKind, names: string[]) {
   }
 }
 
+/** Full art, borderless, showcase or extended art. */
+export function isSpecial(c: Pick<ScryfallCard, 'full_art' | 'border_color' | 'frame_effects'>): boolean {
+  return !!c.full_art || c.border_color === 'borderless' || !!c.frame_effects?.some((e) => e === 'showcase' || e === 'extendedart')
+}
+
 const price = (c: ScryfallCard) => Math.max(...[c.prices?.usd, c.prices?.usd_foil, c.prices?.eur, c.prices?.eur_foil].map((p) => Number(p ?? 0)))
 
 function toPool(kind: PoolKind, cards: ScryfallCard[]): PoolPrint[] {
@@ -157,6 +166,8 @@ function toPool(kind: PoolKind, cards: ScryfallCard[]): PoolPrint[] {
       set: c.set,
       setName: c.set_name,
       rarity: c.rarity,
+      special: isSpecial(c),
+      artId: c.illustration_id ?? (c.card_faces?.[0] as { illustration_id?: string } | undefined)?.illustration_id ?? c.id,
     }))
     .filter((p) => p.image)
 }

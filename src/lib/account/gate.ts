@@ -34,5 +34,6 @@ export const NEEDS_ACCOUNT = {
   arts: 'Eigene Artworks gibt es mit Konto. Melde dich an, um sie zu nutzen.',
   play: 'Spiele gegen die KI, Spielstände und KI-Spieler gibt es mit Konto. Melde dich an, um zu spielen.',
   profile: 'Dein Spielerprofil wird in deinem Konto gespeichert. Melde dich an, um es zu bearbeiten.',
+  share: 'Teilen und öffentliche Decks gibt es mit Konto. Melde dich an, um dein Deck zu zeigen.',
   backup: 'Ein Backup wird in dein Konto zurückgespielt. Melde dich zuerst an.',
 } as const

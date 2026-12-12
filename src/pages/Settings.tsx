@@ -479,7 +479,7 @@ function DeckbuilderSection({ flash }: { flash: string | null }) {
         <div className="flex flex-wrap items-center justify-between gap-3 py-3">
           <div className="min-w-0 flex-1">
             <div className="text-sm font-medium">Kartenbilder</div>
-            <div className="text-xs text-muted">Für Karten ohne Lieblingsdruck: der normale Druck oder – wenn es einen gibt – einer mit besonderem Rahmen (Full Art, randlos, Showcase, Extended Art). In Franchise-Suchen zeigen Karten ihren Franchise-Druck.</div>
+            <div className="text-xs text-muted">Für Karten ohne Lieblingsdruck: der normale Druck oder – wenn es einen gibt – einer mit besonderem Rahmen (Full Art, randlos, Showcase, Extended Art). In Franchise-Suchen gilt das nur für Drucke aus dem Franchise – samt deiner Lieblingsdrucke daraus.</div>
           </div>
           <Segmented
             value={s.artStyle ?? 'standard'}

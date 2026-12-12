@@ -10,7 +10,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { clsx } from 'clsx'
 import { motion } from 'motion/react'
-import { ArrowDownWideNarrow, ArrowRight, ArrowUpNarrowWide, Crown, Dices, Download, Info, LayoutGrid, ListTree, Package, Printer, Search, Sparkles, Wand2, X } from 'lucide-react'
+import { ArrowDownWideNarrow, ArrowRight, ArrowUpNarrowWide, Crown, Dices, Download, Info, LayoutGrid, ListTree, Package, Printer, Search, Sparkles, Users, Wand2, X } from 'lucide-react'
 import { Page, PageTitle } from '@/components/layout/AppShell'
 import { Button } from '@/components/ui/Button'
 import { Chip, Segmented, Spinner } from '@/components/ui/controls'
@@ -34,10 +34,11 @@ import { getFranchiseCommanders } from '@/lib/franchiseCommanders'
 import { listVariants } from '@/components/ui/motion'
 import { ForYou } from './ForYou'
 import { RandomDecks } from './RandomDecks'
+import { CommunityDecks } from './CommunityDecks'
 import { InView, ListCardTile, PerRowSlider, formatDecks, useEdhrecDeckCreate, usePerRow } from './shared'
 import { CommanderDeckRow, CommanderSpotlight, SpotlightGrid, ViewToggle, parseView } from './views'
 
-type Tab = 'commander' | 'top' | 'foryou' | 'random'
+type Tab = 'commander' | 'top' | 'foryou' | 'community' | 'random'
 
 function useIsMobile() {
   const [m, setM] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 639px)').matches)
@@ -87,6 +88,7 @@ export default function DiscoverPage() {
             { value: 'commander', label: 'Commander', icon: <Crown size={15} className="shrink-0" /> },
             { value: 'top', label: 'Top-Listen', icon: <LayoutGrid size={15} className="shrink-0" /> },
             { value: 'foryou', label: 'Für dich', icon: <Sparkles size={15} className="shrink-0" /> },
+            { value: 'community', label: 'Community', icon: <Users size={15} className="shrink-0" /> },
             { value: 'random', label: 'Zufall', icon: <Dices size={15} className="shrink-0" /> },
           ]}
         />
@@ -95,6 +97,7 @@ export default function DiscoverPage() {
       {tab === 'commander' && <CommanderBrowser />}
       {tab === 'top' && <TopLists />}
       {tab === 'foryou' && <ForYou />}
+      {tab === 'community' && <CommunityDecks />}
       {tab === 'random' && <RandomDecks />}
       <DeckSitesNote />
     </Page>
