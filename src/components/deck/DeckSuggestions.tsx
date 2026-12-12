@@ -4,7 +4,7 @@
  * to cut (rarely played with this commander, or against the deck's bracket).
  * Bracket aware: suggestions that would lift the deck above its bracket are marked or hidden.
  */
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { clsx } from 'clsx'
 import { ArchiveRestore, Bookmark, Check, Infinity as InfinityIcon, Lightbulb, Plus, Scissors, Trash2, TriangleAlert } from 'lucide-react'
 import { Carousel } from '@/components/ui/Carousel'
@@ -18,6 +18,29 @@ import { cardStatusOf, normName } from '@/lib/cardStatus'
 import { bracketInfo, combosCompletedBy, useBracketLists, type useDeckBracket } from '@/lib/bracket'
 import { isBasicLand, useDecks, type Board, type Deck, type DeckCard } from '@/store/decks'
 import { InView, ListCardTile } from '@/pages/discover/shared'
+import { ArtScope } from '@/components/cards/artDisplay'
+import { SetIcon } from '@/components/cards/SetIcon'
+import { getFranchise, type Franchise } from '@/lib/franchises'
+import { loadPool, type PoolPrint } from '@/lib/artPool'
+
+/** Which of the names exist in the franchise (its print, or null) – undefined while checking. */
+function useFranchiseAvailability(names: string[], f: Franchise | undefined) {
+  const [found, setFound] = useState<Record<string, PoolPrint | null>>({})
+  const key = f ? `${f.id}|${names.join('|')}` : ''
+  useEffect(() => {
+    if (!f) return
+    let alive = true
+    const todo = names.filter((n) => !(n in found))
+    if (!todo.length) return
+    void Promise.all(todo.map((n) => loadPool(`fr:${f.id}`, n).then((l) => [n, l[0] ?? null] as const))).then((res) => alive && setFound((m) => ({ ...m, ...Object.fromEntries(res) })))
+    return () => {
+      alive = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+  const pending = !!f && names.some((n) => !(n in found))
+  return { found, pending }
+}
 
 type BracketState = ReturnType<typeof useDeckBracket>
 
@@ -65,6 +88,9 @@ function Body({ deck, names, bracket, onJump }: { deck: Deck; names: string[]; b
   const target = deck.bracket ?? bracket.estimate.bracket
   const [onlyFitting, setOnlyFitting] = useState(!!deck.bracket)
   const [cat, setCat] = useState('all')
+  const franchise = deck.franchise ? getFranchise(deck.franchise) : undefined
+  const [onlyFranchise, setOnlyFranchise] = useState(true)
+  const fr = franchise && onlyFranchise ? franchise : undefined
   const short = names.map((n) => n.split(',')[0].split(' // ')[0]).join(' & ')
 
   const deckNames = useMemo(() => [...deck.commanders, ...deck.cards].map((c) => c.name), [deck.commanders, deck.cards])
@@ -116,7 +142,10 @@ function Body({ deck, names, bracket, onJump }: { deck: Deck; names: string[]; b
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, inDeck, inMaybe, bracket.allCombos, bracket.signals, target, lists.updatedAt])
 
-  const current = categories.find((c) => c.tag === cat) ?? categories[0]
+  const allNames = useMemo(() => [...new Set(categories.flatMap((c) => c.cards.map((x) => x.name)))], [categories])
+  const avail = useFranchiseAvailability(fr ? allNames : [], fr)
+  const visibleCats = fr ? categories.map((c) => ({ ...c, cards: c.cards.filter((x) => avail.found[x.name]) })).filter((c) => c.cards.length || c.tag === 'all') : categories
+  const current = visibleCats.find((c) => c.tag === cat) ?? visibleCats[0]
   const shown = current ? current.cards.filter((c) => !onlyFitting || !c.breaks) : []
   const hidden = current ? current.cards.length - shown.length : 0
 
@@ -150,7 +179,7 @@ function Body({ deck, names, bracket, onJump }: { deck: Deck; names: string[]; b
         )}
         <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 md:flex-nowrap">
           <ChipScroller className="w-full md:w-auto md:flex-1">
-            {categories.map((c) => (
+            {visibleCats.map((c) => (
               <Chip key={c.tag} active={current?.tag === c.tag} onClick={() => setCat(c.tag)}>
                 {c.tag === 'combos' && <InfinityIcon size={13} />}
                 {c.header}
@@ -158,6 +187,13 @@ function Body({ deck, names, bracket, onJump }: { deck: Deck; names: string[]; b
               </Chip>
             ))}
           </ChipScroller>
+          {franchise && (
+            <label className="flex shrink-0 cursor-pointer items-center gap-2 text-xs text-ink-2" title={`Nur Karten, die es als ${franchise.name}-Druck gibt`}>
+              <input type="checkbox" checked={onlyFranchise} onChange={(e) => setOnlyFranchise(e.target.checked)} className="accent-[var(--color-gold)]" />
+              <SetIcon code={franchise.icon} rarity="mythic" size={13} />
+              Nur {franchise.name}
+            </label>
+          )}
           <label className="flex shrink-0 cursor-pointer items-center gap-2 text-xs text-ink-2" title="Karten ausblenden, die das Deck über sein Bracket heben würden">
             <input type="checkbox" checked={onlyFitting} onChange={(e) => setOnlyFitting(e.target.checked)} className="accent-[var(--color-gold)]" />
             Nur passend zu Bracket {target}
@@ -165,18 +201,20 @@ function Body({ deck, names, bracket, onJump }: { deck: Deck; names: string[]; b
           </label>
         </div>
 
-        {!page ? (
+        {!page || (fr && avail.pending) ? (
           <div className="flex items-center gap-2 py-8 text-sm text-muted">
-            <Spinner className="h-4 w-4" /> Lade Empfehlungen …
+            <Spinner className="h-4 w-4" /> {page ? `Prüfe, welche Empfehlungen es in ${fr!.name} gibt …` : 'Lade Empfehlungen …'}
           </div>
         ) : !shown.length ? (
-          <p className="py-4 text-sm text-muted">{hidden ? `Alle ${hidden} Vorschläge würden das Deck über Bracket ${target} heben.` : 'Hier ist schon alles im Deck.'}</p>
+          <p className="py-4 text-sm text-muted">{hidden ? `Alle ${hidden} Vorschläge würden das Deck über Bracket ${target} heben.` : fr ? `Keine weiteren Empfehlungen aus ${fr.name}.` : 'Hier ist schon alles im Deck.'}</p>
         ) : (
-          <Carousel itemClassName="w-[38%] sm:w-[150px]">
-            {shown.map((c, i) => (
-              <SuggestionTile key={c.name} deck={deck} c={c} index={i} target={target} />
-            ))}
-          </Carousel>
+          <ArtScope franchise={fr}>
+            <Carousel itemClassName="w-[38%] sm:w-[150px]">
+              {shown.map((c, i) => (
+                <SuggestionTile key={c.name} deck={deck} c={c} index={i} target={target} printId={fr ? avail.found[c.name]?.id : undefined} />
+              ))}
+            </Carousel>
+          </ArtScope>
         )}
         {hidden > 0 && shown.length > 0 && (
           <p className="mt-2 text-xs text-muted">
@@ -194,7 +232,7 @@ function Body({ deck, names, bracket, onJump }: { deck: Deck; names: string[]; b
   )
 }
 
-function SuggestionTile({ deck, c, index, target }: { deck: Deck; c: Suggestion; index: number; target: number }) {
+function SuggestionTile({ deck, c, index, target, printId }: { deck: Deck; c: Suggestion; index: number; target: number; /** add this print (franchise deck) */ printId?: string }) {
   const [busy, setBusy] = useState<Board | null>(null)
   const add = async (board: Board) => {
     const { addCard, removeCard, moveCard } = useDecks.getState()
@@ -207,10 +245,10 @@ function SuggestionTile({ deck, c, index, target }: { deck: Deck; c: Suggestion;
         return
       }
     }
-    if (!c.id) return
+    if (!c.id && !printId) return
     setBusy(board)
     try {
-      const card = await getCardById(c.id)
+      const card = await getCardById((printId ?? c.id)!)
       const res = addCard(deck.id, card, { board })
       toast.success(`${c.name} → ${board === 'main' ? 'Deck' : 'Vielleicht'}`, res.entryId ? { label: 'Rückgängig', onClick: () => removeCard(deck.id, res.entryId!, board) } : undefined)
       navigator.vibrate?.(8)

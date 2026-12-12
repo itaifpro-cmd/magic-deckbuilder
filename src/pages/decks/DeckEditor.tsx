@@ -173,6 +173,7 @@ function Editor({ deck }: { deck: Deck }) {
       compact
       dragSource
       colorIdentity={ci.length ? ci : undefined}
+      initialFilters={deck.franchise ? { franchise: deck.franchise } : undefined}
       onAdd={onAdd}
       isInDeck={(c) => inDeckQty.get(c.name) ?? 0}
     />

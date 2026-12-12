@@ -27,6 +27,12 @@ export interface Settings {
   showAltArts: boolean
   /** Show the favourite print (Lieblingsdruck) wherever a card appears by name – lists, search, recommendations … */
   favArtEverywhere: boolean
+  /** Which print to show where no favourite print applies: the default one or a special frame (full art, borderless, showcase, extended art) */
+  artStyle: 'standard' | 'special'
+  /** Cycle through a card's artworks (only cards without a favourite print) */
+  artSlideshow: boolean
+  /** Seconds per artwork in the slideshow */
+  slideshowSeconds: number
   /** Card search: which parts of a card the free text looks at (name, rules text, type …) */
   searchFields: SearchField[]
 }
@@ -52,6 +58,9 @@ export const useSettings = create<SettingsState>()(
       showAltArts: true,
       favArtEverywhere: true,
       searchFields: DEFAULT_SEARCH_FIELDS,
+      artStyle: 'standard',
+      artSlideshow: false,
+      slideshowSeconds: 6,
       set: (patch) => set(patch),
     }),
     { name: 'mf-settings', version: 1 },

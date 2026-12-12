@@ -3,8 +3,8 @@
  * budget and bracket variants) as images, "Franchise-only" check, card recommendations,
  * similar commanders, combos and articles. One click to take the deck over or print it.
  */
-import { useMemo, useState, type ReactNode } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { clsx } from 'clsx'
 import { AnimatePresence, motion } from 'motion/react'
 import { ArrowLeft, Crown, Download, ExternalLink, Flame, Printer, Sparkles, Trophy, Wand2 } from 'lucide-react'
@@ -26,6 +26,7 @@ import { useFavArt } from '@/store/prints'
 import { cardLinks, deckLinks, type ExternalLink as LinkItem } from '@/lib/links'
 import { getFranchise } from '@/lib/franchises'
 import { applyCoverageToDeck, franchiseCoverage, type Coverage } from '@/lib/franchiseCoverage'
+import { commanderFranchise, createFranchiseDeck, planFranchiseDeck, type FranchiseDeckPlan } from '@/lib/franchiseDeck'
 import { DeckImageList, ListCardTile, PerRowSlider, formatDecks, useEdhrecDeckCreate, usePerRow } from '@/pages/discover/shared'
 import { CommanderUserDecks } from '@/components/deck/CommanderUserDecks'
 
@@ -268,22 +269,43 @@ function Stat({ icon, children, title }: { icon: ReactNode; children: ReactNode;
   )
 }
 
-/** "Franchise-only": honest share of the deck that exists in a franchise + one-click conversion. */
+/**
+ * "Franchise-Deck": the commander's franchise is preselected. Two ways to get a franchise deck:
+ *  - build a deck that is 100 % from the franchise (most played cards of this commander that exist there)
+ *  - honest check how much of the average deck exists in the franchise + one-click conversion
+ */
 function FranchiseCheck({ name, variant, variantLabel, deckCards, commanderIds }: { name: string; variant: string; variantLabel?: string; deckCards: { name: string; id?: string }[]; commanderIds: string[] }) {
+  const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const [franchise, setFranchise] = useState('')
+  const [touched, setTouched] = useState(false)
+  const own = useAsync(() => commanderFranchise(name), [name], open)
   const [progress, setProgress] = useState<[number, number] | null>(null)
   const [cov, setCov] = useState<Coverage | null>(null)
   const [err, setErr] = useState<string>()
   const { create } = useEdhrecDeckCreate()
   const [converting, setConverting] = useState(false)
+  const [planStep, setPlanStep] = useState<string | null>(null)
+  const [plan, setPlan] = useState<FranchiseDeckPlan | null>(null)
 
-  const run = async (id: string) => {
+  // preselect the franchise the commander comes from
+  useEffect(() => {
+    if (!touched && own.data && !franchise) setFranchise(own.data.id)
+  }, [own.data, touched, franchise])
+
+  const pick = (id: string) => {
+    setTouched(true)
     setFranchise(id)
     setCov(null)
+    setPlan(null)
     setErr(undefined)
-    const f = getFranchise(id)
+  }
+
+  const check = async () => {
+    const f = getFranchise(franchise)
     if (!f) return
+    setCov(null)
+    setErr(undefined)
     setProgress([0, 1])
     try {
       const list = [...commanderIds.map((cid) => ({ name, id: cid })), ...deckCards]
@@ -295,6 +317,27 @@ function FranchiseCheck({ name, variant, variantLabel, deckCards, commanderIds }
     }
   }
 
+  const build = async () => {
+    const f = getFranchise(franchise)
+    if (!f) return
+    setPlan(null)
+    setErr(undefined)
+    setPlanStep('Starte …')
+    try {
+      setPlan(await planFranchiseDeck(name, f, setPlanStep))
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Fehler')
+    } finally {
+      setPlanStep(null)
+    }
+  }
+
+  const savePlan = () => {
+    if (!plan) return
+    const deck = createFranchiseDeck(plan)
+    navigate(`/decks/${deck.id}`)
+  }
+
   const convert = async () => {
     if (!cov) return
     setConverting(true)
@@ -303,59 +346,140 @@ function FranchiseCheck({ name, variant, variantLabel, deckCards, commanderIds }
     setConverting(false)
   }
 
+  const f = franchise ? getFranchise(franchise) : undefined
+  const busy = !!planStep || !!progress
+
   return (
     <>
       <Button variant="ghost" icon={<Wand2 size={16} />} onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-        Franchise-Check
+        Franchise-Deck
       </Button>
       <AnimatePresence initial={false}>
         {open && (
           <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.2 }} className="w-full overflow-hidden">
             <div className="mt-2 grid gap-4 rounded-2xl border border-line bg-bg/60 p-4 md:grid-cols-[280px_1fr]">
               <div>
-                <div className="mb-2 text-sm font-medium">Wie viel dieses Decks gibt es als …</div>
-                <FranchisePicker value={franchise} onChange={(v) => v && run(v)} />
-              </div>
-              <div className="min-w-0">
-                {!franchise && <p className="text-sm text-muted">Wähle ein Franchise. Wir prüfen jede Karte, ob es einen Druck aus diesem Franchise gibt – ehrlich, Karte für Karte.</p>}
-                {progress && (
-                  <div className="flex items-center gap-2 text-sm text-muted">
-                    <Spinner className="h-4 w-4" /> Prüfe Drucke … {progress[1] > 1 ? `${progress[0]}/${progress[1]}` : ''}
+                <div className="mb-2 text-sm font-medium">Franchise</div>
+                {own.loading && !franchise && (
+                  <div className="mb-2 flex items-center gap-2 text-xs text-muted">
+                    <Spinner className="h-3.5 w-3.5" /> Suche das Franchise des Commanders …
                   </div>
                 )}
-                {err && <ErrorState error={err} compact />}
-                {cov && (
-                  <div>
-                    <div className="flex items-center gap-3">
-                      <SetIcon code={cov.franchise.icon} rarity="mythic" size={28} />
-                      <div>
-                        <div className="text-2xl font-semibold">
-                          {cov.pct} %<span className="ml-2 text-sm font-normal text-muted">({cov.covered} von {cov.total} Karten)</span>
-                        </div>
-                        <div className="text-sm text-muted">gibt es mit einem {cov.franchise.name}-Druck.</div>
-                      </div>
-                    </div>
-                    <div className="mt-3 h-2 overflow-hidden rounded-full bg-surface-3">
-                      <motion.div initial={{ width: 0 }} animate={{ width: `${cov.pct}%` }} className="h-full rounded-full bg-gradient-to-r from-gold to-gold-2" />
-                    </div>
-                    {cov.missing.length > 0 && (
+                {own.data && (
+                  <div className="mb-2 text-xs text-muted">
+                    {name.split(',')[0]} stammt aus <b className="font-medium text-ink-2">{own.data.name}</b>
+                    {franchise !== own.data.id && (
                       <>
-                        <div className="mt-4 mb-2 text-xs font-medium uppercase tracking-wider text-muted">Ohne {cov.franchise.name}-Druck ({cov.missing.length})</div>
-                        <div className="grid grid-cols-[repeat(auto-fill,minmax(72px,1fr))] gap-1.5">
-                          {cov.missing.slice(0, 40).map((c) => (
-                            <CardImage key={c.id} detail card={{ name: c.name, id: c.id, image: cardImage(c, 'small'), scryfall: c }} />
-                          ))}
-                        </div>
-                        {cov.missing.length > 40 && <div className="mt-1 text-xs text-muted">+ {cov.missing.length - 40} weitere</div>}
+                        {' · '}
+                        <button type="button" className="text-gold hover:underline" onClick={() => pick(own.data!.id)}>
+                          wieder wählen
+                        </button>
                       </>
                     )}
-                    <div className="mt-4 flex flex-wrap items-center gap-2">
-                      <Button variant="primary" size="sm" loading={converting} icon={<Download size={15} />} onClick={convert}>
-                        Übernehmen & {cov.covered} Karten umstellen
-                      </Button>
-                      <span className="text-xs text-muted">Karten ohne Franchise-Druck behalten ihren normalen Druck.</span>
-                    </div>
                   </div>
+                )}
+                <FranchisePicker value={franchise} onChange={(v) => v && pick(v)} />
+              </div>
+              <div className="min-w-0 space-y-4">
+                {!f ? (
+                  <p className="text-sm text-muted">Wähle ein Franchise.</p>
+                ) : (
+                  <>
+                    {/* ---- 100 % franchise deck */}
+                    <div className="rounded-xl border border-line bg-surface/70 p-3.5">
+                      <div className="flex items-center gap-2.5">
+                        <SetIcon code={f.icon} rarity="mythic" size={24} />
+                        <div className="min-w-0 flex-1">
+                          <div className="text-sm font-semibold">Reines {f.name}-Deck bauen</div>
+                          <div className="text-xs text-muted">100 % aus {f.name}: die in Decks mit diesem Commander meistgespielten Karten, die es dort gibt – aufgefüllt mit den beliebtesten Karten des Franchise. Alles im {f.name}-Druck.</div>
+                        </div>
+                        {!plan && (
+                          <Button variant="primary" size="sm" icon={<Sparkles size={15} />} loading={!!planStep} disabled={busy} onClick={build}>
+                            Bauen
+                          </Button>
+                        )}
+                      </div>
+                      {planStep && (
+                        <div className="mt-3 flex items-center gap-2 text-sm text-muted">
+                          <Spinner className="h-4 w-4" /> {planStep}
+                        </div>
+                      )}
+                      {plan && (
+                        <div className="mt-3">
+                          <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                            <span><b className="font-semibold">{plan.fromEdhrec}</b> <span className="text-muted">aus den EDHREC-Decks</span></span>
+                            <span><b className="font-semibold">{plan.filler}</b> <span className="text-muted">beliebte {f.name}-Karten</span></span>
+                            <span><b className="font-semibold">{plan.basics}</b> <span className="text-muted">Standardländer</span></span>
+                          </div>
+                          {plan.poolSize < 120 && (
+                            <p className="mt-1 text-xs text-muted">{f.name} hat in diesen Farben nur {plan.poolSize} Karten – das Deck enthält deshalb mehr Standardländer.</p>
+                          )}
+                          <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(64px,1fr))] gap-1.5">
+                            {[{ card: plan.commander, qty: 1 }, ...plan.picks].slice(0, 32).map((p) => (
+                              <CardImage key={p.card.id} detail favArt={false} card={{ name: p.card.name, id: p.card.id, image: cardImage(p.card, 'small'), scryfall: p.card }} badge={p.qty > 1 ? <span className="rounded-full bg-black/75 px-1.5 text-[10px] font-bold text-gold-2">{p.qty}×</span> : undefined} />
+                            ))}
+                          </div>
+                          {plan.picks.length > 31 && <div className="mt-1 text-xs text-muted">+ {plan.picks.length - 31} weitere Einträge</div>}
+                          <div className="mt-3 flex flex-wrap items-center gap-2">
+                            <Button variant="primary" size="sm" icon={<Download size={15} />} onClick={savePlan}>
+                              Franchise-Deck anlegen
+                            </Button>
+                            <Button variant="ghost" size="sm" onClick={build} disabled={busy}>
+                              Neu bauen
+                            </Button>
+                            <span className="text-xs text-muted">Im Deck schlagen Suche und Empfehlungen dann nur {f.name}-Karten vor.</span>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* ---- convert the average deck */}
+                    <div className="rounded-xl border border-line bg-surface/70 p-3.5">
+                      <div className="flex items-center gap-2.5">
+                        <div className="min-w-0 flex-1">
+                          <div className="text-sm font-semibold">Durchschnittsdeck umstellen</div>
+                          <div className="text-xs text-muted">Prüft Karte für Karte, wie viel des Durchschnittsdecks es als {f.name}-Druck gibt. Karten ohne Franchise-Druck bleiben drin.</div>
+                        </div>
+                        {!cov && (
+                          <Button variant="secondary" size="sm" loading={!!progress} disabled={busy} onClick={check}>
+                            Prüfen
+                          </Button>
+                        )}
+                      </div>
+                      {progress && (
+                        <div className="mt-3 flex items-center gap-2 text-sm text-muted">
+                          <Spinner className="h-4 w-4" /> Prüfe Drucke … {progress[1] > 1 ? `${progress[0]}/${progress[1]}` : ''}
+                        </div>
+                      )}
+                      {cov && (
+                        <div className="mt-3">
+                          <div className="text-2xl font-semibold">
+                            {cov.pct} %<span className="ml-2 text-sm font-normal text-muted">({cov.covered} von {cov.total} Karten gibt es als {cov.franchise.name}-Druck)</span>
+                          </div>
+                          <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface-3">
+                            <motion.div initial={{ width: 0 }} animate={{ width: `${cov.pct}%` }} className="h-full rounded-full bg-gradient-to-r from-gold to-gold-2" />
+                          </div>
+                          {cov.missing.length > 0 && (
+                            <>
+                              <div className="mt-4 mb-2 text-xs font-medium uppercase tracking-wider text-muted">Ohne {cov.franchise.name}-Druck ({cov.missing.length})</div>
+                              <div className="grid grid-cols-[repeat(auto-fill,minmax(64px,1fr))] gap-1.5">
+                                {cov.missing.slice(0, 40).map((c) => (
+                                  <CardImage key={c.id} detail card={{ name: c.name, id: c.id, image: cardImage(c, 'small'), scryfall: c }} />
+                                ))}
+                              </div>
+                              {cov.missing.length > 40 && <div className="mt-1 text-xs text-muted">+ {cov.missing.length - 40} weitere</div>}
+                            </>
+                          )}
+                          <div className="mt-4">
+                            <Button variant="secondary" size="sm" loading={converting} icon={<Download size={15} />} onClick={convert}>
+                              Übernehmen & {cov.covered} Karten umstellen
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                    {err && <ErrorState error={err} compact />}
+                  </>
                 )}
               </div>
             </div>

@@ -33,6 +33,8 @@ export interface Deck {
   shareId?: string
   /** Commander bracket the owner aims for (1–5); unset = use the estimate from the cards */
   bracket?: BracketLevel
+  /** Franchise-only deck (franchise id): search and suggestions stick to this franchise */
+  franchise?: string
 }
 
 export type BracketLevel = 1 | 2 | 3 | 4 | 5

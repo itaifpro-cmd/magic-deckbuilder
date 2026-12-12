@@ -175,6 +175,15 @@
 }
 
 /* deck editor: flash a card after jumping to it */
+@keyframes art-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+.art-fade-in {
+  animation: art-fade-in 0.6s ease-out;
+}
+
 @keyframes mf-flash {
   0%, 100% { box-shadow: 0 0 0 0 rgb(var(--acc-rgb) / 0); }
   15%, 55% { box-shadow: 0 0 0 4px rgb(var(--acc-rgb) / .95), 0 0 28px 6px rgb(var(--acc-rgb) / .55); }

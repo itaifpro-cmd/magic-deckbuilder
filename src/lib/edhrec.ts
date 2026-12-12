@@ -366,6 +366,34 @@ export async function getCommanderList(opts: { colors?: string[]; bracket?: Edhr
   return out.sort((a, b) => b.numDecks - a.numDecks).map((c, i) => ({ ...c, rank: i + 1 }))
 }
 
+/**
+ * How many EDHREC decks every commander of one colour identity leads – all pages of EDHREC's colour
+ * list (about 100 commanders per page, most played first). Keyed by EDHREC slug (front face; partner
+ * pairs have their own combined entry).
+ */
+export async function getCommanderDeckCounts(colors: string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>()
+  const slug = colorSlug(colors)
+  if (!slug) return out
+  const d: Raw = await getJson(`commanders/${slug}.json`)
+  const first = d?.container?.json_dict?.cardlists?.[0]
+  const add = (views: Raw[] | undefined) => {
+    for (const c of views ?? []) {
+      const key = c.sanitized ?? edhrecSlug(c.name)
+      if (!out.has(key)) out.set(key, Number(c.num_decks ?? 0))
+    }
+  }
+  add(first?.cardviews)
+  let more: string | undefined = first?.more
+  for (let page = 0; more && page < 12; page++) {
+    const p: Raw = await getJson(more).catch(() => null)
+    if (!p) break
+    add(p.cardviews)
+    more = p.more
+  }
+  return out
+}
+
 export type TopCardList = 'week' | 'month' | 'year' | 'salt' | 'white' | 'blue' | 'black' | 'red' | 'green' | 'colorless' | 'creatures' | 'lands'
 
 /** Top cards (by timeframe, colour or type) or the "saltiest" cards. */

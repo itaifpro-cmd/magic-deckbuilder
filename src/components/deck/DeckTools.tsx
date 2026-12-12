@@ -14,7 +14,9 @@ import { Button } from '@/components/ui/Button'
 import { SearchInput, Spinner, Toggle } from '@/components/ui/controls'
 import { toast } from '@/components/ui/toast'
 import { SetIcon } from '@/components/cards/SetIcon'
-import { FRANCHISES, isSecretLairOnly, type Franchise } from '@/lib/franchises'
+import { FRANCHISES, getFranchise, isSecretLairOnly, type Franchise } from '@/lib/franchises'
+import { commanderFranchise } from '@/lib/franchiseDeck'
+import { useAsync } from '@/hooks/useAsync'
 import { printsByQuery, printsInFranchise } from '@/lib/prints'
 import { cardImage, getCardsByIdentifiers, priceEur, type ScryfallCard } from '@/lib/scryfall'
 import { useDecks, type Board, type Deck, type DeckCard } from '@/store/decks'
@@ -161,6 +163,8 @@ export function DeckTools({ open, onClose, deck }: { open: boolean; onClose: () 
     onClose()
   }
 
+  const cmdName = deck.commanders[0]?.name
+  const ownFr = useAsync(() => (deck.franchise ? Promise.resolve(getFranchise(deck.franchise)) : commanderFranchise(cmdName!)), [deck.franchise, cmdName], open && tool?.id === 'franchise' && !!(deck.franchise || cmdName))
   const filtered = FRANCHISES.filter((f) => !q || f.name.toLowerCase().includes(q.toLowerCase()) || f.sets.some((s) => s === q.toLowerCase()))
   const groups: [string, Franchise[]][] = [
     ['Universes Beyond', filtered.filter((f) => f.kind === 'universes-beyond' && !isSecretLairOnly(f))],
@@ -239,6 +243,20 @@ export function DeckTools({ open, onClose, deck }: { open: boolean; onClose: () 
           <p className="text-sm text-ink-2">
             Wähle ein Franchise – Command Zone sucht für jede Karte deines Decks eine Version aus diesen Sets (Favoriten zuerst, sonst die neueste) und zeigt dir vorher/nachher, bevor etwas geändert wird.
           </p>
+          {ownFr.data && !q && (
+            <button
+              type="button"
+              onClick={() => run(tool, ownFr.data!)}
+              className="group flex w-full items-center gap-3 rounded-xl bg-gold/10 px-3 py-3 text-left ring-1 ring-gold/40 transition hover:bg-gold/15"
+            >
+              <SetIcon code={ownFr.data.icon} rarity="mythic" size={28} />
+              <span className="min-w-0 flex-1">
+                <span className="block text-[11px] font-medium uppercase tracking-wider text-gold-2">{deck.franchise ? 'Franchise dieses Decks' : 'Franchise deines Commanders'}</span>
+                <span className="block truncate text-sm font-semibold">{ownFr.data.name}</span>
+              </span>
+              <ArrowRight size={16} className="text-gold transition group-hover:translate-x-0.5" />
+            </button>
+          )}
           <SearchInput value={q} onChange={(e) => setQ(e.target.value)} onClear={() => setQ('')} placeholder="Franchise oder Set-Code …" />
           {groups.map(([label, list]) =>
             list.length ? (

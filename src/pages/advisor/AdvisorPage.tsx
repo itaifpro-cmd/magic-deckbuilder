@@ -22,6 +22,7 @@ import { useDecks } from '@/store/decks'
 import { EDHREC_BRACKETS, edhrecSlug } from '@/lib/edhrec'
 import { getCardsByNames, type Color, type ScryfallCard } from '@/lib/scryfall'
 import { getFranchise } from '@/lib/franchises'
+import { ArtScope } from '@/components/cards/artDisplay'
 import { AiError, askClaude, claudeAiUrl, parseJsonAnswer, useAiSettings, AI_MODELS } from '@/lib/ai'
 import {
   BUDGETS, PLAY_STYLES, PRIORITIES, TRIBES, describeAnswers, emptyAnswers, recommendCommanders, type AdvisorAnswers, type Recommendation,
@@ -306,6 +307,7 @@ function Results({ a }: { a: AdvisorAnswers }) {
   const summary = describeAnswers(a)
 
   return (
+    <ArtScope franchise={a.franchise ? getFranchise(a.franchise) : null}>
     <div className="space-y-10">
       {summary.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
@@ -342,6 +344,7 @@ function Results({ a }: { a: AdvisorAnswers }) {
 
       <ClaudePanel a={a} candidates={rec.data ?? []} />
     </div>
+    </ArtScope>
   )
 }
 
