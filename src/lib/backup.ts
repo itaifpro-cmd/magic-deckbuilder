@@ -1,18 +1,29 @@
 /**
- * Backup / restore of everything the app keeps locally:
- *  - all `mf-*` localStorage entries (decks, favourite prints, players, settings, UI prefs …)
+ * Backup / restore as a file:
+ *  - the account data (decks, favourite prints, favourite cards, AI players) from the account
+ *  - the `mf-*` localStorage entries of this device (settings, UI prefs, own artworks list)
  *  - saved games (full GameState) from IndexedDB
  * Never included: the Claude API key (`mf-ai-key`) and pure caches (`mf-cache-*`, IndexedDB card/script caches).
+ *
+ * Restoring never deletes anything in the account: decks from the file are added (or replace the
+ * same deck), favourites are merged.
  */
 import { clear, createStore, entries, setMany } from 'idb-keyval'
+import { useDecks, type Deck } from '@/store/decks'
+import { usePrints } from '@/store/prints'
+import { useFavorites } from '@/store/favorites'
+import { usePlayers } from '@/store/players'
+import { LEGACY_KEYS } from '@/lib/account/accountData'
 
 const PREFIX = 'mf-'
-// session keys never travel in a backup: who is signed in, whose cache this is and what sync already
-// uploaded – restoring them could sign someone out or make sync delete decks in the account
+// session keys never travel in a backup (who is signed in)
 const SESSION_KEYS = new Set(['mf-auth-hint', 'mf-account-owner'])
+const ACCOUNT_KEYS = new Set<string>(LEGACY_KEYS)
 const EXCLUDED = (k: string) => k === 'mf-ai-key' || k.startsWith('mf-cache-') || k.startsWith('mf-sync-') || SESSION_KEYS.has(k)
 const hasIdb = typeof indexedDB !== 'undefined'
 const gamesStore = () => (hasIdb ? createStore('manaforge-games', 'games') : undefined)
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const plain = (state: Record<string, any>) => Object.fromEntries(Object.entries(state).filter(([, v]) => typeof v !== 'function'))
 
 export interface Backup {
   app: 'manaforge'
@@ -35,7 +46,7 @@ function backupKeys(): string[] {
   const out: string[] = []
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i)
-    if (k && k.startsWith(PREFIX) && !EXCLUDED(k)) out.push(k)
+    if (k && k.startsWith(PREFIX) && !EXCLUDED(k) && !ACCOUNT_KEYS.has(k)) out.push(k)
   }
   return out.sort()
 }
@@ -43,6 +54,11 @@ function backupKeys(): string[] {
 export async function createBackup(): Promise<Backup> {
   const ls: Record<string, string> = {}
   for (const k of backupKeys()) ls[k] = localStorage.getItem(k) ?? ''
+  // account data (in the same shape older backups used)
+  ls['mf-decks'] = JSON.stringify({ state: { decks: useDecks.getState().decks }, version: 2 })
+  ls['mf-print-favs'] = JSON.stringify({ state: plain(usePrints.getState()), version: 1 })
+  ls['mf-favorites'] = JSON.stringify({ state: plain(useFavorites.getState()), version: 1 })
+  ls['mf-players'] = JSON.stringify({ state: plain(usePlayers.getState()), version: 1 })
   let games: [string, unknown][] = []
   const store = gamesStore()
   if (store) {
@@ -105,78 +121,53 @@ export async function readBackupFile(file: File): Promise<Backup> {
 }
 
 /**
- * Restore a backup. `replace` wipes the current local data (except API key & caches) first;
- * `merge` keeps existing data: decks are merged by id (newer wins), other keys are only filled when missing.
- * The page must be reloaded afterwards so the stores rehydrate.
+ * Restore a backup. Decks from the file go into the account (as edited now, so they also win over
+ * an earlier deletion); nothing in the account is deleted. `replace` takes over favourites, players
+ * and device settings from the file, `merge` only adds what is missing.
+ * Reload afterwards (after `flushSync`) so the device settings apply.
  */
 export async function restoreBackup(b: Backup, mode: 'replace' | 'merge'): Promise<void> {
-  const incoming = Object.entries(b.localStorage).filter(([k]) => k.startsWith(PREFIX) && !EXCLUDED(k))
-  if (mode === 'replace') {
-    for (const k of backupKeys()) localStorage.removeItem(k)
-    for (const [k, v] of incoming) localStorage.setItem(k, v)
-  } else {
-    for (const [k, v] of incoming) {
-      const cur = localStorage.getItem(k)
-      if (cur == null) localStorage.setItem(k, v)
-      else if (k === 'mf-decks') localStorage.setItem(k, mergeDecks(cur, v))
-      else if (k === 'mf-print-favs') localStorage.setItem(k, mergeFavs(cur, v))
-    }
+  const state = <T,>(k: string) => parseState<T>(b.localStorage[k])
+  const decks = (state<{ decks?: Deck[] }>('mf-decks')?.decks ?? []).filter((d) => d?.id && Array.isArray(d.cards))
+  if (decks.length) {
+    const now = Date.now()
+    const restored = decks.map((d, i) => ({ ...d, updatedAt: Math.max(now - i, (d.updatedAt ?? 0) + 1) }))
+    const ids = new Set(restored.map((d) => d.id))
+    useDecks.setState((s) => ({
+      decks: [...restored, ...s.decks.filter((d) => !ids.has(d.id))],
+      deleted: s.deleted.filter((id) => !ids.has(id)),
+      trash: s.trash.filter((t) => !ids.has(t.deck.id)),
+    }))
   }
+  const favs = state<{ favs?: Record<string, { id: string }[]> }>('mf-print-favs')?.favs
+  if (favs) {
+    const cur = usePrints.getState().favs as Record<string, { id: string }[]>
+    const next: Record<string, { id: string }[]> = mode === 'replace' ? { ...cur, ...favs } : { ...cur }
+    if (mode === 'merge')
+      for (const [k, list] of Object.entries(favs)) {
+        const have = new Set((next[k] ?? []).map((x) => x.id))
+        next[k] = [...(next[k] ?? []), ...list.filter((x) => !have.has(x.id))]
+      }
+    usePrints.setState({ favs: next } as never)
+  }
+  const fav = state<Record<string, unknown>>('mf-favorites')
+  if (fav?.cards) {
+    const cur = useFavorites.getState() as unknown as { cards: Record<string, unknown> }
+    useFavorites.setState({ cards: mode === 'replace' ? { ...cur.cards, ...(fav.cards as object) } : { ...(fav.cards as object), ...cur.cards } } as never)
+  }
+  const pl = state<{ players?: { id: string }[]; me?: unknown }>('mf-players')
+  if (pl?.players) {
+    const cur = usePlayers.getState() as unknown as { players: { id: string }[]; me?: unknown }
+    const ids = new Set(cur.players.map((p) => p.id))
+    usePlayers.setState({ players: [...cur.players, ...pl.players.filter((p) => !ids.has(p.id))], ...(mode === 'replace' && pl.me ? { me: pl.me } : {}) } as never)
+  }
+  // device data
+  const incoming = Object.entries(b.localStorage).filter(([k]) => k.startsWith(PREFIX) && !EXCLUDED(k) && !ACCOUNT_KEYS.has(k))
+  for (const [k, v] of incoming) if (mode === 'replace' || localStorage.getItem(k) == null) localStorage.setItem(k, v)
   const store = gamesStore()
   if (store) {
     if (mode === 'replace') await clear(store).catch(() => undefined)
     if (b.games.length) await setMany(b.games as [IDBValidKey, unknown][], store)
-  }
-  const restored = b.localStorage['mf-decks']
-  const decks = localStorage.getItem('mf-decks')
-  if (restored && decks) localStorage.setItem('mf-decks', reviveDecks(decks, restored))
-}
-
-/**
- * Restored decks count as edited now: a deletion that already reached the cloud (tombstone) is
- * older then, so sync uploads the deck again instead of deleting it a second time.
- */
-export function reviveDecks(cur: string, restored: string, now = Date.now()): string {
-  try {
-    const a = JSON.parse(cur) as { state: { decks: { id: string; updatedAt: number }[]; deleted?: string[]; trash?: { deck: { id: string } }[] } }
-    const ids = new Set(((JSON.parse(restored) as { state?: { decks?: { id: string }[] } }).state?.decks ?? []).map((d) => d.id))
-    a.state.decks = a.state.decks.map((d, i) => (ids.has(d.id) ? { ...d, updatedAt: Math.max(now - i, (d.updatedAt ?? 0) + 1) } : d))
-    if (a.state.deleted) a.state.deleted = a.state.deleted.filter((id) => !ids.has(id))
-    if (a.state.trash) a.state.trash = a.state.trash.filter((t) => !ids.has(t.deck.id))
-    return JSON.stringify(a)
-  } catch {
-    return cur
-  }
-}
-
-function mergeDecks(cur: string, inc: string): string {
-  try {
-    const a = JSON.parse(cur) as { state: { decks: { id: string; updatedAt: number }[] }; version?: number }
-    const bDecks = (JSON.parse(inc) as { state?: { decks?: { id: string; updatedAt: number }[] } }).state?.decks ?? []
-    const byId = new Map(a.state.decks.map((d) => [d.id, d]))
-    for (const d of bDecks) {
-      const have = byId.get(d.id)
-      if (!have || (d.updatedAt ?? 0) > (have.updatedAt ?? 0)) byId.set(d.id, d)
-    }
-    a.state.decks = [...byId.values()]
-    return JSON.stringify(a)
-  } catch {
-    return cur
-  }
-}
-
-function mergeFavs(cur: string, inc: string): string {
-  try {
-    const a = JSON.parse(cur) as { state: { favs: Record<string, { id: string }[]> } }
-    const bFavs = (JSON.parse(inc) as { state?: { favs?: Record<string, { id: string }[]> } }).state?.favs ?? {}
-    for (const [k, list] of Object.entries(bFavs)) {
-      const have = a.state.favs[k] ?? []
-      const ids = new Set(have.map((x) => x.id))
-      a.state.favs[k] = [...have, ...list.filter((x) => !ids.has(x.id))]
-    }
-    return JSON.stringify(a)
-  } catch {
-    return cur
   }
 }
 
@@ -198,7 +189,7 @@ export async function storageInfo(): Promise<StorageInfo> {
   }
 }
 
-/** Ask the browser not to evict our data (decks live only here). */
+/** Ask the browser not to evict this device's data (saved games, own artworks). */
 export async function requestPersistence(): Promise<boolean> {
   try {
     return (await navigator.storage?.persist?.()) ?? false

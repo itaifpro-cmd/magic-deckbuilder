@@ -9,7 +9,7 @@ import { ArrowRight, Crown, Heart, Layers, LogIn, Palette, Plus, Printer, Sparkl
 import { useCustomArts } from '@/store/customArts'
 import { Page, PageTitle } from '@/components/layout/AppShell'
 import { Button } from '@/components/ui/Button'
-import { Chip, SearchInput, Segmented, TextInput } from '@/components/ui/controls'
+import { Chip, SearchInput, Segmented, Spinner, TextInput } from '@/components/ui/controls'
 import { Sheet } from '@/components/ui/Sheet'
 import { toast } from '@/components/ui/toast'
 import { ForgeHero } from '@/components/illustrations/ForgeHero'
@@ -18,7 +18,7 @@ import { DeckImport } from '@/components/deck/DeckImport'
 import { DeckTrash } from '@/components/deck/DeckTrash'
 import { FavoritesManager } from '@/components/deck/FavoritesManager'
 import { CardSearch } from '@/components/search/CardSearch'
-import { NEEDS_ACCOUNT, requireAccount, useHasAccount } from '@/lib/account/gate'
+import { NEEDS_ACCOUNT, requireAccount, useAccountLoading, useHasAccount } from '@/lib/account/gate'
 import { useDecks, deckColorIdentity, deckPrice, type Deck } from '@/store/decks'
 import { usePrints } from '@/store/prints'
 import { useSettings } from '@/store/settings'
@@ -30,11 +30,12 @@ type SortBy = 'updated' | 'name' | 'colors' | 'price'
 export default function DecksPage() {
   const decks = useDecks((s) => s.decks)
   const signedIn = useHasAccount()
+  const loading = useAccountLoading()
   const artCount = useCustomArts((s) => s.arts.length)
   const favCount = usePrints((s) => Object.values(s.favs).reduce((n, l) => n + l.length, 0))
   const [params, setParams] = useSearchParams()
   // default decided once – importing the first deck must not switch the tab away from the result
-  const [defaultTab] = useState<Tab>(() => (decks.length ? 'decks' : 'import'))
+  const [defaultTab] = useState<Tab>(() => (decks.length || loading ? 'decks' : 'import'))
   const tab = (params.get('tab') as Tab) || (params.get('import') === '1' ? 'import' : defaultTab)
   const setTab = (t: Tab) =>
     setParams(
@@ -108,7 +109,11 @@ export default function DecksPage() {
         <motion.div key={tab} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }}>
           {tab === 'decks' && (
             <>
-              {decks.length ? <DeckList decks={decks} onImport={() => setTab('import')} /> : <EmptyDecks onNew={() => setNewOpen(true)} />}
+              {loading && !decks.length ? (
+                <div className="flex items-center justify-center gap-2 py-16 text-muted">
+                  <Spinner className="h-5 w-5" /> Deine Decks werden geladen …
+                </div>
+              ) : decks.length ? <DeckList decks={decks} onImport={() => setTab('import')} /> : <EmptyDecks onNew={() => setNewOpen(true)} />}
               <DeckTrash />
             </>
           )}

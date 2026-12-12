@@ -1,13 +1,15 @@
 /**
- * Pure merge logic for deck sync (unit-tested). Last writer wins per deck, by `updatedAt`.
- * Deletions travel as tombstones ({ deleted: true }) so a deck removed on one device disappears
- * on the others instead of being re-uploaded.
+ * Pure deck logic for the cloud (unit-tested).
  *
- * A tombstone is only ever written for a deck that was explicitly deleted on this device
- * (`deleted`, kept in the deck store). A deck that is merely missing locally – emptied cache,
- * another tab that overwrote the cache, a fresh device – is downloaded again, never deleted.
+ * The cloud is the only place decks are stored. The deck store mirrors the account's deck
+ * collection; a snapshot from Firestore replaces it, except for decks edited here that are not
+ * written yet (`dirty`) and decks deleted here whose deletion is still on its way (`deleted`).
+ *
+ * A deck is only ever deleted in the cloud by an explicit "Löschen" (soft delete: `deleted: true`,
+ * the deck itself stays in the document → Papierkorb). Nothing is ever deleted because it is
+ * missing somewhere.
  */
-import type { Deck } from '@/store/decks'
+import type { Deck, TrashedDeck } from '@/store/decks'
 
 export interface RemoteDeck {
   id: string
@@ -16,98 +18,63 @@ export interface RemoteDeck {
   deck?: Deck
 }
 
-/** deck id → updatedAt that is known to be in the cloud (per user, kept in localStorage) */
-export type SyncMeta = Record<string, number>
+/** how long deleted decks stay in the Papierkorb */
+export const TRASH_DAYS = 30
 
-export interface MergeResult {
-  /** new local deck list (same order where possible, new decks first) */
-  local: Deck[]
-  /** true if `local` differs from the input */
-  localChanged: boolean
-  upload: Deck[]
-  /** ids to write as tombstones */
-  tombstones: string[]
-  /** local decks removed because they were deleted on another device (→ recycle bin) */
-  removed: Deck[]
-  /** explicit deletions that are settled (the cloud already has the tombstone) */
-  settled: string[]
-  meta: SyncMeta
+export interface SnapshotResult {
+  decks: Deck[]
+  trash: TrashedDeck[]
+  /** true if `decks` differs from the local list */
+  changed: boolean
 }
 
-export function mergeDecks(local: Deck[], remote: RemoteDeck[], meta: SyncMeta, deleted: readonly string[] = [], now = Date.now()): MergeResult {
+export function applySnapshot(local: Deck[], remote: RemoteDeck[], dirty: ReadonlySet<string>, deleted: readonly string[], now = Date.now()): SnapshotResult {
   const del = new Set(deleted)
-  const removed: Deck[] = []
-  const settled: string[] = []
-  const next = new Map(local.map((d) => [d.id, d]))
-  const nextMeta: SyncMeta = { ...meta }
-  const upload: Deck[] = []
-  const tombstones: string[] = []
-  const added: Deck[] = []
-  let localChanged = false
-  const remoteIds = new Set<string>()
-
-  for (const r of remote) {
-    remoteIds.add(r.id)
-    const l = next.get(r.id)
-    if (r.deleted) {
-      if (l && l.updatedAt > r.updatedAt) {
-        // edited here after it was deleted elsewhere → keep and re-upload
-        upload.push(l)
-      } else {
-        if (l) {
-          next.delete(r.id)
-          removed.push(l)
-          localChanged = true
-        }
-        if (del.has(r.id)) settled.push(r.id)
-        delete nextMeta[r.id]
-      }
-      continue
-    }
-    if (!r.deck) continue
-    if (!l) {
-      if (del.has(r.id) && (meta[r.id] == null || meta[r.id] >= r.updatedAt)) {
-        // deleted here after the last sync → propagate deletion
-        tombstones.push(r.id)
-        delete nextMeta[r.id]
-      } else {
-        // missing here (or changed elsewhere after the deletion) → download
-        added.push(r.deck)
-        if (del.has(r.id)) settled.push(r.id)
-        nextMeta[r.id] = r.updatedAt
-        localChanged = true
-      }
-      continue
-    }
-    if (r.updatedAt > l.updatedAt) {
-      next.set(r.id, r.deck)
-      nextMeta[r.id] = r.updatedAt
-      localChanged = true
-    } else if (l.updatedAt > r.updatedAt) {
-      upload.push(l)
-    } else {
-      nextMeta[r.id] = r.updatedAt
-    }
-  }
-
-  // local decks the cloud doesn't know
+  const live = new Map<string, Deck>()
+  for (const r of remote) if (!r.deleted && r.deck) live.set(r.id, r.deck)
+  let changed = false
+  const decks: Deck[] = []
+  const seen = new Set<string>()
   for (const l of local) {
-    if (remoteIds.has(l.id) || !next.has(l.id)) continue
-    upload.push(l)
+    seen.add(l.id)
+    if (dirty.has(l.id)) {
+      decks.push(l) // edited here, upload pending
+      continue
+    }
+    const r = live.get(l.id)
+    if (!r) {
+      changed = true // not (or no longer) in the account
+      continue
+    }
+    if (r.updatedAt !== l.updatedAt) changed = true
+    decks.push(r.updatedAt === l.updatedAt ? l : r)
   }
-  // known in meta but neither local nor remote → forget
-  for (const id of Object.keys(nextMeta)) if (!next.has(id) && !remoteIds.has(id) && !added.some((d) => d.id === id)) delete nextMeta[id]
-
-  const merged = [...added, ...local.filter((d) => next.has(d.id)).map((d) => next.get(d.id)!)]
-  void now
-  return { local: merged, localChanged, upload, tombstones, removed, settled, meta: nextMeta }
+  const added = [...live.values()].filter((d) => !seen.has(d.id) && !del.has(d.id)).sort((a, b) => b.updatedAt - a.updatedAt)
+  if (added.length) changed = true
+  const ids = new Set([...added, ...decks].map((d) => d.id))
+  const trash: TrashedDeck[] = remote
+    .filter((r) => r.deleted && r.deck && !ids.has(r.id) && now - r.updatedAt < TRASH_DAYS * 86400_000)
+    .map((r) => ({ deck: r.deck!, deletedAt: r.updatedAt }))
+    .sort((a, b) => b.deletedAt - a.deletedAt)
+  return { decks: [...added, ...decks], trash, changed }
 }
 
-/** Local changes since the last sync: changed/new decks and explicitly deleted ones. */
-export function localDiff(local: Deck[], meta: SyncMeta, deleted: readonly string[] = []): { upload: Deck[]; tombstones: string[] } {
-  const ids = new Set(local.map((d) => d.id))
-  return {
-    upload: local.filter((d) => meta[d.id] == null || d.updatedAt > meta[d.id]),
-    tombstones: deleted.filter((id) => !ids.has(id)),
+/**
+ * Decks an older app version left on this device, compared with the account:
+ * - `revive`: not in the account, or only as an empty deletion of an old version → back into the account
+ * - `newer`: in the account, but the device copy is newer
+ * - `trash`: deleted decks of the device copy the account doesn't know → Papierkorb
+ */
+export function legacyRescue(legacyDecks: Deck[], legacyTrash: TrashedDeck[], remote: RemoteDeck[]): { revive: Deck[]; newer: Deck[]; trash: TrashedDeck[] } {
+  const byId = new Map(remote.map((r) => [r.id, r]))
+  const revive: Deck[] = []
+  const newer: Deck[] = []
+  for (const d of legacyDecks) {
+    if (!d?.id || !Array.isArray(d.cards)) continue
+    const r = byId.get(d.id)
+    if (!r || (r.deleted && !r.deck)) revive.push(d)
+    else if (!r.deleted && r.updatedAt < d.updatedAt) newer.push(d)
   }
+  const trash = legacyTrash.filter((t) => t?.deck?.id && Array.isArray(t.deck.cards) && !byId.get(t.deck.id)?.deck && !legacyDecks.some((d) => d.id === t.deck.id))
+  return { revive, newer, trash }
 }

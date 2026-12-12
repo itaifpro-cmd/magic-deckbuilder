@@ -83,9 +83,9 @@ export function AccountPanel() {
           </Button>
         </div>
         <p className="text-sm text-ink-2">
-          Deine Decks, Lieblingsdrucke, Favoriten und KI-Spieler sind in deinem Konto gespeichert – auf jedem Gerät, auf dem du angemeldet bist. Jede Änderung wird sofort gespeichert.
+          Deine Decks, Lieblingsdrucke, Favoriten und KI-Spieler sind nur in deinem Konto gespeichert, nicht auf dem Gerät – auf jedem Gerät, auf dem du angemeldet bist, siehst du denselben Stand. Jede Änderung wird sofort gespeichert.
         </p>
-        <p className="text-xs text-muted">Spielstände und eigene Artworks bleiben auf diesem Gerät. Beim Abmelden wird alles von diesem Gerät entfernt.</p>
+        <p className="text-xs text-muted">Spielstände und eigene Artworks liegen auf diesem Gerät und werden beim Abmelden hier entfernt.</p>
       </div>
     )
 

@@ -581,8 +581,12 @@ function DataSection({ flash }: { flash: string | null }) {
     setRestoring(true)
     try {
       await restoreBackup(pending, mode)
-      toast.success('Backup wiederhergestellt – lade neu …')
-      setTimeout(() => window.location.reload(), 500)
+      toast.success('Backup wiederhergestellt – speichere im Konto …')
+      // the decks go into the account first, then reload for the device settings
+      await new Promise((r) => setTimeout(r, 1600))
+      const { flushSync } = await import('@/lib/cloud/sync')
+      await flushSync()
+      window.location.reload()
     } catch {
       toast.error('Wiederherstellen fehlgeschlagen')
       setRestoring(false)
@@ -676,8 +680,9 @@ function DataSection({ flash }: { flash: string | null }) {
               <Stat label="Spielstände" value={sum.games} />
             </div>
             <p>
-              <strong className="text-ink">Zusammenführen</strong> behält deine aktuellen Daten und ergänzt Decks (bei gleichem Deck gewinnt die neuere Version), Favoriten und Spielstände.{' '}
-              <strong className="text-ink">Alles ersetzen</strong> überschreibt die lokalen Daten komplett. Dein API-Key bleibt in beiden Fällen erhalten.
+              Die Decks aus der Datei kommen in jedem Fall in dein Konto (ein gleiches Deck wird durch die Fassung aus der Datei ersetzt), gelöscht wird dort nichts.{' '}
+              <strong className="text-ink">Zusammenführen</strong> ergänzt Favoriten, Spieler und Spielstände.{' '}
+              <strong className="text-ink">Alles ersetzen</strong> übernimmt zusätzlich Favoriten, Einstellungen und Spielstände aus der Datei. Dein API-Key bleibt in beiden Fällen erhalten.
             </p>
             {restoring && (
               <div className="flex items-center gap-2 text-muted">

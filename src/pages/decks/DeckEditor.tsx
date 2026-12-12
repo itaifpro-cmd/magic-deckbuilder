@@ -9,7 +9,7 @@ import { motion } from 'motion/react'
 import { AlertTriangle, ArrowDownWideNarrow, ArrowUpNarrowWide, BarChart3, ChevronDown, Copy, Crown, Download, Layers, MoreHorizontal, Pencil, Plus, Printer, Search, Shuffle, SlidersHorizontal, Swords, Trash2, Wand2, Images, X, Share2, Save, CloudOff, Zap } from 'lucide-react'
 import { Page } from '@/components/layout/AppShell'
 import { Button, IconButton } from '@/components/ui/Button'
-import { Chip, EmptyState, Segmented } from '@/components/ui/controls'
+import { Chip, EmptyState, Segmented, Spinner } from '@/components/ui/controls'
 import { Sheet } from '@/components/ui/Sheet'
 import { confirmDialog } from '@/components/ui/confirm'
 import { toast } from '@/components/ui/toast'
@@ -33,7 +33,7 @@ import { useSettings } from '@/store/settings'
 import { loadSetMap } from '@/lib/prints'
 import type { ScryfallCard } from '@/lib/scryfall'
 import { cardStatusOf, useCardStatus } from '@/lib/cardStatus'
-import { NEEDS_ACCOUNT, requireAccount, useHasAccount } from '@/lib/account/gate'
+import { NEEDS_ACCOUNT, requireAccount, useAccountLoading, useHasAccount } from '@/lib/account/gate'
 import { useAuth } from '@/store/auth'
 import { VISIBILITY } from '@/components/deck/ShareBlock'
 
@@ -57,6 +57,16 @@ export function formatMoney(v: number, currency: 'eur' | 'usd') {
 export default function DeckEditor() {
   const { id } = useParams()
   const deck = useDecks((s) => s.decks.find((d) => d.id === id))
+  const loading = useAccountLoading()
+  if (!deck && loading) {
+    return (
+      <Page>
+        <div className="mt-16 flex items-center justify-center gap-2 text-muted">
+          <Spinner className="h-5 w-5" /> Deck wird geladen …
+        </div>
+      </Page>
+    )
+  }
   if (!deck) {
     return (
       <Page>

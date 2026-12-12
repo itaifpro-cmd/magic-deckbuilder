@@ -11,7 +11,7 @@ import { persist } from 'zustand/middleware'
 import { clear as idbClear, createStore, del, get, set as idbSet } from 'idb-keyval'
 import { uid } from '@/lib/id'
 import type { CustomArt } from '@/lib/customArt/types'
-import { accountStorage } from '@/lib/account/accountData'
+import { deviceStorage } from '@/lib/account/accountData'
 
 const hasIdb = typeof indexedDB !== 'undefined'
 const store = hasIdb ? createStore('manaforge-custom-art', 'blobs') : undefined
@@ -100,7 +100,7 @@ export const useCustomArts = create<State>()(
       byId: (id) => getState().arts.find((a) => a.id === id),
       forCard: (oracleId, name) => getState().arts.filter((a) => (oracleId && a.oracleId === oracleId) || a.oracleName === name),
     }),
-    { name: 'mf-custom-arts', storage: accountStorage, version: 1, partialize: (s) => ({ arts: s.arts }) },
+    { name: 'mf-custom-arts', storage: deviceStorage, version: 1, partialize: (s) => ({ arts: s.arts }) },
   ),
 )
 

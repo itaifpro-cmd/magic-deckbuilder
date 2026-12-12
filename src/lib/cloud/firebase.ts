@@ -11,9 +11,13 @@ async function load() {
   const app = initializeApp(firebaseConfig)
   const a = auth.getAuth(app)
   a.languageCode = 'de'
+  // local development / tests against the Firebase emulators (never in a production build)
+  const emulator = import.meta.env.DEV && !!import.meta.env.VITE_FIREBASE_EMULATOR
+  if (emulator) auth.connectAuthEmulator(a, 'http://127.0.0.1:9099', { disableWarnings: true })
   // keep the login across reloads / app restarts
   await auth.setPersistence(a, auth.browserLocalPersistence).catch(() => undefined)
   const db = fs.initializeFirestore(app, { ignoreUndefinedProperties: true })
+  if (emulator) fs.connectFirestoreEmulator(db, '127.0.0.1', 8080)
   return { app, auth: a, db, authMod: auth, fs }
 }
 

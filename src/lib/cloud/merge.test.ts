@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { localDiff, mergeDecks } from './merge'
+import { applySnapshot, legacyRescue } from './merge'
 import type { Deck } from '@/store/decks'
 
 const deck = (id: string, updatedAt: number, name = id): Deck => ({
@@ -14,86 +14,78 @@ const deck = (id: string, updatedAt: number, name = id): Deck => ({
   source: 'manual',
   tags: [],
 })
+const live = (id: string, t: number, name = id) => ({ id, updatedAt: t, deck: deck(id, t, name) })
+const none = new Set<string>()
+const NOW = 1_000_000_000_000
 
-describe('mergeDecks', () => {
-  it('first login: uploads local decks and downloads remote ones', () => {
-    const r = mergeDecks([deck('a', 5)], [{ id: 'b', updatedAt: 7, deck: deck('b', 7) }], {})
-    expect(r.upload.map((d) => d.id)).toEqual(['a'])
-    expect(r.local.map((d) => d.id).sort()).toEqual(['a', 'b'])
-    expect(r.localChanged).toBe(true)
-    expect(r.meta.b).toBe(7)
+describe('applySnapshot (the cloud is the only store)', () => {
+  it('shows exactly the decks of the account', () => {
+    const r = applySnapshot([], [live('a', 5), live('b', 7)], none, [], NOW)
+    expect(r.decks.map((d) => d.id)).toEqual(['b', 'a'])
+    expect(r.changed).toBe(true)
   })
 
-  it('newer side wins', () => {
-    const r = mergeDecks([deck('a', 5, 'local'), deck('b', 9, 'local')], [
-      { id: 'a', updatedAt: 8, deck: deck('a', 8, 'remote') },
-      { id: 'b', updatedAt: 3, deck: deck('b', 3, 'remote') },
-    ], { a: 5, b: 3 })
-    expect(r.local.find((d) => d.id === 'a')!.name).toBe('remote')
-    expect(r.local.find((d) => d.id === 'b')!.name).toBe('local')
-    expect(r.upload.map((d) => d.id)).toEqual(['b'])
+  it('a deck edited here keeps the local version until it is written', () => {
+    const r = applySnapshot([deck('a', 9, 'local')], [live('a', 5, 'remote')], new Set(['a']), [], NOW)
+    expect(r.decks[0].name).toBe('local')
   })
 
-  it('remote tombstone removes the local deck', () => {
-    const r = mergeDecks([deck('a', 5)], [{ id: 'a', updatedAt: 6, deleted: true }], { a: 5 })
-    expect(r.local).toEqual([])
-    expect(r.meta.a).toBeUndefined()
+  it('newer version from another device replaces the local one', () => {
+    const r = applySnapshot([deck('a', 5, 'local')], [live('a', 8, 'remote')], none, [], NOW)
+    expect(r.decks[0].name).toBe('remote')
   })
 
-  it('local edit after remote deletion survives', () => {
-    const r = mergeDecks([deck('a', 9)], [{ id: 'a', updatedAt: 6, deleted: true }], { a: 5 })
-    expect(r.local.map((d) => d.id)).toEqual(['a'])
-    expect(r.upload.map((d) => d.id)).toEqual(['a'])
+  it('never deletes anything in the cloud: a missing local deck is simply shown again', () => {
+    const r = applySnapshot([deck('new', 9)], [live('a', 5), live('b', 5)], new Set(['new']), [], NOW)
+    expect(r.decks.map((d) => d.id).sort()).toEqual(['a', 'b', 'new'])
   })
 
-  it('deck deleted here since last sync becomes a tombstone', () => {
-    const r = mergeDecks([], [{ id: 'a', updatedAt: 5, deck: deck('a', 5) }], { a: 5 }, ['a'])
-    expect(r.tombstones).toEqual(['a'])
-    expect(r.local).toEqual([])
+  it('a deck deleted here stays hidden until the deletion is written', () => {
+    const r = applySnapshot([], [live('a', 5)], none, ['a'], NOW)
+    expect(r.decks).toEqual([])
   })
 
-  it('deck changed remotely after local deletion comes back', () => {
-    const r = mergeDecks([], [{ id: 'a', updatedAt: 8, deck: deck('a', 8) }], { a: 5 }, ['a'])
-    expect(r.tombstones).toEqual([])
-    expect(r.local.map((d) => d.id)).toEqual(['a'])
-    expect(r.settled).toEqual(['a'])
+  it('deleted decks with content go to the Papierkorb, old empty deletions do not', () => {
+    const r = applySnapshot(
+      [deck('a', 5)],
+      [
+        { id: 'a', updatedAt: NOW - 1000, deleted: true, deck: deck('a', 5) },
+        { id: 'b', updatedAt: NOW - 1000, deleted: true },
+        { id: 'c', updatedAt: NOW - 40 * 86400_000, deleted: true, deck: deck('c', 1) },
+      ],
+      none,
+      [],
+      NOW,
+    )
+    expect(r.decks).toEqual([])
+    expect(r.trash.map((t) => t.deck.id)).toEqual(['a'])
   })
 
-  it('an emptied local cache never deletes cloud decks', () => {
-    // e.g. another tab overwrote the cache, or it was cleared – sync bookkeeping still knows the decks
-    const remote = ['a', 'b', 'c'].map((id) => ({ id, updatedAt: 5, deck: deck(id, 5) }))
-    const r = mergeDecks([deck('new', 9)], remote, { a: 5, b: 5, c: 5 })
-    expect(r.tombstones).toEqual([])
-    expect(r.local.map((d) => d.id).sort()).toEqual(['a', 'b', 'c', 'new'])
-    expect(localDiff([deck('new', 9)], { a: 5, b: 5, c: 5 }).tombstones).toEqual([])
-  })
-
-  it('decks deleted on another device go to the recycle bin', () => {
-    const r = mergeDecks([deck('a', 5)], [{ id: 'a', updatedAt: 6, deleted: true }], { a: 5 })
-    expect(r.removed.map((d) => d.id)).toEqual(['a'])
-  })
-
-  it('only explicit deletions become tombstones', () => {
-    expect(localDiff([deck('b', 1)], { a: 1, b: 1 }, ['a']).tombstones).toEqual(['a'])
-    expect(localDiff([deck('b', 1)], { a: 1, b: 1 }, []).tombstones).toEqual([])
+  it('a restored deck is not in the Papierkorb while its upload is pending', () => {
+    const r = applySnapshot([deck('a', NOW)], [{ id: 'a', updatedAt: NOW - 1000, deleted: true, deck: deck('a', 5) }], new Set(['a']), [], NOW)
+    expect(r.decks.map((d) => d.id)).toEqual(['a'])
+    expect(r.trash).toEqual([])
   })
 })
 
-describe('localDiff', () => {
-  it('finds changed, new and deleted decks', () => {
-    const r = localDiff([deck('a', 5), deck('b', 9), deck('c', 1)], { a: 5, b: 4, x: 3 }, ['x'])
-    expect(r.upload.map((d) => d.id)).toEqual(['b', 'c'])
-    expect(r.tombstones).toEqual(['x'])
+describe('legacyRescue (copies older versions left on a device)', () => {
+  it('brings back decks the account lost or only knows as empty deletion', () => {
+    const r = legacyRescue([deck('a', 5), deck('b', 5), deck('c', 5), deck('d', 9)], [], [
+      { id: 'a', updatedAt: 10, deleted: true },
+      live('c', 5),
+      live('d', 6),
+    ])
+    expect(r.revive.map((d) => d.id).sort()).toEqual(['a', 'b'])
+    expect(r.newer.map((d) => d.id)).toEqual(['d'])
   })
-})
 
-describe('first sync after signing in (account data was switched, bookkeeping empty)', () => {
-  it('downloads the account, uploads tried-out decks and deletes nothing', async () => {
-    const { mergeDecks } = await import('./merge')
-    const mk = (id: string, t = 1) => ({ id, name: id, commanders: [], cards: [], side: [], maybe: [], createdAt: t, updatedAt: t, source: 'manual' as const, tags: [] })
-    const r = mergeDecks([mk('tried', 5)], [{ id: 'cloud', updatedAt: 3, deleted: false, deck: mk('cloud', 3) }], {})
-    expect(r.local.map((d) => d.id).sort()).toEqual(['cloud', 'tried'])
-    expect(r.upload.map((d) => d.id)).toEqual(['tried'])
-    expect(r.tombstones).toEqual([])
+  it('respects a deletion that kept the deck (deleted on purpose)', () => {
+    const r = legacyRescue([deck('a', 5)], [], [{ id: 'a', updatedAt: 10, deleted: true, deck: deck('a', 5) }])
+    expect(r.revive).toEqual([])
+  })
+
+  it('deleted decks of the device copy go to the Papierkorb', () => {
+    const r = legacyRescue([], [{ deck: deck('x', 3), deletedAt: 4 }], [{ id: 'x', updatedAt: 10, deleted: true }])
+    expect(r.trash.map((t) => t.deck.id)).toEqual(['x'])
   })
 })
