@@ -127,6 +127,26 @@ export async function restoreBackup(b: Backup, mode: 'replace' | 'merge'): Promi
     if (mode === 'replace') await clear(store).catch(() => undefined)
     if (b.games.length) await setMany(b.games as [IDBValidKey, unknown][], store)
   }
+  const restored = b.localStorage['mf-decks']
+  const decks = localStorage.getItem('mf-decks')
+  if (restored && decks) localStorage.setItem('mf-decks', reviveDecks(decks, restored))
+}
+
+/**
+ * Restored decks count as edited now: a deletion that already reached the cloud (tombstone) is
+ * older then, so sync uploads the deck again instead of deleting it a second time.
+ */
+export function reviveDecks(cur: string, restored: string, now = Date.now()): string {
+  try {
+    const a = JSON.parse(cur) as { state: { decks: { id: string; updatedAt: number }[]; deleted?: string[]; trash?: { deck: { id: string } }[] } }
+    const ids = new Set(((JSON.parse(restored) as { state?: { decks?: { id: string }[] } }).state?.decks ?? []).map((d) => d.id))
+    a.state.decks = a.state.decks.map((d, i) => (ids.has(d.id) ? { ...d, updatedAt: Math.max(now - i, (d.updatedAt ?? 0) + 1) } : d))
+    if (a.state.deleted) a.state.deleted = a.state.deleted.filter((id) => !ids.has(id))
+    if (a.state.trash) a.state.trash = a.state.trash.filter((t) => !ids.has(t.deck.id))
+    return JSON.stringify(a)
+  } catch {
+    return cur
+  }
 }
 
 function mergeDecks(cur: string, inc: string): string {

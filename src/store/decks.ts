@@ -112,8 +112,35 @@ export interface AddOptions {
   explicitPrint?: boolean
 }
 
+/** a deleted deck, kept for a while so it can be restored */
+export interface TrashedDeck {
+  deck: Deck
+  deletedAt: number
+  /** 'here' = deleted on this device, 'elsewhere' = deleted on another device / in the cloud */
+  where: 'here' | 'elsewhere'
+}
+
+const TRASH_MAX = 40
+const TRASH_DAYS = 30
+
+export function addToTrash(trash: TrashedDeck[], decks: Deck[], where: TrashedDeck['where'], now = Date.now()): TrashedDeck[] {
+  const ids = new Set(decks.map((d) => d.id))
+  const fresh = decks.map((deck) => ({ deck, deletedAt: now, where }))
+  return [...fresh, ...trash.filter((t) => !ids.has(t.deck.id) && now - t.deletedAt < TRASH_DAYS * 86400_000)].slice(0, TRASH_MAX)
+}
+
 interface DecksState {
   decks: Deck[]
+  /** ids deleted on this device whose deletion still has to reach the cloud (sync writes the tombstones) */
+  deleted: string[]
+  /** recycle bin (Meine Decks → Papierkorb) */
+  trash: TrashedDeck[]
+  /** sync: decks were deleted on another device */
+  trashRemote: (decks: Deck[]) => void
+  /** sync: these deletions reached the cloud */
+  settleDeleted: (ids: string[]) => void
+  /** remove from the recycle bin for good */
+  purgeTrash: (id?: string) => void
   createDeck: (partial?: Partial<Deck>) => Deck
   updateDeck: (id: string, patch: Partial<Deck>) => void
   deleteDeck: (id: string) => void
@@ -157,6 +184,16 @@ export const useDecks = create<DecksState>()(
       }
       return {
         decks: [],
+        deleted: [],
+        trash: [],
+        trashRemote: (decks) => {
+          if (decks.length) set((s) => ({ trash: addToTrash(s.trash, decks, 'elsewhere') }))
+        },
+        settleDeleted: (ids) => {
+          if (!ids.some((id) => get().deleted.includes(id))) return
+          set((s) => ({ deleted: s.deleted.filter((id) => !ids.includes(id)) }))
+        },
+        purgeTrash: (id) => set((s) => ({ trash: id ? s.trash.filter((t) => t.deck.id !== id) : [] })),
         createDeck: (partial = {}) => {
           const now = Date.now()
           const deck: Deck = {
@@ -177,8 +214,23 @@ export const useDecks = create<DecksState>()(
           return deck
         },
         updateDeck: (id, patch) => set((s) => ({ decks: s.decks.map((d) => (d.id === id ? { ...d, ...patch, updatedAt: Date.now() } : d)) })),
-        deleteDeck: (id) => set((s) => ({ decks: s.decks.filter((d) => d.id !== id) })),
-        restoreDeck: (deck) => set((s) => ({ decks: [deck, ...s.decks.filter((d) => d.id !== deck.id)] })),
+        deleteDeck: (id) =>
+          set((s) => {
+            const d = s.decks.find((x) => x.id === id)
+            if (!d) return {}
+            return {
+              decks: s.decks.filter((x) => x.id !== id),
+              deleted: s.deleted.includes(id) ? s.deleted : [...s.deleted, id],
+              trash: addToTrash(s.trash, [d], 'here'),
+            }
+          }),
+        // newer than any tombstone already written, so the deck wins over its deletion everywhere
+        restoreDeck: (deck) =>
+          set((s) => ({
+            decks: [{ ...deck, updatedAt: Math.max(Date.now(), deck.updatedAt + 1) }, ...s.decks.filter((d) => d.id !== deck.id)],
+            deleted: s.deleted.filter((id) => id !== deck.id),
+            trash: s.trash.filter((t) => t.deck.id !== deck.id),
+          })),
         duplicateDeck: (id) => {
           const d = get().decks.find((x) => x.id === id)
           if (!d) return undefined

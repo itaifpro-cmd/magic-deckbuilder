@@ -2,6 +2,10 @@
  * Pure merge logic for deck sync (unit-tested). Last writer wins per deck, by `updatedAt`.
  * Deletions travel as tombstones ({ deleted: true }) so a deck removed on one device disappears
  * on the others instead of being re-uploaded.
+ *
+ * A tombstone is only ever written for a deck that was explicitly deleted on this device
+ * (`deleted`, kept in the deck store). A deck that is merely missing locally – emptied cache,
+ * another tab that overwrote the cache, a fresh device – is downloaded again, never deleted.
  */
 import type { Deck } from '@/store/decks'
 
@@ -23,10 +27,17 @@ export interface MergeResult {
   upload: Deck[]
   /** ids to write as tombstones */
   tombstones: string[]
+  /** local decks removed because they were deleted on another device (→ recycle bin) */
+  removed: Deck[]
+  /** explicit deletions that are settled (the cloud already has the tombstone) */
+  settled: string[]
   meta: SyncMeta
 }
 
-export function mergeDecks(local: Deck[], remote: RemoteDeck[], meta: SyncMeta, now = Date.now()): MergeResult {
+export function mergeDecks(local: Deck[], remote: RemoteDeck[], meta: SyncMeta, deleted: readonly string[] = [], now = Date.now()): MergeResult {
+  const del = new Set(deleted)
+  const removed: Deck[] = []
+  const settled: string[] = []
   const next = new Map(local.map((d) => [d.id, d]))
   const nextMeta: SyncMeta = { ...meta }
   const upload: Deck[] = []
@@ -45,20 +56,24 @@ export function mergeDecks(local: Deck[], remote: RemoteDeck[], meta: SyncMeta, 
       } else {
         if (l) {
           next.delete(r.id)
+          removed.push(l)
           localChanged = true
         }
+        if (del.has(r.id)) settled.push(r.id)
         delete nextMeta[r.id]
       }
       continue
     }
     if (!r.deck) continue
     if (!l) {
-      if (meta[r.id] != null && meta[r.id] >= r.updatedAt) {
-        // we deleted it locally after the last sync → propagate deletion
+      if (del.has(r.id) && (meta[r.id] == null || meta[r.id] >= r.updatedAt)) {
+        // deleted here after the last sync → propagate deletion
         tombstones.push(r.id)
         delete nextMeta[r.id]
       } else {
+        // missing here (or changed elsewhere after the deletion) → download
         added.push(r.deck)
+        if (del.has(r.id)) settled.push(r.id)
         nextMeta[r.id] = r.updatedAt
         localChanged = true
       }
@@ -85,14 +100,14 @@ export function mergeDecks(local: Deck[], remote: RemoteDeck[], meta: SyncMeta, 
 
   const merged = [...added, ...local.filter((d) => next.has(d.id)).map((d) => next.get(d.id)!)]
   void now
-  return { local: merged, localChanged, upload, tombstones, meta: nextMeta }
+  return { local: merged, localChanged, upload, tombstones, removed, settled, meta: nextMeta }
 }
 
-/** Local changes since the last sync: changed/new decks and locally deleted ones. */
-export function localDiff(local: Deck[], meta: SyncMeta): { upload: Deck[]; tombstones: string[] } {
+/** Local changes since the last sync: changed/new decks and explicitly deleted ones. */
+export function localDiff(local: Deck[], meta: SyncMeta, deleted: readonly string[] = []): { upload: Deck[]; tombstones: string[] } {
   const ids = new Set(local.map((d) => d.id))
   return {
     upload: local.filter((d) => meta[d.id] == null || d.updatedAt > meta[d.id]),
-    tombstones: Object.keys(meta).filter((id) => !ids.has(id)),
+    tombstones: deleted.filter((id) => !ids.has(id)),
   }
 }
