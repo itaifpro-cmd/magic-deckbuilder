@@ -6,7 +6,8 @@ import { EDHREC_BRACKETS, edhrecSlug, getAverageDeck } from './edhrec'
 import { commanderCandidates, parseDeckText, type ParsedLine } from './deckText'
 import { toDeckCard, useDecks, type Board, type BracketLevel, type Deck, type DeckCard, type DeckSource } from '@/store/decks'
 import { usePrints } from '@/store/prints'
-import type { DeckSpec } from '@/engine/types'
+import type { CardPrint, DeckSpec } from '@/engine/types'
+import { useSettings } from '@/store/settings'
 
 export interface BuildResult {
   deck: Deck
@@ -251,13 +252,43 @@ export async function importDeckFromText(text: string, nameOrOpts?: string | Imp
   })
 }
 
-/** Engine input for a stored deck (print variants merged by name). */
+const SCRYFALL_SIZE = /^(https:\/\/cards\.scryfall\.io\/)(small|normal|large|png|art_crop|border_crop)(\/)/
+
+/** A Scryfall image URL in another size (other URLs are kept as they are). */
+function resized(url: string, size: 'small' | 'large'): string {
+  return SCRYFALL_SIZE.test(url) ? url.replace(SCRYFALL_SIZE, `$1${size}$3`) : url
+}
+
+/** Engine print (all image sizes) for a deck card / favourite print. */
+function printOf(c: Pick<DeckCard, 'id' | 'image' | 'art' | 'backImage'>): CardPrint | undefined {
+  if (!c.image) return undefined
+  const img = (normal: string, art?: string) => ({ small: resized(normal, 'small'), normal, large: resized(normal, 'large'), artCrop: art ?? normal })
+  return { id: c.id, image: img(c.image, c.art), back: c.backImage ? img(c.backImage) : undefined }
+}
+
+/**
+ * The printing a deck card is played with: the favourite print ("Lieblingsdruck", when
+ * "Lieblings-Artworks überall" is on – as everywhere else in the app), else the print in the deck.
+ */
+export function playPrint(c: DeckCard): CardPrint | undefined {
+  const fav = useSettings.getState().favArtEverywhere ? usePrints.getState().preferred(c.name) : undefined
+  return printOf(fav ?? c)
+}
+
+/** Engine input for a stored deck – every card keeps its printing (favourite print first). */
 export function deckToSpec(deck: Deck): DeckSpec {
-  const merged = new Map<string, number>()
-  for (const c of deck.cards) merged.set(c.name, (merged.get(c.name) ?? 0) + c.qty)
+  const merged = new Map<string, { name: string; qty: number; print?: CardPrint }>()
+  for (const c of deck.cards) {
+    const print = playPrint(c)
+    const k = `${c.name}|${print?.id ?? ''}`
+    const e = merged.get(k)
+    if (e) e.qty += c.qty
+    else merged.set(k, { name: c.name, qty: c.qty, print })
+  }
   return {
     name: deck.name,
     commanders: deck.commanders.map((c) => c.name),
-    cards: [...merged].map(([name, qty]) => ({ name, qty })),
+    commanderPrints: deck.commanders.map(playPrint),
+    cards: [...merged.values()],
   }
 }

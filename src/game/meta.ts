@@ -1,11 +1,12 @@
 import type { GameState, PlayerState } from '@/engine/types'
 import type { MatchRecord, SavedGameMeta } from '@/store/games'
-import { defOf } from './engineSafe'
+import { defOf, imagesOf } from './engineSafe'
 
 export function commanderOf(state: GameState, p: PlayerState) {
   const id = p.commanderIds[0]
   const def = id ? defOf(state, id) : undefined
-  return def ? { name: def.name, art: def.image?.artCrop, image: def.image?.normal } : undefined
+  const img = id ? imagesOf(state, id).front : undefined
+  return def ? { name: def.name, art: img?.artCrop, image: img?.normal } : undefined
 }
 
 export function buildMeta(state: GameState): SavedGameMeta {
