@@ -131,7 +131,12 @@ export const useAuth = create<AuthState>()((set, get) => {
     init: () => {
       if (!firebaseConfigured) return
       if (localStorage.getItem(HINT)) attach()
-      else set({ ready: true })
+      else {
+        set({ ready: true })
+        // no hint – but the login may still be there (hint lost): ask Firebase a little later
+        const later = (fn: () => void) => ('requestIdleCallback' in window ? window.requestIdleCallback(fn, { timeout: 4000 }) : setTimeout(fn, 2000))
+        later(() => void attach())
+      }
     },
     signInGoogle: () =>
       run(async () => {
