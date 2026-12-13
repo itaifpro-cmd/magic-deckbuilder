@@ -4,7 +4,7 @@
  * card definition instead.
  */
 import * as E from '@/engine'
-import type { CardDef, CardId, CardView, GameAction, GameState, PlayableMap, PlayerId, TargetRef } from '@/engine/types'
+import type { CardDef, CardId, CardImages, CardView, GameAction, GameState, PlayableMap, PlayerId, TargetRef } from '@/engine/types'
 
 export function defOf(state: GameState, id: CardId): CardDef | undefined {
   const c = state.cards[id]
@@ -150,11 +150,23 @@ export function cardName(state: GameState, id: CardId) {
   return c.transformed && d.back ? d.back.name : d.name
 }
 
-export function cardImageOf(state: GameState, id: CardId, size: 'small' | 'normal' | 'large' = 'normal'): string | undefined {
+/** Front and back images of a card instance: the deck's printing (chosen / favourite print) before the default one. */
+export function imagesOf(state: GameState, id: CardId): { front?: CardImages; back?: CardImages } {
   const c = state.cards[id]
   const d = defOf(state, id)
-  if (!c || !d) return undefined
-  const img = c.transformed && d.back?.image ? d.back.image : d.image
+  if (!c || !d) return {}
+  const p = c.print
+  return { front: p?.image ?? d.image, back: d.back ? (p?.back ?? d.back.image) : undefined }
+}
+
+/** Images of the face that is up (transformed cards show their back). */
+export function shownImagesOf(state: GameState, id: CardId): CardImages | undefined {
+  const { front, back } = imagesOf(state, id)
+  return state.cards[id]?.transformed && back ? back : front
+}
+
+export function cardImageOf(state: GameState, id: CardId, size: 'small' | 'normal' | 'large' = 'normal'): string | undefined {
+  const img = shownImagesOf(state, id)
   if (!img) return undefined
   return (size === 'large' ? img.large ?? img.normal : img[size]) || img.normal
 }

@@ -9,7 +9,7 @@ import { clsx } from 'clsx'
 import { Crown, Hourglass, Shield, StickyNote, Swords } from 'lucide-react'
 import type { CardId } from '@/engine/types'
 import { useCardHover } from '@/components/cards/CardPreview'
-import { cardImageOf, cardName, defOf, viewOf } from '../engineSafe'
+import { cardImageOf, cardName, defOf, imagesOf, viewOf } from '../engineSafe'
 import { dropClass, lastPointerType, mergeHandlers, useDraggable, useDropState, useIsDragging } from '../dnd'
 import { LogoMark } from '@/components/brand/LogoMark'
 import { useBoard } from './context'
@@ -53,6 +53,7 @@ export const GameCard = memo(function GameCard({
   const view = useMemo(() => (card?.zone === 'battlefield' ? viewOf(state, id) : null), [state, id, card?.zone])
   const image = cardImageOf(state, id, 'normal')
   const large = cardImageOf(state, id, 'large')
+  const faces = imagesOf(state, id)
   const name = cardName(state, id)
   const dropId = `card:${id}`
   const dropState = useDropState(dropId)
@@ -68,7 +69,7 @@ export const GameCard = memo(function GameCard({
       ? {
           name,
           image: large ?? image,
-          backImage: def.back?.image ? (card?.transformed ? def.image.normal : def.back.image.normal) : undefined,
+          backImage: faces.back ? (card?.transformed ? faces.front?.normal : faces.back.normal) : undefined,
         }
       : null,
   )

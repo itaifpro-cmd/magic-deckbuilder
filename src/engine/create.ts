@@ -1,7 +1,7 @@
 /**
  * Game creation: players, card instances, commanders in the command zone, opening hands.
  */
-import type { CardDef, CardInstance, GameRules, GameSetup, GameState, PlayerState } from './types'
+import type { CardDef, CardInstance, CardPrint, GameRules, GameSetup, GameState, PlayerState } from './types'
 import { newInternal } from './internal'
 import { emptyPool } from './mana'
 import { internal, log, nextId, randInt, shuffleInPlace } from './util'
@@ -69,10 +69,11 @@ export function createGame(setup: GameSetup, defs: Record<string, CardDef>): Gam
   // token definitions resolved at load time
   for (const d of Object.values(defs)) if (d && d.key.startsWith('token:')) s.defs[d.key] = d
   const missing: string[] = []
-  const mk = (def: CardDef, owner: string, zone: CardInstance['zone']): CardInstance => {
+  const mk = (def: CardDef, owner: string, zone: CardInstance['zone'], print?: CardPrint): CardInstance => {
     const id = nextId(s, 'c')
     s.defs[def.key] = def
     const inst: CardInstance = { id, defKey: def.key, owner, controller: owner, zone, tapped: false, summoningSick: false, damage: 0, counters: {}, modifiers: [] }
+    if (print?.image?.normal) inst.print = print
     s.cards[id] = inst
     return inst
   }
@@ -106,13 +107,13 @@ export function createGame(setup: GameSetup, defs: Record<string, CardDef>): Gam
     s.players.push(p)
     s.stats[p.id] = { damageDealt: 0, cardsDrawn: 0, spellsCast: 0, creaturesKilled: 0, lifeHistory: [] }
     const cmdNames = new Map<string, number>()
-    for (const name of ps.deck.commanders) {
+    for (const [ci, name] of ps.deck.commanders.entries()) {
       const def = findDef(idx, name)
       if (!def) {
         missing.push(name)
         continue
       }
-      const inst = mk(def, p.id, 'command')
+      const inst = mk(def, p.id, 'command', ps.deck.commanderPrints?.[ci])
       inst.isCommander = true
       p.command.push(inst.id)
       p.commanderIds.push(inst.id)
@@ -132,7 +133,7 @@ export function createGame(setup: GameSetup, defs: Record<string, CardDef>): Gam
         cmdNames.set(def.key, dup - skip)
       }
       for (let i = 0; i < qty; i++) {
-        const inst = mk(def, p.id, 'library')
+        const inst = mk(def, p.id, 'library', entry.print)
         p.library.push(inst.id)
       }
     }

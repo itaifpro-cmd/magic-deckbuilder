@@ -13,7 +13,7 @@ import {
 import type { CardId, GameAction, PlayerId, ZoneName } from '@/engine/types'
 import { Sheet } from '@/components/ui/Sheet'
 import { cardLinks } from '@/lib/links'
-import { cardImageOf, cardName, defOf, viewOf } from '../engineSafe'
+import { cardImageOf, cardName, defOf, imagesOf, viewOf } from '../engineSafe'
 import { useBoard } from './context'
 
 interface Item {
@@ -91,7 +91,7 @@ function useCardGroups(cardId: CardId, close: () => void): Group[] {
             types: def.typeLine,
             colors: def.colors,
             keywords: def.keywords,
-            image: def.image,
+            image: imagesOf(b.state, cardId).front ?? def.image,
           }),
         })
       }

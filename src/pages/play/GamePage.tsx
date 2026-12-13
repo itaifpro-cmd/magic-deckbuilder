@@ -4,6 +4,7 @@ import { ArrowLeft } from 'lucide-react'
 import { useGameController } from '@/game/useGameController'
 import { Board } from '@/game/board/Board'
 import { ResultScreen } from '@/game/ResultScreen'
+import { GameErrorBoundary } from '@/game/GameErrorBoundary'
 import { Spinner } from '@/components/ui/controls'
 import type { GameState } from '@/engine/types'
 import '@/game/game.css'
@@ -40,7 +41,9 @@ export default function GamePage() {
 
   return (
     <div className="game-root select-none">
-      <Board ctrl={ctrl as typeof ctrl & { state: GameState }} />
+      <GameErrorBoundary resetKey={ctrl.state}>
+        <Board ctrl={ctrl as typeof ctrl & { state: GameState }} />
+      </GameErrorBoundary>
       {ctrl.state.finished && <ResultScreen state={ctrl.state} />}
     </div>
   )

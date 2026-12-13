@@ -97,6 +97,14 @@ export interface CardImages {
   artCrop: string
 }
 
+/** The printing a deck card is played with (images of the player's chosen / favourite print). */
+export interface CardPrint {
+  /** Scryfall print id */
+  id?: string
+  image: CardImages
+  back?: CardImages
+}
+
 export interface CardFaceDef {
   name: string
   manaCost: string
@@ -170,6 +178,8 @@ export interface CardInstance {
   attachedTo?: CardId
   isCommander?: boolean
   isToken?: boolean
+  /** Printing from the player's deck (chosen / favourite print) – shown instead of the definition's default image. */
+  print?: CardPrint
   /** Tokens carry their own definition. */
   tokenDef?: CardDef
   transformed?: boolean
@@ -474,7 +484,9 @@ export interface GameState {
 export interface DeckSpec {
   name: string
   commanders: string[]
-  cards: { name: string; qty: number }[]
+  /** Printing per commander (same order as `commanders`). */
+  commanderPrints?: (CardPrint | undefined)[]
+  cards: { name: string; qty: number; print?: CardPrint }[]
 }
 
 export interface PlayerSetup {

@@ -70,7 +70,12 @@ function TargetChip({ t }: { t: TargetRef }) {
 
 function StackEntry({ id, index }: { id: string; index: number }) {
   const b = useBoard()
-  const item = b.state.stack.find((s) => s.id === id)!
+  // after resolving, the entry still plays its exit animation while the item is already gone
+  // from the stack: keep showing the last known item instead of crashing the board
+  const found = b.state.stack.find((s) => s.id === id)
+  const last = useRef(found)
+  if (found) last.current = found
+  const item = found ?? last.current!
   const img = cardImageOf(b.state, item.sourceId, 'small')
   const big = cardImageOf(b.state, item.sourceId, 'large')
   const hover = useCardHover({ name: cardName(b.state, item.sourceId), image: big })
