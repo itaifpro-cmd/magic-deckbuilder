@@ -49,6 +49,7 @@ function resetOnLeave(c: CardInstance) {
   c.castFace = undefined
   c.chosenType = undefined
   c.exileOnLeave = undefined
+  c.cast = undefined
 }
 
 /** Move a card to a zone (with commander replacement, triggers and bookkeeping). Returns the zone it ended in. */
@@ -246,7 +247,10 @@ export function drawCards(s: GameState, pid: PlayerId, n: number): number {
     }
     moveCard(s, top, 'hand', { silent: true, cause: 'draw' })
     drawn++
-    fireEvent(s, { mode: 'Drawn', cardId: top, playerId: pid })
+    const ii = internal(s)
+    const counts = (ii.drawsThisTurn ??= {})
+    counts[pid] = (counts[pid] ?? 0) + 1
+    fireEvent(s, { mode: 'Drawn', cardId: top, playerId: pid, drawNumber: counts[pid] })
   }
   if (drawn) {
     emitUi(s, { kind: 'draw', playerId: pid, count: drawn })

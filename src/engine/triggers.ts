@@ -53,7 +53,7 @@ function relPlayer(spec: string | undefined, pid: PlayerId | undefined, ctrl: Pl
 }
 
 function matches(s: GameState, sourceId: CardId, controller: PlayerId, t: Record<string, string>, e: TriggerEvent): boolean {
-  const ctx: FilterCtx = { controller, sourceId, triggeredCardId: e.cardId }
+  const ctx: FilterCtx = { controller, sourceId, triggeredCardId: e.cardId, strict: true }
   const validCard = (f: string | undefined, id: CardId | undefined) => !f || (!!id && !!s.cards[id] && matchCard(s, id, f, ctx))
   switch (t.Mode) {
     case 'ChangesZone':
@@ -74,20 +74,27 @@ function matches(s: GameState, sourceId: CardId, controller: PlayerId, t: Record
       return e.mode === 'NewTurn' && relPlayer(t.ValidPlayer, e.playerId, controller, s, ctx)
     case 'Attacks':
       if (e.mode !== 'Attacks') return false
-      if (t.Attacked && e.defender) {
-        if (/^(You|Player|Opponent)/.test(t.Attacked) && e.defender.kind === 'player' && !relPlayer(t.Attacked, e.defender.id, controller, s, ctx)) return false
-      }
+      if (t.Attacked && e.defender && !attackedMatches(s, t.Attacked, e.defender, ctx)) return false
+      // "attacks alone": it is the only attacking creature
+      if (t.Alone === 'True' && (s.combat?.attackers.length ?? 0) !== 1) return false
       return validCard(t.ValidCard, e.cardId)
     case 'AttackersDeclared':
-      return e.mode === 'AttackersDeclared' && relPlayer(t.AttackingPlayer ?? 'Player', e.playerId, controller, s, ctx)
+      return e.mode === 'AttackersDeclared' && relPlayer(t.AttackingPlayer ?? 'Player', e.playerId, controller, s, ctx) && attackersDeclaredHit(s, t, e, ctx) !== undefined
     case 'SpellCast':
     case 'SpellCastOrCopy':
       if (e.mode !== 'SpellCast') return false
       if (!relPlayer(t.ValidActivatingPlayer, e.activator, controller, s, ctx)) return false
+      // "your second spell each turn" etc.
+      if (t.ActivatorThisTurnCast && !compare(e.castNumber ?? 1, t.ActivatorThisTurnCast)) return false
+      // "a spell that targets CARDNAME / a creature you control"
+      if (t.TargetsValid && !(e.targets ?? []).some((x) => matchTarget(s, x, t.TargetsValid, ctx))) return false
+      if (t.ValidSA && !spellAbilityMatches(t.ValidSA, e)) return false
       return validCard(t.ValidCard, e.cardId)
     case 'Drawn':
       if (e.mode !== 'Drawn') return false
       if (t.ValidPlayer && !relPlayer(t.ValidPlayer, e.playerId, controller, s, ctx)) return false
+      // "whenever you draw your second card each turn"
+      if (t.Number && Number(t.Number) !== (e.drawNumber ?? 1)) return false
       return validCard(t.ValidCard, e.cardId)
     case 'DamageAll':
     case 'DamageDoneOnce':
@@ -127,7 +134,9 @@ function matches(s: GameState, sourceId: CardId, controller: PlayerId, t: Record
       if (t.CounterType && e.counter && t.CounterType !== e.counter && !(t.CounterType === 'P1P1' && e.counter === '+1/+1')) return false
       return validCard(t.ValidCard, e.cardId)
     case 'Sacrificed':
-      return e.mode === 'Sacrificed' && validCard(t.ValidCard, e.cardId)
+      if (e.mode !== 'Sacrificed') return false
+      if (t.ValidPlayer && !relPlayer(t.ValidPlayer, e.cardId && s.cards[e.cardId] ? s.cards[e.cardId].controller : e.playerId, controller, s, ctx)) return false
+      return validCard(t.ValidCard, e.cardId)
     case 'LifeGained':
     case 'LifeLost':
       return e.mode === t.Mode && relPlayer(t.ValidPlayer, e.playerId, controller, s, ctx)
@@ -136,7 +145,9 @@ function matches(s: GameState, sourceId: CardId, controller: PlayerId, t: Record
     case 'Blocks':
       return e.mode === 'Blocks' && validCard(t.ValidCard, e.cardId)
     case 'AttackerBlocked':
-      return e.mode === 'AttackerBlocked' && validCard(t.ValidCard, e.cardId)
+      if (e.mode !== 'AttackerBlocked') return false
+      if (t.ValidBlocker && !(e.blockers ?? []).some((b) => validCard(t.ValidBlocker, b))) return false
+      return validCard(t.ValidCard, e.cardId)
     case 'AttackerUnblocked':
       return e.mode === 'AttackerUnblocked' && validCard(t.ValidCard, e.cardId)
     case 'TokenCreated':
@@ -146,6 +157,36 @@ function matches(s: GameState, sourceId: CardId, controller: PlayerId, t: Record
       return e.mode === t.Mode && validCard(t.ValidCard, e.cardId)
   }
   return false
+}
+
+/** Does an attack target match an `Attacked`/`AttackedTarget` filter (players, planeswalkers, battles)? */
+function attackedMatches(s: GameState, filter: string, target: TargetRef, ctx: FilterCtx): boolean {
+  return matchTarget(s, target, filter, ctx)
+}
+
+/**
+ * "Whenever one or more [ValidAttackers] attack [AttackedTarget]": the attackers that count.
+ * Returns undefined if the trigger does not apply.
+ */
+export function attackersDeclaredHit(s: GameState, t: Record<string, string>, e: TriggerEvent, ctx: FilterCtx): CardId[] | undefined {
+  const all = e.attackers ?? []
+  const hits = all.filter((a) => (!t.ValidAttackers || matchCard(s, a.cardId, t.ValidAttackers, ctx)) && (!t.AttackedTarget || attackedMatches(s, t.AttackedTarget, a.target, ctx)))
+  const need = t.ValidAttackersAmount ?? 'GE1'
+  if (!compare(hits.length, need)) return undefined
+  return hits.map((a) => a.cardId)
+}
+
+/** Minimal `ValidSA` support for cast triggers; unknown conditions do not trigger (safer than firing for everything). */
+function spellAbilityMatches(filter: string, e: TriggerEvent): boolean {
+  return filter.split(',').some((alt) => {
+    const props = alt.trim().split('.').slice(1).join('.').split('+').filter(Boolean)
+    return props.every((p) => {
+      if (p === 'singleTarget') return (e.targets?.length ?? 0) === 1
+      const m = p.match(/^numTargets ?(GE|LE|EQ|GT|LT)(\d+)$/)
+      if (m) return compare(e.targets?.length ?? 0, `${m[1]}${m[2]}`)
+      return false
+    })
+  })
 }
 
 /** First hit of a simultaneous damage batch matching a "one or more … deal damage" trigger. */
@@ -228,6 +269,10 @@ export function fireEvent(s: GameState, e: TriggerEvent): void {
       if (!interveningIf(s, sid, controller, t, fd.face)) return
       if (!t.Execute) return
       let ev = e
+      if (e.mode === 'AttackersDeclared') {
+        const hits = attackersDeclaredHit(s, t, e, { controller, sourceId: sid })
+        if (hits) ev = { ...e, amount: hits.length }
+      }
       if (e.mode === 'DamageBatch') {
         const h = batchHit(s, t, e, (f, id) => !f || (!!id && !!s.cards[id] && matchCard(s, id, f, { controller, sourceId: sid })), { controller, sourceId: sid })
         if (h) ev = { ...e, sourceId: h.sourceId, target: h.target, amount: h.amount, playerId: h.target.kind === 'player' ? h.target.id : e.playerId }
