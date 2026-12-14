@@ -60,8 +60,8 @@ function usePrimary(): Primary {
     const combat = state.step === 'declareAttackers' ? 'red' : state.step === 'declareBlockers' ? 'blue' : 'gold'
     return {
       label: primary?.label ?? 'Auswählen…',
-      icon: state.step === 'declareAttackers' ? <Swords size={18} /> : state.step === 'declareBlockers' ? <Shield size={18} /> : <Check size={18} />,
-      tone: primary ? combat : 'muted',
+      icon: primary && primary === cancel ? <X size={18} /> : state.step === 'declareAttackers' ? <Swords size={18} /> : state.step === 'declareBlockers' ? <Shield size={18} /> : <Check size={18} />,
+      tone: !primary || primary === cancel ? 'muted' : combat,
       onClick: primary?.onClick,
       disabled: !primary,
       secondary: ok && cancel ? [{ label: cancel.label, onClick: cancel.onClick, icon: <X size={14} /> }] : [],

@@ -284,7 +284,7 @@ export function buildState(s: ForgeSession, ctx: BuildContext, prev: GameState |
       const def = b.defender?.ref
       const target: TargetRef | null = def == null ? null : idByKey.has(def) ? { kind: 'player', id: playerOf(def) } : { kind: 'card', id: addCard(def) }
       for (const a of atk) if (target) combat.attackers.push({ cardId: addCard(a), target })
-      const blockers = [...refs(b.blockers), ...refs(b.plannedBlockers)]
+      const blockers = [...new Set([...refs(b.blockers), ...refs(b.plannedBlockers)])]
       for (const bl of blockers) if (atk[0] != null) combat.blockers.push({ blockerId: addCard(bl), attackerId: cardKey(atk[0]) })
     }
   }
@@ -313,7 +313,7 @@ export function buildState(s: ForgeSession, ctx: BuildContext, prev: GameState |
       const foeIds = new Set(foes.map((p) => p.id))
       const walkers = battlefield.filter((id) => foeIds.has(cards[id].controller) && /Planeswalker|Battle/.test(views[id]?.types.join(' ') ?? ''))
       return [
-        ...mine.filter((id) => !cards[id].tapped || s.objs.get(Number(id))?.Attacking).map((id) => `card:${id}`),
+        ...mine.filter((id) => views[id]?.canAttack || s.objs.get(Number(id))?.Attacking).map((id) => `card:${id}`),
         ...foes.map((p) => `player:${p.id}`),
         ...walkers.map((id) => `card:${id}`),
       ]
