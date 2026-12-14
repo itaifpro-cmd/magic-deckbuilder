@@ -176,7 +176,8 @@ export function buildState(s: ForgeSession, ctx: BuildContext, prev: GameState |
       const base = defs[name] ?? defs[name.split(' // ')[0]]
       if (base && !token) defKey = base.key
       else {
-        const tokenBase = token ? defs[`token:${name.toLowerCase()}`] : undefined
+        // Forge calls tokens "Soldier Token", Scryfall "Soldier"
+        const tokenBase = token ? defs[`token:${name.toLowerCase()}`] ?? defs[`token:${name.replace(/\s+Token$/i, '').toLowerCase()}`] : undefined
         tokenDef = forgeDef(name, st, token, base ?? tokenBase)
         defKey = tokenDef.key
       }

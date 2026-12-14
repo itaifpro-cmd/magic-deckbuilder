@@ -310,11 +310,21 @@ class Game {
     } catch {
       /* ignore */
     }
+    // the profile folder goes once Forge has stopped writing to it
+    const home = this.home
+    const removeHome = () => {
+      if (!home) return
+      try {
+        rmSync(home, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 })
+      } catch (e) {
+        log(`game ${this.id}: could not remove ${home}`, e instanceof Error ? e.message : e)
+      }
+    }
     if (this.proc && this.proc.exitCode === null) {
+      this.proc.once('exit', removeHome)
       this.proc.kill('SIGTERM')
       setTimeout(() => this.proc.exitCode === null && this.proc.kill('SIGKILL'), 5000).unref()
-    }
-    if (this.home) rmSync(this.home, { recursive: true, force: true })
+    } else removeHome()
     log(`game ${this.id}: closed (${reason}) – ${games.size} running`)
   }
 }
@@ -433,6 +443,8 @@ const shutdown = () => {
   for (const g of [...games.values()]) g.close('Server wird neu gestartet.')
   setTimeout(() => process.exit(0), 500)
 }
+process.on('uncaughtException', (e) => log('uncaught exception (server keeps running)', e))
+process.on('unhandledRejection', (e) => log('unhandled rejection (server keeps running)', e))
 process.on('SIGTERM', shutdown)
 process.on('SIGINT', shutdown)
 
