@@ -204,6 +204,8 @@ export interface CardInstance {
   abilityUses?: Record<number, number>
   /** Creature type chosen for this permanent ("choose a creature type"). */
   chosenType?: string
+  /** How this object was cast (kept from the stack onto the battlefield; cleared when it changes zones otherwise). */
+  cast?: { by: PlayerId; from: ZoneName; kicked?: boolean }
 }
 
 /** Characteristics after applying counters, statics and modifiers. */

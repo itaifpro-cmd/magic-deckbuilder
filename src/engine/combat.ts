@@ -145,7 +145,7 @@ export function commitAttackers(s: GameState, list: { cardId: CardId; target: Ta
   }
   for (const [k, ids] of byTarget) log(s, `${playerName(s, s.activePlayerId)} greift ${k} an mit ${ids.map((id) => cardName(s, id)).join(', ')}.`, 'combat', s.activePlayerId, ids)
   for (const a of valid) fireEvent(s, { mode: 'Attacks', cardId: a.cardId, playerId: s.activePlayerId, defender: a.target })
-  fireEvent(s, { mode: 'AttackersDeclared', playerId: s.activePlayerId, amount: valid.length })
+  fireEvent(s, { mode: 'AttackersDeclared', playerId: s.activePlayerId, amount: valid.length, attackers: valid.map((a) => ({ cardId: a.cardId, target: a.target })) })
   return undefined
 }
 
@@ -173,7 +173,7 @@ export function commitBlockers(s: GameState, pid: PlayerId, blocks: { blockerId:
     log(s, `${playerName(s, pid)} blockt: ${valid.map((b) => `${cardName(s, b.blockerId)} → ${cardName(s, b.attackerId)}`).join(', ')}.`, 'combat', pid, valid.map((b) => b.blockerId))
   } else if (attackersAgainst(s, pid).length) log(s, `${playerName(s, pid)} blockt nicht.`, 'combat', pid)
   for (const b of valid) fireEvent(s, { mode: 'Blocks', cardId: b.blockerId, playerId: pid, target: { kind: 'card', id: b.attackerId } })
-  for (const aid of new Set(valid.map((v) => v.attackerId))) fireEvent(s, { mode: 'AttackerBlocked', cardId: aid, playerId: s.activePlayerId })
+  for (const aid of new Set(valid.map((v) => v.attackerId))) fireEvent(s, { mode: 'AttackerBlocked', cardId: aid, playerId: s.activePlayerId, blockers: s.combat.blockers.filter((b) => b.attackerId === aid).map((b) => b.blockerId) })
   return undefined
 }
 

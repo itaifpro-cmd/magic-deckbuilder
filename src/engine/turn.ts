@@ -242,6 +242,7 @@ function newTurn(s: GameState): void {
   s.turn++
   s.step = 'untap'
   ii.spellsThisTurn = {}
+  ii.drawsThisTurn = {}
   ii.aiActionsThisTurn = {}
   for (const p of s.players) p.landsPlayedThisTurn = 0
   if (s.passUntil) {

@@ -22,6 +22,8 @@ export interface FilterCtx {
   /** players targeted by the current ability (TargetedPlayerCtrl) */
   targetedPlayers?: PlayerId[]
   triggeredCardId?: CardId
+  /** Trigger matching: unknown player conditions do not match (instead of matching everyone). */
+  strict?: boolean
 }
 
 export const unknownFilterProps = new Map<string, number>()
@@ -108,6 +110,28 @@ function cardProp(s: GameState, cid: CardId, prop: string, ctx: FilterCtx): bool
     case 'Permanent': return hasType(s, cid, 'Permanent', base)
     case 'Card': return true
     case 'TopLibrary': return s.players.find((p) => p.id === c.owner)?.library[0] === cid
+    case 'EnchantedController': {
+      // "enchanted player" / controller of the enchanted permanent – for card filters: controlled by that player
+      const host = ctx.sourceId ? s.cards[ctx.sourceId]?.attachedTo : undefined
+      return !!host && !!s.cards[host] && c.controller === s.cards[host].controller
+    }
+    case 'MultiColor': return characteristics(s, cid, base).colors.length > 1
+    case 'equipped':
+    case 'enchanted': return s.battlefield.some((id) => s.cards[id].attachedTo === cid && (prop === 'enchanted' ? hasType(s, id, 'Aura', base) : hasType(s, id, 'Equipment', base)))
+    case 'HasCounters': return Object.values(c.counters).some((n) => n > 0)
+    case 'kicked': return !!c.cast?.kicked
+    case 'wasCast': return !!c.cast
+    case 'wasNotCast': return !c.cast
+    case 'wasCastByYou': return c.cast?.by === ctx.controller
+    case 'wasCastFromHand': return c.cast?.from === 'hand'
+    case 'wasCastFromYourHand':
+    case 'wasCastFromYourHandByYou': return c.cast?.from === 'hand' && c.cast.by === ctx.controller
+    case 'wasCastFromTheirHand': return c.cast?.from === 'hand' && c.cast.by === c.owner
+    case 'wasCastFromExile': return c.cast?.from === 'exile'
+    case 'wasCastFromGraveyard': return c.cast?.from === 'graveyard'
+    case 'wasCastFromYourGraveyard':
+    case 'wasCastFromYourGraveyardByYou': return c.cast?.from === 'graveyard' && c.cast.by === ctx.controller
+    case 'wasCastFromCommand': return c.cast?.from === 'command'
     case 'ChosenType': {
       const t = ctx.sourceId ? s.cards[ctx.sourceId]?.chosenType : undefined
       return !!t && hasType(s, cid, t, base)
@@ -115,6 +139,7 @@ function cardProp(s: GameState, cid: CardId, prop: string, ctx: FilterCtx): bool
   }
   if (prop.startsWith('!')) return !cardProp(s, cid, prop.slice(1), ctx)
   if (prop.startsWith('inZone')) return c.zone === prop.slice(6).toLowerCase()
+  if (prop.startsWith('inRealZone')) return c.zone === prop.slice(10).toLowerCase()
   if (prop.startsWith('sharesCreatureTypeWith')) {
     const arg = prop.slice('sharesCreatureTypeWith'.length).trim()
     const other = !arg || arg === 'Self' ? ctx.sourceId : /Triggered/.test(arg) ? ctx.triggeredCardId : arg === 'Remembered' ? ctx.remembered?.[0] : ctx.sourceId
@@ -146,7 +171,8 @@ function cardProp(s: GameState, cid: CardId, prop: string, ctx: FilterCtx): bool
   }
   if (CARD_TYPES.has(prop) || /^[A-Z][a-z]+$/.test(prop)) return hasType(s, cid, prop, base)
   unknownFilterProps.set(prop, (unknownFilterProps.get(prop) ?? 0) + 1)
-  return true
+  // triggers: an unknown condition must not make the trigger fire for everything
+  return !ctx.strict
 }
 
 type ParsedAlt = { baseType: string; props: string[] }
@@ -185,6 +211,28 @@ export function matchCard(s: GameState, cid: CardId, filter: string | undefined,
   return false
 }
 
+function playerProp(s: GameState, pid: PlayerId, pr: string, ctx: FilterCtx): boolean {
+  switch (pr) {
+    case 'Opponent':
+    case 'nonYou':
+    case 'Other': return pid !== ctx.controller
+    case 'You': return pid === ctx.controller
+    case 'Active': return pid === s.activePlayerId
+    case '!Active':
+    case 'nonActive': return pid !== s.activePlayerId
+    case 'EnchantedController':
+    case 'EquippedController': {
+      const host = ctx.sourceId ? s.cards[ctx.sourceId]?.attachedTo : undefined
+      return !!host && s.cards[host]?.controller === pid
+    }
+    case 'IsRemembered': return false
+  }
+  // Unknown player conditions (e.g. "descended", "Chosen", curses on players): for triggers they never
+  // match – firing for every player is worse than not firing. Elsewhere (targets) stay permissive.
+  unknownFilterProps.set(`player:${pr}`, (unknownFilterProps.get(`player:${pr}`) ?? 0) + 1)
+  return !ctx.strict
+}
+
 export function matchPlayer(s: GameState, pid: PlayerId, filter: string | undefined, ctx: FilterCtx): boolean {
   if (!filter) return true
   const p = s.players.find((x) => x.id === pid)
@@ -199,10 +247,7 @@ export function matchPlayer(s: GameState, pid: PlayerId, filter: string | undefi
     else if (b === 'Opponent') ok = pid !== ctx.controller
     else if (b === 'You') ok = pid === ctx.controller
     if (!ok) continue
-    for (const pr of props) {
-      if (pr === 'Opponent' || pr === 'nonYou' || pr === 'Other') ok = ok && pid !== ctx.controller
-      else if (pr === 'You') ok = ok && pid === ctx.controller
-    }
+    for (const pr of props) ok = ok && playerProp(s, pid, pr, ctx)
     if (ok) return true
   }
   return false
