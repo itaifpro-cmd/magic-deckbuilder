@@ -35,6 +35,8 @@ export interface Settings {
   slideshowSeconds: number
   /** Card search: which parts of a card the free text looks at (name, rules text, type …) */
   searchFields: SearchField[]
+  /** Who runs the rules in a game: Forge's full rules engine (server) or the built-in engine (offline) */
+  rulesEngine: 'forge' | 'local'
 }
 
 interface SettingsState extends Settings {
@@ -61,6 +63,7 @@ export const useSettings = create<SettingsState>()(
       artStyle: 'standard',
       artSlideshow: false,
       slideshowSeconds: 6,
+      rulesEngine: 'forge',
       set: (patch) => set(patch),
     }),
     { name: 'mf-settings', version: 1 },

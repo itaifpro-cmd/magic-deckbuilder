@@ -1,0 +1,320 @@
+/**
+ * One Forge game, seen from the browser: the WebSocket to our gateway, a mirror of Forge's tracked
+ * objects and the open prompt / requests. Survives route changes (the start screen creates it, the
+ * game page picks it up), so it lives in a module-level registry.
+ */
+import type { ClientMsg, FEvent, FPrompt, FProps, FRequest, ServerMsg } from './protocol'
+import { forgeUrl } from './config'
+
+export type SessionStatus = 'connecting' | 'starting' | 'running' | 'over' | 'closed' | 'error'
+
+export interface LogLine {
+  id: number
+  turn: number
+  type: string
+  text: string
+}
+
+type Listener = () => void
+
+export class ForgeSession {
+  status: SessionStatus = 'connecting'
+  progress = ''
+  error: string | null = null
+  /** gateway game id */
+  gameId: string | null = null
+
+  readonly objs = new Map<number, FProps>()
+  root = 0
+  /** Forge player key of the human seat */
+  me: number | null = null
+  visible = new Set<number>()
+  prompt: FPrompt | null = null
+  readonly requests = new Map<number, FRequest>()
+  playable: number[] = []
+  log: LogLine[] = []
+  /** events of the latest state packets, until the UI took them */
+  events: FEvent[] = []
+  eventTick = 0
+  gameOver: { winners: number[] } | null = null
+  notice: { title?: string; message?: string; error: boolean } | null = null
+  /** information Forge only shows (reveals without cards) – shown as a toast, answered at once */
+  infos: string[] = []
+  /** bumps on every change; the UI rebuilds its view when it changes */
+  version = 0
+
+  private ws: WebSocket | null = null
+  private listeners = new Set<Listener>()
+  private pending = false
+  private logId = 0
+  private waiters: { test: (m: ServerMsg) => boolean; resolve: (m: ServerMsg) => void; reject: (e: Error) => void }[] = []
+  private intentionalClose = false
+
+  subscribe(fn: Listener): () => void {
+    this.listeners.add(fn)
+    return () => this.listeners.delete(fn)
+  }
+
+  /** Coalesces bursts of messages into one UI update. */
+  private changed() {
+    this.version++
+    if (this.pending) return
+    this.pending = true
+    queueMicrotask(() => {
+      this.pending = false
+      for (const l of this.listeners) l()
+    })
+  }
+
+  connect(idToken: string | null): Promise<void> {
+    const url = forgeUrl()
+    if (!url) return Promise.reject(new Error('Kein Forge-Server eingerichtet.'))
+    this.intentionalClose = false
+    this.status = this.gameId ? 'connecting' : 'starting'
+    this.changed()
+    return new Promise((resolve, reject) => {
+      let ws: WebSocket
+      try {
+        ws = new WebSocket(url)
+      } catch (e) {
+        reject(e instanceof Error ? e : new Error(String(e)))
+        return
+      }
+      this.ws = ws
+      ws.onopen = () => {
+        if (idToken) this.send({ t: 'gw.auth', idToken })
+        resolve()
+      }
+      ws.onerror = () => {
+        if (this.status === 'connecting' || this.status === 'starting') reject(new Error('Der Forge-Server ist nicht erreichbar.'))
+      }
+      ws.onclose = () => {
+        if (this.ws !== ws) return
+        this.ws = null
+        const err = new Error(this.error ?? 'Verbindung zum Forge-Server getrennt.')
+        for (const w of this.waiters.splice(0)) w.reject(err)
+        if (!this.intentionalClose && this.status !== 'over' && this.status !== 'closed') {
+          this.status = 'error'
+          this.error ??= 'Verbindung zum Forge-Server getrennt.'
+        }
+        this.changed()
+      }
+      ws.onmessage = (ev) => {
+        let msg: ServerMsg
+        try {
+          msg = JSON.parse(String(ev.data))
+        } catch {
+          return
+        }
+        this.receive(msg)
+      }
+    })
+  }
+
+  get connected() {
+    return this.ws?.readyState === WebSocket.OPEN
+  }
+
+  send(msg: ClientMsg) {
+    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg))
+  }
+
+  /** Resolves with the first message that passes the test (and every message is still handled normally). */
+  waitFor(test: (m: ServerMsg) => boolean, ms = 120_000): Promise<ServerMsg> {
+    return new Promise((resolve, reject) => {
+      const w = { test, resolve, reject }
+      const timer = window.setTimeout(() => {
+        this.waiters = this.waiters.filter((x) => x !== w)
+        reject(new Error('Der Forge-Server antwortet nicht.'))
+      }, ms)
+      w.resolve = (m) => {
+        clearTimeout(timer)
+        resolve(m)
+      }
+      w.reject = (e) => {
+        clearTimeout(timer)
+        reject(e)
+      }
+      this.waiters.push(w)
+    })
+  }
+
+  close(endGame: boolean) {
+    this.intentionalClose = true
+    if (endGame) this.send({ t: 'gw.end' })
+    this.ws?.close()
+    this.ws = null
+    if (this.status !== 'over') this.status = 'closed'
+    this.changed()
+  }
+
+  // ---------------------------------------------------------------- commands
+
+  ok = () => this.send({ t: 'ok' })
+  cancel = () => this.send({ t: 'cancel' })
+  endTurn = () => this.send({ t: 'endTurn' })
+  concede = () => this.send({ t: 'concede' })
+  selectCard = (key: number) => this.send({ t: 'selectCard', key, menu: false, x: 0, y: 0 })
+  selectPlayer = (key: number) => this.send({ t: 'selectPlayer', key })
+  selectStackItem = (key: number) => this.send({ t: 'selectStackItem', key })
+  reply = (id: number, value: unknown) => {
+    this.requests.delete(id)
+    this.send({ t: 'reply', id, value })
+    this.changed()
+  }
+
+  /** The request shown to the player: the oldest open one. */
+  get request(): FRequest | null {
+    let oldest: FRequest | null = null
+    for (const r of this.requests.values()) if (!oldest || r.id < oldest.id) oldest = r
+    return oldest
+  }
+
+  // ---------------------------------------------------------------- incoming
+
+  private receive(msg: ServerMsg) {
+    for (const w of [...this.waiters]) {
+      if (w.test(msg)) {
+        this.waiters = this.waiters.filter((x) => x !== w)
+        w.resolve(msg)
+      }
+    }
+    switch (msg.t) {
+      case 'gw.progress':
+        this.progress = String(msg.label ?? '')
+        break
+      case 'gw.created':
+        this.gameId = String(msg.gameId)
+        if (this.status !== 'over') this.status = 'running'
+        this.error = null
+        break
+      case 'gw.error':
+        this.error = String(msg.message ?? 'Fehler')
+        if (this.status !== 'running') this.status = 'error'
+        for (const w of this.waiters.splice(0)) w.reject(new Error(this.error))
+        break
+      case 'gw.closed':
+        this.intentionalClose = true
+        if (this.status !== 'over') {
+          this.status = 'closed'
+          this.error = String(msg.reason ?? 'Die Partie wurde beendet.')
+        }
+        break
+      case 'hello':
+        // Forge replays open requests after every hello
+        this.requests.clear()
+        break
+      case 'state':
+        this.applyState(msg as Extract<ServerMsg, { t: 'state' }>)
+        break
+      case 'prompt':
+        this.prompt = msg as FPrompt
+        break
+      case 'request': {
+        const r = msg as FRequest
+        if (r.kind === 'reveal' && !r.options.some((o) => o.card)) {
+          const items = r.options.map((o) => o.label).filter((l) => l && !/^=+.*=+$/.test(l.trim()))
+          this.infos.push([r.message?.replace(/\s+/g, ' ').trim(), items.join(', ')].filter(Boolean).join(': '))
+          this.send({ t: 'reply', id: r.id, value: r.default ?? [] })
+          break
+        }
+        this.requests.set(r.id, r)
+        break
+      }
+      case 'playable':
+        this.playable = ((msg.cards as { ref: number }[]) ?? []).map((r) => r.ref)
+        break
+      case 'log': {
+        const entries = (msg.entries as { entry: { type: string; message: string } }[]) ?? []
+        if (msg.full) this.log = []
+        const turn = (this.objs.get(this.root)?.Turn as number | undefined) ?? 0
+        for (const e of entries) this.log.push({ id: ++this.logId, turn, type: e.entry.type, text: e.entry.message })
+        if (this.log.length > 400) this.log = this.log.slice(-400)
+        break
+      }
+      case 'gameOver': {
+        const score = (msg.score as { player: { ref: number }; won: number }[]) ?? []
+        this.gameOver = { winners: score.filter((s) => s.won > 0).map((s) => s.player.ref) }
+        this.status = 'over'
+        break
+      }
+      case 'notice':
+        this.notice = { title: msg.title as string | undefined, message: msg.message as string | undefined, error: !!msg.error }
+        break
+      case 'error':
+        this.notice = { message: String(msg.message ?? ''), error: true }
+        break
+      default:
+        return
+    }
+    this.changed()
+  }
+
+  private applyState(msg: Extract<ServerMsg, { t: 'state' }>) {
+    const m = msg as unknown as {
+      full: boolean
+      root: number
+      newObjects: Record<string, FProps>
+      deltas: Record<string, Record<string, unknown>>
+      visible: number[]
+      localPlayers: number[]
+      events: FEvent[]
+    }
+    if (m.full) {
+      this.objs.clear()
+      this.prompt = null
+      this.playable = []
+      this.gameOver = null
+    }
+    this.root = m.root
+    for (const [k, props] of Object.entries(m.newObjects ?? {})) {
+      const o: FProps = {}
+      for (const [name, v] of Object.entries(props)) if (v !== null) o[name] = v
+      this.objs.set(Number(k), o)
+    }
+    for (const [k, props] of Object.entries(m.deltas ?? {})) {
+      const prev = this.objs.get(Number(k))
+      if (!prev) continue
+      // copy-on-write: views built from the old object stay unchanged
+      const o: FProps = { ...prev }
+      for (const [name, v] of Object.entries(props)) {
+        if (v === null) delete o[name]
+        else o[name] = v
+      }
+      this.objs.set(Number(k), o)
+    }
+    this.visible = new Set(m.visible ?? [])
+    if (m.localPlayers?.length) this.me = m.localPlayers[0]
+    if (m.events?.length) {
+      this.events = [...this.events, ...m.events].slice(-200)
+      this.eventTick++
+    }
+    const g = this.objs.get(this.root)
+    if (g?.GameOver && this.status !== 'over') {
+      this.status = 'over'
+      this.gameOver ??= { winners: [] }
+    }
+  }
+
+  takeEvents(): FEvent[] {
+    const e = this.events
+    this.events = []
+    return e
+  }
+}
+
+// ------------------------------------------------------------------ registry
+
+const sessions = new Map<string, ForgeSession>()
+
+export function registerSession(id: string, s: ForgeSession) {
+  sessions.set(id, s)
+}
+
+export function getSession(id: string): ForgeSession | undefined {
+  return sessions.get(id)
+}
+
+export function dropSession(id: string) {
+  sessions.delete(id)
+}

@@ -142,18 +142,20 @@ function ChooseCardsDialog({ d, title, count }: { d: Decision & { cardIds?: Card
   const purpose = (d as { purpose?: keyof typeof PURPOSE }).purpose
   const p = purpose ? PURPOSE[purpose] : undefined
   const label = d.kind === 'discard' ? 'Abwerfen' : d.kind === 'mulliganBottom' ? 'Unter die Bibliothek' : p?.button ?? 'Auswählen'
+  // only shown, nothing to pick (revealed cards)
+  const showOnly = max === 0
   return (
     <Shell
       wide
       eyebrow={d.kind === 'discard' ? 'Abwerfen' : p?.heading}
       title={title ?? d.prompt}
       sourceCardId={d.sourceCardId}
-      sub={min === max ? `Wähle genau ${min}.` : `Wähle ${min > 0 ? `${min} bis ${max}` : `bis zu ${max}`}.`}
+      sub={showOnly ? undefined : min === max ? `Wähle genau ${min}.` : `Wähle ${min > 0 ? `${min} bis ${max}` : `bis zu ${max}`}.`}
       footer={
         <>
-          <span className="mr-auto text-sm text-muted">{sel.length} gewählt</span>
+          {!showOnly && <span className="mr-auto text-sm text-muted">{sel.length} gewählt</span>}
           <Button variant="primary" disabled={sel.length < min || sel.length > max} onClick={() => answer({ kind: 'cards', cardIds: sel })}>
-            {sel.length === 0 && min === 0 ? 'Nichts wählen' : label}
+            {showOnly ? 'OK' : sel.length === 0 && min === 0 ? 'Nichts wählen' : label}
           </Button>
         </>
       }
@@ -161,7 +163,7 @@ function ChooseCardsDialog({ d, title, count }: { d: Decision & { cardIds?: Card
       {ids.length > 10 && <SearchInput value={q} onChange={(e) => setQ(e.target.value)} onClear={() => setQ('')} placeholder="Suchen…" wrapperClassName="mb-3" />}
       <div className="grid grid-cols-[repeat(auto-fill,minmax(92px,1fr))] gap-2.5 md:grid-cols-[repeat(auto-fill,minmax(118px,1fr))]">
         {shown.map((id) => (
-          <PickCard key={id} id={id} selected={sel.includes(id)} onClick={() => toggle(id)} />
+          <PickCard key={id} id={id} selected={sel.includes(id)} onClick={showOnly ? undefined : () => toggle(id)} />
         ))}
       </div>
       {!ids.length && <div className="py-8 text-center text-sm text-muted">Keine passenden Karten.</div>}

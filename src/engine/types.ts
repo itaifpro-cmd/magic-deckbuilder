@@ -477,6 +477,37 @@ export interface GameState {
   stats: Record<PlayerId, PlayerStats>
   /** Engine-internal bookkeeping (pending triggers, mulligan order, …). JSON, opaque to the UI. */
   internal?: unknown
+  /** Set when the game runs on a remote rules engine (Forge) instead of this one. */
+  remote?: RemoteInfo
+}
+
+/** A question of the remote engine that is answered by clicking things on the board plus OK / Cancel. */
+export interface RemotePrompt {
+  message: string
+  ok: { label: string; enabled: boolean }
+  cancel: { label: string; enabled: boolean; endsTurn?: boolean }
+  /** the player holds priority (OK passes) */
+  priority: boolean
+  /** paying a cost: lands can be tapped by clicking them */
+  paying: boolean
+  /** clickable objects as TargetRef ids ('card:12', 'player:p1', 'stack:99') */
+  selectable: string[]
+  /** already chosen / currently highlighted objects (same id format) */
+  highlighted: string[]
+  /** card the prompt is about */
+  cardId?: CardId
+}
+
+export interface RemoteInfo {
+  engine: 'forge'
+  prompt: RemotePrompt | null
+  /** cards the human can play or activate right now */
+  playable: CardId[]
+  /** card characteristics as the remote engine computed them */
+  views: Record<CardId, CardView>
+  /** connection state shown on the board */
+  status: 'connecting' | 'starting' | 'running' | 'over' | 'closed' | 'error'
+  error?: string | null
 }
 
 // ------------------------------------------------------------------ setup

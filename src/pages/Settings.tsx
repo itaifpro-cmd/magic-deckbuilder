@@ -36,6 +36,7 @@ import { toast } from '@/components/ui/toast'
 import { useAsync } from '@/hooks/useAsync'
 import { PLAYER_COLORS, usePlayers } from '@/store/players'
 import { useSettings } from '@/store/settings'
+import { forgeAvailable } from '@/forge/config'
 import { ACCENTS, type AccentId } from '@/lib/accent'
 import { LogoMark } from '@/components/brand/LogoMark'
 import { useDecks } from '@/store/decks'
@@ -529,6 +530,26 @@ function GameSection({ flash }: { flash: string | null }) {
             ]}
           />
         </div>
+        {forgeAvailable() && (
+          <div className="flex flex-wrap items-center justify-between gap-3 py-3">
+            <div className="max-w-md">
+              <div className="text-sm font-medium">Regel-Engine</div>
+              <div className="text-xs text-muted">
+                {s.rulesEngine === 'local'
+                  ? 'Eingebaute Engine: läuft offline, setzt aber nicht jede Karte korrekt um.'
+                  : 'Forge: vollständiges Regelwerk und Forges KI, läuft auf dem Forge-Server (Internet nötig).'}
+              </div>
+            </div>
+            <Segmented
+              value={s.rulesEngine}
+              onChange={(v) => s.set({ rulesEngine: v })}
+              options={[
+                { value: 'forge', label: 'Forge' },
+                { value: 'local', label: 'Eingebaut' },
+              ]}
+            />
+          </div>
+        )}
         <Toggle checked={s.autoPass} onChange={(v) => s.set({ autoPass: v })} label="Automatisch passen" description="Priorität nur, wenn du tatsächlich reagieren kannst" />
         <Toggle checked={s.autoCommanderReturn} onChange={(v) => s.set({ autoCommanderReturn: v })} label="Commander automatisch zurück in die Kommandozone" />
         <Toggle checked={s.showHints} onChange={(v) => s.set({ showHints: v })} label="Hinweise anzeigen" description="Tipps zu Zügen und Regeln auf dem Spielfeld" />

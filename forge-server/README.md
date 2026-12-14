@@ -29,13 +29,23 @@ docker run -d --name forge -p 8080:8080 \
 | `JAVA_OPTS` | `-Xmx1200m -XX:+UseSerialGC` | Speicher pro Forge-Prozess. |
 | `FORGE_LANGUAGE` | `de-DE` | Sprache der Forge-Hinweise. |
 
-Die App findet den Server über `VITE_FORGE_URL` (z. B. `wss://forge.example.org/play`).
+Die App findet den Server über `VITE_FORGE_URL` (z. B. `wss://forge.example.org/play`). Im Dev-Modus (`npm run dev`) nimmt sie ohne diese Variable `ws://127.0.0.1:8787/play`; zum Testen lässt sich die Adresse auch im Browser setzen: `localStorage.setItem('mf-forge-url', 'wss://…/play')`.
+
+In der App wählt man unter Einstellungen → Spiel → Regel-Engine zwischen Forge (Standard, sobald ein Server eingerichtet ist) und der eingebauten Engine. Ist der Forge-Server nicht erreichbar, startet die Partie mit der eingebauten Engine.
+
+### So spielt unser Tisch mit Forge
+
+- `src/forge/session.ts` hält die Verbindung und spiegelt Forges Objekte (Spiel, Spieler, Karten, Stapel).
+- `src/forge/adapter.ts` baut daraus den gewohnten `GameState`. Der Tisch zeigt nur, was Forge als sichtbar meldet: Das Protokoll trägt auch die Namen verdeckter Karten mit.
+- Fragen von Forge, die auf dem Tisch beantwortet werden (Angreifer, Blocker, Ziele, Kosten), erscheinen als Hinweiszeile; leuchtende Karten und Spieler sind anklickbar, die große Taste ist Forges OK. Angreifer lassen sich auch auf einen Gegner ziehen.
+- Forges Dialogfragen (Optionen, Zahlen, Karten wählen, Reihenfolge) nutzen unsere vorhandenen Dialoge.
+- Karten von Hand verschieben geht in Forge-Partien nicht – die Regeln macht Forge.
 
 ## Lokal entwickeln
 
 ```bash
 cd forge-server/gateway && npm install
-FORGE_HOME=<forge-checkout> FORGE_JAR=<forge-checkout>/forge-gui-web/target/forge-gui-web-<version>-jar-with-dependencies.jar npm start
+PORT=8787 FORGE_HOME=<forge-checkout> FORGE_JAR=<forge-checkout>/forge-gui-web/target/forge-gui-web-<version>-jar-with-dependencies.jar npm start
 npm run smoke   # 4-Spieler-Partie anlegen und ein paar Züge spielen lassen
 ```
 
