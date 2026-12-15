@@ -116,15 +116,16 @@ function Editor({ deck }: { deck: Deck }) {
   const ci = deckColorIdentity(deck)
   const ciSet = new Set(ci)
   const count = deckCount(deck)
-  const warnings = useMemo(() => deckWarnings(deck), [deck])
+  // re-evaluate Game Changer / banned marks when the live lists arrive
+  const statusAt = useCardStatus((s) => s.updatedAt)
+  const warnings = useMemo(() => deckWarnings(deck), [deck, statusAt])
   const bracket = useDeckBracket(deck)
-  useCardStatus((s) => s.updatedAt)
   const gcCards = useMemo(() => {
     const out: { card: DeckCard; board: Board }[] = []
     for (const [b, l] of [['commander', deck.commanders], ['main', deck.cards]] as [Board, DeckCard[]][])
       for (const c of l) if (cardStatusOf(c.name, undefined, { gameChanger: c.gameChanger, legal: c.legal }) === 'gc' && !out.some((o) => o.card.name === c.name)) out.push({ card: c, board: b })
     return out
-  }, [deck.commanders, deck.cards])
+  }, [deck.commanders, deck.cards, statusAt])
   /** Scroll (animated) to a card in the deck and flash it. */
   const jumpTo = (c: DeckCard, b?: Board) => {
     const target = b ?? (deck.commanders.some((x) => x.id === c.id) ? 'commander' : (['main', 'side', 'maybe'] as Board[]).find((x) => boardList(deck, x).some((y) => y.id === c.id)) ?? 'main')

@@ -1,4 +1,5 @@
 import { allowsMultiple, deckColorIdentity, deckCount, type Deck, type DeckCard } from '@/store/decks'
+import { cardStatusOf } from '@/lib/cardStatus'
 
 export interface DeckWarning {
   id: string
@@ -31,7 +32,7 @@ export function deckWarnings(deck: Deck): DeckWarning[] {
     const off = deck.cards.filter((c) => c.colorIdentity.some((x) => !ci.has(x)))
     if (off.length) out.push({ id: 'identity', level: 'warn', title: `${off.length} Karte${off.length > 1 ? 'n' : ''} außerhalb der Farbidentität`, cards: off })
   }
-  const banned = [...deck.commanders, ...deck.cards].filter((c) => c.legal === 'banned')
+  const banned = [...deck.commanders, ...deck.cards].filter((c) => cardStatusOf(c.name, undefined, c) === 'banned')
   if (banned.length) out.push({ id: 'banned', level: 'warn', title: `${banned.length} gebannte Karte${banned.length > 1 ? 'n' : ''}`, detail: 'Stehen auf der offiziellen Commander-Bannliste.', cards: banned })
   const notLegal = [...deck.commanders, ...deck.cards].filter((c) => c.legal === 'not_legal')
   if (notLegal.length) out.push({ id: 'not-legal', level: 'info', title: `${notLegal.length} nicht turnierlegale Karte${notLegal.length > 1 ? 'n' : ''}`, detail: 'Diese Karten sind im Commander-Format grundsätzlich nicht erlaubt (laut Scryfall/Wizards) – z. B. Un-Set-, Playtest-, Oversized- oder rein digitale Karten. Das ist nicht die Bannliste. In Casual-Runden ist das meist egal.', cards: notLegal })

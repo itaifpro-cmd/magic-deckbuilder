@@ -1,6 +1,26 @@
 {
-  "updatedAt": "2026-12-10",
+  "updatedAt": "2026-12-15",
   "news": [
+    {
+      "id": "commander-update-14-dezember-2026-unbans",
+      "title": "Commander-Update: Griselbrand und Sylvan Primordial entbannt",
+      "summary": "Im Commander-Update vom 14. Dezember wurden Griselbrand und Sylvan Primordial mit sofortiger Wirkung entbannt – beide landen direkt auf der Game-Changers-Liste. Neue Bans gibt es keine; auch Rhystic Study bleibt trotz Gerüchten legal.",
+      "date": "2026-12-14",
+      "category": "banlist",
+      "source": "Wizards of the Coast",
+      "url": "https://magic.wizards.com/en/news/announcements/commander-banned-and-restricted-december-14-2026",
+      "card": "Griselbrand"
+    },
+    {
+      "id": "commander-brackets-update-14-dezember-2026",
+      "title": "Brackets-Update: Neue Namen, Limit für Bracket 4 und zehn neue Game Changer",
+      "summary": "Die Brackets heißen jetzt Exhibition, Battlecruiser, Clash, High-Power und Unlimited; die bisherigen Brackets 4 und 5 gehen im neuen Bracket 5 auf. Bracket 3 erlaubt keine schnellen Mana-Permanents von der Game-Changers-Liste mehr, Bracket 4 maximal sechs Game Changer (davon höchstens drei Fast-Mana-Permanents). Neu auf der Liste: Griselbrand, Sylvan Primordial, Entomb, Demonic Consultation, Tainted Pact, Displacer Kitten, Mana Drain, Mox Opal, Mox Amber und Gemstone Caverns. Entfernt: Biorhythm, Coalition Victory, Consecrated Sphinx und Panoptic Mirror.",
+      "date": "2026-12-14",
+      "category": "banlist",
+      "source": "Wizards of the Coast",
+      "url": "https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-december-14-2026",
+      "card": "Mana Drain"
+    },
     {
       "id": "star-wars-universes-beyond-2027",
       "title": "Star Wars kommt 2027 zu Magic: The Gathering",
@@ -265,6 +285,15 @@
   "banlist": {
     "changes": [
       {
+        "date": "2026-12-14",
+        "summary": "Griselbrand und Sylvan Primordial entbannt (beide direkt Game Changer), keine neuen Bans. Game Changers: Griselbrand, Sylvan Primordial, Entomb, Demonic Consultation, Tainted Pact, Displacer Kitten, Mana Drain, Mox Opal, Mox Amber und Gemstone Caverns neu; Biorhythm, Coalition Victory, Consecrated Sphinx und Panoptic Mirror entfernt. Dazu neue Bracket-Namen und -Regeln.",
+        "url": "https://magic.wizards.com/en/news/announcements/commander-banned-and-restricted-december-14-2026",
+        "cards": [
+          "Griselbrand",
+          "Sylvan Primordial"
+        ]
+      },
+      {
         "date": "2026-11-30",
         "summary": "Keine Änderungen an der Commander-Bannliste in der B&R-Ankündigung vom 30. November (wie schon am 12. Oktober). Ein eigenes Commander-Update ist für den 14. Dezember 2026 angekündigt.",
         "url": "https://draftsim.com/mtg-surprise-commander-announcement/"
@@ -322,7 +351,6 @@
       "Serra's Sanctum",
       "Smothering Tithe",
       "Teferi's Protection",
-      "Consecrated Sphinx",
       "Cyclonic Rift",
       "Fierce Guardianship",
       "Force of Will",
@@ -345,7 +373,6 @@
       "Gamble",
       "Jeska's Will",
       "Underworld Breach",
-      "Biorhythm",
       "Crop Rotation",
       "Gaea's Cradle",
       "Natural Order",
@@ -353,7 +380,6 @@
       "Survival of the Fittest",
       "Worldly Tutor",
       "Aura Shards",
-      "Coalition Victory",
       "Grand Arbiter Augustin IV",
       "Notion Thief",
       "Ancient Tomb",
@@ -365,9 +391,18 @@
       "Mana Vault",
       "Mishra's Workshop",
       "Mox Diamond",
-      "Panoptic Mirror",
       "The One Ring",
-      "The Tabernacle at Pendrell Vale"
+      "The Tabernacle at Pendrell Vale",
+      "Demonic Consultation",
+      "Displacer Kitten",
+      "Entomb",
+      "Gemstone Caverns",
+      "Griselbrand",
+      "Mana Drain",
+      "Mox Amber",
+      "Mox Opal",
+      "Sylvan Primordial",
+      "Tainted Pact"
     ],
     "gameChangersSource": "https://playgroup.gg/commander/game-changers"
   }

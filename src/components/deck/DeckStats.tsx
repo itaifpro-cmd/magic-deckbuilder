@@ -2,7 +2,6 @@ import { useMemo } from 'react'
 import { clsx } from 'clsx'
 import { motion } from 'motion/react'
 import { Sparkles } from 'lucide-react'
-import news from '@/data/news.json'
 import { COLORS } from '@/lib/scryfall'
 import { ManaSymbol } from '@/components/cards/ManaCost'
 import { colorHex } from '@/components/cards/ColorPips'
@@ -14,10 +13,8 @@ import { cardStatusOf } from '@/lib/cardStatus'
 import { formatMoney } from '@/pages/decks/DeckEditor'
 import { bracketInfo, rangeLabel, useDeckBracket } from '@/lib/bracket'
 
-const GC = new Set<string>((news as { banlist?: { gameChangers?: string[] } }).banlist?.gameChangers ?? [])
-
 export function gameChangers(deck: Deck) {
-  return [...deck.commanders, ...deck.cards].filter((c, i, arr) => (c.gameChanger || GC.has(c.name) || cardStatusOf(c.name, undefined, c) === 'gc') && arr.findIndex((x) => x.name === c.name) === i)
+  return [...deck.commanders, ...deck.cards].filter((c, i, arr) => cardStatusOf(c.name, undefined, c) === 'gc' && arr.findIndex((x) => x.name === c.name) === i)
 }
 
 export function DeckStats({ deck }: { deck: Deck }) {

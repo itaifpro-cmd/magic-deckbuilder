@@ -83,12 +83,12 @@ export function DeckView({
   const ci = deckColorIdentity(deck)
   const count = deckCount(deck)
   const bracket = useDeckBracket(deck)
-  useCardStatus((s) => s.updatedAt)
+  const statusAt = useCardStatus((s) => s.updatedAt)
   const gcCards = useMemo(() => {
     const out: DeckCard[] = []
     for (const c of [...deck.commanders, ...deck.cards]) if (cardStatusOf(c.name, undefined, { gameChanger: c.gameChanger, legal: c.legal }) === 'gc' && !out.some((o) => o.name === c.name)) out.push(c)
     return out
-  }, [deck.commanders, deck.cards])
+  }, [deck.commanders, deck.cards, statusAt])
 
   const list = board === 'main' ? deck.cards : board === 'side' ? deck.side ?? [] : deck.maybe
   const groups = useMemo(() => groupCards(sortCards(list, view.sort, currency, view.dir), view.group), [list, view.sort, view.group, view.dir, currency])
