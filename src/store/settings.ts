@@ -27,7 +27,7 @@ export interface Settings {
   showAltArts: boolean
   /** Show the favourite print (Lieblingsdruck) wherever a card appears by name – lists, search, recommendations … */
   favArtEverywhere: boolean
-  /** Which print to show where no favourite print applies: the default one or a special frame (full art, borderless, showcase, extended art) */
+  /** Which print to show where no favourite print applies: the default one or the best version (full art, borderless, extended art – no showcase / Secret Lair looks) */
   artStyle: 'standard' | 'special'
   /** Cycle through a card's artworks (only cards without a favourite print) */
   artSlideshow: boolean

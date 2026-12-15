@@ -11,6 +11,7 @@ import { Segmented, EmptyState } from '@/components/ui/controls'
 import { ErrorState } from '@/components/ui/ErrorState'
 import { CardTile } from '@/components/cards/CardTile'
 import { CardImage } from '@/components/cards/CardImage'
+import { ArtModeMenu } from '@/components/search/ArtModeMenu'
 import { ColorPips } from '@/components/cards/ColorPips'
 import { StatusMark } from '@/components/cards/StatusMark'
 import { listVariants } from '@/components/ui/motion'
@@ -51,6 +52,7 @@ export default function GameChangersPage() {
         eyebrow="Commander-Regeln"
         title="Game Changer & Bannliste"
         subtitle="Die aktuelle offizielle Liste – live von Scryfall. In Decks, in der Suche und überall sonst sind diese Karten markiert."
+        action={<ArtModeMenu align="right" />}
       />
 
       <div className="mb-8 grid gap-3 lg:grid-cols-[1.4fr_1fr]">

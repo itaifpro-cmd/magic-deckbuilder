@@ -474,12 +474,12 @@ function DeckbuilderSection({ flash }: { flash: string | null }) {
           checked={s.favArtEverywhere}
           onChange={(v) => s.set({ favArtEverywhere: v })}
           label="Lieblings-Artworks überall zeigen"
-          description="Hat eine Karte einen Lieblingsdruck, erscheint überall dieses Artwork – in Suche, Empfehlungen, Listen und Kartenseiten. Decks, Set-Seiten und die Ansicht „Alle Drucke“ zeigen weiter den echten Druck."
+          description="Hat eine Karte einen Lieblingsdruck, erscheint überall dieses Artwork – in Suche, Empfehlungen, Listen und Kartenseiten. Decks und Precons zeigen den echten Druck (außer bei „Beste Version“ für nicht selbst gewählte Drucke), Set-Seiten und „Alle Drucke“ immer."
         />
         <div className="flex flex-wrap items-center justify-between gap-3 py-3">
           <div className="min-w-0 flex-1">
             <div className="text-sm font-medium">Kartenbilder</div>
-            <div className="text-xs text-muted">Für Karten ohne Lieblingsdruck: der normale Druck oder – wenn es einen gibt – einer mit besonderem Rahmen (Full Art, randlos, Showcase, Extended Art). In Franchise-Suchen gilt das nur für Drucke aus dem Franchise – samt deiner Lieblingsdrucke daraus.</div>
+            <div className="text-xs text-muted">Für Karten ohne Lieblingsdruck: der normale Druck oder die beste Version – wenn es sie gibt, Full Art, randlos oder Extended Art im normalen Look der Karte (ohne Showcase, Secret Lair, Crossover-Artworks, textlose oder umbenannte Drucke). Gilt auch in Decks und Precons, aber nicht für Drucke, die du selbst ausgewählt oder importiert hast. In Franchise-Suchen gilt das nur für Drucke aus dem Franchise – samt deiner Lieblingsdrucke daraus.</div>
           </div>
           <Segmented
             value={s.artStyle ?? 'standard'}
@@ -491,7 +491,7 @@ function DeckbuilderSection({ flash }: { flash: string | null }) {
           checked={!!s.artSlideshow}
           onChange={(v) => s.set({ artSlideshow: v })}
           label="Dia-Show durch die Artworks"
-          description={s.artStyle === 'special' ? 'Karten ohne Lieblingsdruck wechseln durch ihre besonderen Drucke (oder alle Artworks, wenn es keine gibt)' : 'Karten ohne Lieblingsdruck wechseln durch alle ihre Artworks'}
+          description={s.artStyle === 'special' ? 'Karten ohne Lieblingsdruck wechseln durch ihre besten Versionen (oder alle Artworks, wenn es keine gibt)' : 'Karten ohne Lieblingsdruck wechseln durch alle ihre Artworks'}
         />
         {s.artSlideshow && (
           <div className="flex flex-wrap items-center justify-between gap-3 py-3">

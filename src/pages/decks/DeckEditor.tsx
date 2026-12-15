@@ -16,6 +16,7 @@ import { toast } from '@/components/ui/toast'
 import { ColorBar, ColorPips } from '@/components/cards/ColorPips'
 import { SetIcon } from '@/components/cards/SetIcon'
 import { DeckCardTile } from '@/components/deck/DeckCardTile'
+import { ArtModeMenu } from '@/components/search/ArtModeMenu'
 import { GROUP_LABELS, SORT_LABELS, groupCards, sortCards, type GroupMode, type SortMode } from '@/components/deck/grouping'
 import { deckWarnings } from '@/components/deck/validation'
 import { DeckTools } from '@/components/deck/DeckTools'
@@ -405,6 +406,7 @@ function Editor({ deck }: { deck: Deck }) {
               </Button>
             </span>
           </div>
+          <ArtModeMenu small align="right" />
         </div>
       </div>
 

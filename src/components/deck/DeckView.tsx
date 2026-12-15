@@ -23,6 +23,9 @@ import { useDeckBracket } from '@/lib/bracket'
 import { cardStatusOf, useCardStatus } from '@/lib/cardStatus'
 import { deckColorIdentity, deckCount, deckPrice, type Board, type Deck, type DeckCard } from '@/store/decks'
 import { useSettings } from '@/store/settings'
+import { isChosenPrint, useFavPrintIds } from '@/store/prints'
+import { useStyledArt } from '@/components/cards/artDisplay'
+import { ArtModeMenu } from '@/components/search/ArtModeMenu'
 
 // same view settings as the editor, so both look alike
 const SIZE_KEY = 'mf-deck-card-size'
@@ -113,6 +116,10 @@ export function DeckView({
   }
 
   const cover = deck.coverArt ?? deck.commanders[0]?.art
+  // Kartenbilder "Beste Version": for automatically picked prints only – chosen prints stay
+  const styled = useStyledArt()
+  const favIds = useFavPrintIds()
+  const swapArt = (c: DeckCard) => styled && !isChosenPrint(c, deck.source, favIds)
   return (
     <>
       {/* ---------------- header */}
@@ -128,7 +135,7 @@ export function DeckView({
             <div className="flex shrink-0 gap-3">
               {deck.commanders.map((c) => (
                 <div key={c.id} className="w-[112px] md:w-[150px]" data-view-card={c.id}>
-                  <CardImage detail favArt={false} card={{ name: c.name, id: c.id, image: c.image, backImage: c.backImage, typeLine: c.typeLine }} />
+                  <CardImage detail favArt={swapArt(c)} card={{ name: c.name, id: c.id, image: c.image, backImage: c.backImage, typeLine: c.typeLine }} />
                 </div>
               ))}
             </div>
@@ -244,6 +251,7 @@ export function DeckView({
               <input type="range" min={90} max={260} step={10} value={view.size} onChange={(e) => setView((v) => ({ ...v, size: Number(e.target.value) }))} className="w-24 accent-[var(--color-gold)]" aria-label="Kartengröße" />
             </label>
           </div>
+          <ArtModeMenu small align="right" />
         </div>
       </div>
 
@@ -261,7 +269,7 @@ export function DeckView({
                 <div key={c.id} data-view-card={c.id} className="rounded-[4.75%/3.5%]">
                   <CardImage
                     detail
-                    favArt={false}
+                    favArt={swapArt(c)}
                     card={{ name: c.name, id: c.id, image: c.image, backImage: c.backImage, typeLine: c.typeLine }}
                     badge={c.qty > 1 ? <span className="grid h-6 min-w-6 place-items-center rounded-full bg-black/75 px-1.5 text-xs font-bold text-gold-2 ring-1 ring-gold/40">{c.qty}×</span> : undefined}
                   />

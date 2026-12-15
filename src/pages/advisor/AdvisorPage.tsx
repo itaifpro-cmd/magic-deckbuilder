@@ -15,6 +15,7 @@ import { ErrorState } from '@/components/ui/ErrorState'
 import { toast } from '@/components/ui/toast'
 import { CardImage, cardLikeFromScryfall } from '@/components/cards/CardImage'
 import { CardTile } from '@/components/cards/CardTile'
+import { ArtModeMenu } from '@/components/search/ArtModeMenu'
 import { ManaSymbol } from '@/components/cards/ManaCost'
 import { FranchisePicker } from '@/components/search/FilterPanel'
 import { useAsync } from '@/hooks/useAsync'
@@ -72,9 +73,12 @@ export default function AdvisorPage() {
         subtitle={done ? 'Lokal berechnet aus EDHREC-Daten – auf Wunsch von Claude verfeinert.' : 'Fünf kurze Fragen, alles optional. Tippe an, was dir gefällt – oder schreib frei dazu.'}
         action={
           done ? (
-            <Button variant="secondary" icon={<RotateCcw size={16} />} onClick={() => (setDone(false), setStep(0))}>
-              Antworten ändern
-            </Button>
+            <div className="flex items-center gap-2">
+              <ArtModeMenu align="right" />
+              <Button variant="secondary" icon={<RotateCcw size={16} />} onClick={() => (setDone(false), setStep(0))}>
+                Antworten ändern
+              </Button>
+            </div>
           ) : undefined
         }
       />

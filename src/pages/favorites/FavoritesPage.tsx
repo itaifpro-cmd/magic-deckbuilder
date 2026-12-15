@@ -7,6 +7,7 @@ import { ArrowLeft, Heart, Star, X } from 'lucide-react'
 import { Page, PageTitle } from '@/components/layout/AppShell'
 import { EmptyState, SearchInput, Segmented } from '@/components/ui/controls'
 import { CardImage } from '@/components/cards/CardImage'
+import { ArtModeMenu } from '@/components/search/ArtModeMenu'
 import { confirmDialog } from '@/components/ui/confirm'
 import { FavoritesManager } from '@/components/deck/FavoritesManager'
 import { useFavorites } from '@/store/favorites'
@@ -30,6 +31,7 @@ export default function FavoritesPage() {
         eyebrow="Deckbuilder"
         title="Favoriten"
         subtitle="Karten, die du dir mit ♥ gemerkt hast, und deine Lieblingsversionen (★), die beim Hinzufügen und Importieren automatisch verwendet werden."
+        action={tab === 'cards' ? <ArtModeMenu align="right" /> : undefined}
       />
       <Segmented
         value={tab}

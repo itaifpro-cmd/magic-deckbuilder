@@ -15,6 +15,8 @@ import { loadPrints, peekPrints, printYear } from '@/lib/prints'
 import { cardImage, type ScryfallCard } from '@/lib/scryfall'
 import { useArtCount } from '@/lib/artCounts'
 import { useSettings } from '@/store/settings'
+import { usePrints, isChosenPrint } from '@/store/prints'
+import { useStyledArt } from '@/components/cards/artDisplay'
 import { hasImageDrag, imageFromDataTransfer, openCustomArtEditor } from '@/components/customArt/editorStore'
 
 function usable(list: ScryfallCard[], currentId: string) {
@@ -67,6 +69,10 @@ export const DeckCardTile = memo(function DeckCardTile({
   }
 
   const showArts = useSettings((s) => s.showAltArts)
+  // Kartenbilder "Beste Version": only for automatically picked prints – a print the player chose stays
+  const source = useDecks((s) => s.decks.find((d) => d.id === deckId)?.source)
+  const favPrint = usePrints((s) => s.isFav(card.id))
+  const styled = useStyledArt() && !isChosenPrint(card, source, favPrint ? new Set([card.id]) : new Set())
   // basic lands always have dozens of artworks – no hint needed
   const arts = useArtCount(card.oracleId, showArts && !/\bBasic\b/.test(card.typeLine))
   const setQty = (q: number) => useDecks.getState().setQty(deckId, card.id, q, board)
@@ -96,7 +102,7 @@ export const DeckCardTile = memo(function DeckCardTile({
       }}
     >
       <CardImage
-        favArt={false}
+        favArt={styled}
         card={{ name: card.name, image: card.image, backImage: card.backImage, id: card.id, typeLine: card.typeLine, custom: card.custom }}
         onClick={() => openPicker({ deckId, board, name: card.name, printId: card.id })}
         showName={showName}

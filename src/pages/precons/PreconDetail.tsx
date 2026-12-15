@@ -13,6 +13,8 @@ import { Segmented, Spinner } from '@/components/ui/controls'
 import { ErrorState } from '@/components/ui/ErrorState'
 import { toast } from '@/components/ui/toast'
 import { CardImage } from '@/components/cards/CardImage'
+import { useStyledArt } from '@/components/cards/artDisplay'
+import { ArtModeMenu } from '@/components/search/ArtModeMenu'
 import { ColorPips } from '@/components/cards/ColorPips'
 import { SetIcon } from '@/components/cards/SetIcon'
 import { ExternalLinks } from '@/components/ExternalLinks'
@@ -35,6 +37,7 @@ export default function PreconDetail() {
   const navigate = useNavigate()
   const currency = useSettings((s) => s.currency)
   const detail = useAsync(() => getPrecon(slug), [slug])
+  const styled = useStyledArt()
   const [progress, setProgress] = useState<[number, number] | null>(null)
   const resolved = useAsync(() => resolvePrecon(detail.data!, (d, t) => setProgress([d, t])), [detail.data], !!detail.data)
   const existing = useDecks((s) => (detail.data ? s.decks.find((d) => d.sourceUrl === detail.data!.url) : undefined))
@@ -126,7 +129,7 @@ export default function PreconDetail() {
             {commanders.length ? (
               commanders.map((c) => (
                 <div key={c.id} className="w-[120px] md:w-[150px]">
-                  <CardImage favArt={false} card={{ name: c.name, image: c.image, backImage: c.backImage, id: c.id, typeLine: c.typeLine }} eager detail />
+                  <CardImage favArt={styled} card={{ name: c.name, image: c.image, backImage: c.backImage, id: c.id, typeLine: c.typeLine }} eager detail />
                 </div>
               ))
             ) : (
@@ -170,7 +173,8 @@ export default function PreconDetail() {
       </header>
 
       {/* ---------------- section nav */}
-      <nav className="scroll-x sticky top-14 z-30 -mx-4 mb-6 gap-1 border-b border-line bg-bg/85 px-4 py-2 backdrop-blur md:top-16 md:-mx-6 md:px-6">
+      <div className="sticky top-14 z-30 -mx-4 mb-6 flex items-center gap-2 border-b border-line bg-bg/85 px-4 py-2 backdrop-blur md:top-16 md:-mx-6 md:px-6">
+      <nav className="scroll-x min-w-0 flex-1 gap-1">
         {[
           ['liste', 'Deckliste'],
           ['upgrades', 'Upgrade-Vorschläge'],
@@ -198,6 +202,8 @@ export default function PreconDetail() {
           />
         </label>
       </nav>
+      <ArtModeMenu small align="right" className="shrink-0" />
+      </div>
 
       {/* ---------------- decklist */}
       <section id="liste" className="scroll-mt-32">
@@ -292,9 +298,10 @@ function Description({ text }: { text: string }) {
 }
 
 function DeckImage({ c }: { c: DeckCard }) {
+  const styled = useStyledArt()
   return (
     <CardImage
-      favArt={false}
+      favArt={styled}
       card={{ name: c.name, image: c.image, backImage: c.backImage, id: c.id, typeLine: c.typeLine }}
       badge={c.qty > 1 ? <span className="rounded-full bg-black/75 px-2 py-0.5 text-xs font-bold text-white ring-1 ring-white/20">{c.qty}×</span> : undefined}
       onClick={() => useUi.getState().openCard({ name: c.name, id: c.id })}
@@ -315,6 +322,7 @@ function Upgrades({ lists }: { lists: PreconSuggestionList[] }) {
   const usable = lists.filter((l) => LIST_LABEL[l.tag] && l.cards.length)
   const [tab, setTab] = useState(usable[0]?.tag ?? '')
   const current = usable.find((l) => l.tag === tab) ?? usable[0]
+  const styled = useStyledArt()
   if (!usable.length) return null
   const isCut = current.tag.includes('cut')
   return (
@@ -341,7 +349,7 @@ function Upgrades({ lists }: { lists: PreconSuggestionList[] }) {
         {current.cards.map((c) => (
           <div key={`${c.name}-${c.id}`}>
             <CardImage
-              favArt={false}
+              favArt={styled}
               card={{ name: c.name, image: c.id ? imageById(c.id, 'normal') : undefined, id: c.id }}
               onClick={() => useUi.getState().openCard({ name: c.name, id: c.id })}
             />
@@ -371,6 +379,7 @@ function Upgrades({ lists }: { lists: PreconSuggestionList[] }) {
 
 function AltCommanders({ detail }: { detail: Detail }) {
   const alts = useMemo(() => detail.altCommanders.filter((a) => !a.main).slice(0, 18), [detail])
+  const styled = useStyledArt()
   const cards = useAsync(async () => {
     const names = [...new Set(alts.flatMap((a) => a.name.split(' // ')))]
     if (!names.length) return new Map<string, ScryfallCard>()
@@ -398,7 +407,7 @@ function AltCommanders({ detail }: { detail: Detail }) {
                   return (
                     <div key={p} className={clsx(i === 1 && 'absolute right-0 top-[6%] w-[82%] rotate-[5deg]', i === 0 && parts.length > 1 && 'relative z-10')}>
                       {c ? (
-                        <CardImage favArt={false} card={{ name: c.name, image: imageById(c.id, 'normal'), id: c.id, typeLine: c.type_line, scryfall: c }} hover={false} />
+                        <CardImage favArt={styled} card={{ name: c.name, image: imageById(c.id, 'normal'), id: c.id, typeLine: c.type_line, scryfall: c }} hover={false} />
                       ) : (
                         <div className="card-frame skeleton w-full rounded-[4.75%/3.5%]" />
                       )}
