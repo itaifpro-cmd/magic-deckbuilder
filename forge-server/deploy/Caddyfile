@@ -1,0 +1,4 @@
+# HTTPS certificate from Let's Encrypt for $DOMAIN; WebSockets pass through as they are.
+{$DOMAIN} {
+	reverse_proxy forge:8080
+}

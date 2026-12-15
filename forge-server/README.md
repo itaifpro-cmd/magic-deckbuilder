@@ -62,3 +62,25 @@ Gedacht für einen kleinen Linux-Server mit Docker, z. B. Oracle Cloud „Always
 
 - Forge schickt jedem Spieler auch verdeckte Informationen (z. B. Bibliotheken der Gegner). Gegen die KI ist das egal, bei Partien gegen Menschen könnte man so schummeln.
 - Forge steht unter der GPL‑3.0; das Image enthält Forge unverändert.
+
+## Hosting on Oracle Cloud (Always Free)
+
+`deploy/` holds everything for one Ubuntu VM (made for Oracle's free Ampere A1 machine, 4 OCPU / 24 GB):
+Forge and the gateway in Docker, Caddy in front with an automatic Let's Encrypt certificate for
+`<ip-with-dashes>.sslip.io` (no domain of your own needed), and a nightly systemd timer that rebuilds the
+image with the latest Forge and switches over once no game is running.
+
+1. Create an instance: Ubuntu 24.04, shape VM.Standard.A1.Flex (4 OCPU, 24 GB), with a public IP.
+2. In the instance's subnet → Security List, add ingress rules for TCP 80 and 443 from 0.0.0.0/0.
+3. Over SSH (or Cloud Shell), run:
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/itaifpro-cmd/magic-deckbuilder/main/forge-server/deploy/install.sh | sudo bash
+   ```
+
+   (`BRANCH=…` picks another branch; `DOMAIN=…` uses your own domain.) The script ends with the address for
+   the app, `wss://<host>/play`.
+4. Set it as the GitHub Actions variable `VITE_FORGE_URL`; the next deploy of `main` uses it.
+
+Running `install.sh` again updates the setup. Logs: `cd /opt/commandzone/forge-server/deploy && sudo docker compose logs -f`.
+The gateway only accepts the app's origins and signed-in Firebase users (`FIREBASE_PROJECT_ID`, `ALLOWED_ORIGINS`).

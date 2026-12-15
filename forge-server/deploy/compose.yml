@@ -1,0 +1,30 @@
+# Forge server for Command Zone: gateway + Forge (built from ../Dockerfile) behind Caddy (HTTPS).
+# Started by install.sh; settings come from .env next to this file.
+services:
+  forge:
+    build: ..
+    image: commandzone-forge:latest
+    restart: unless-stopped
+    environment:
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS}
+      MAX_GAMES: ${MAX_GAMES:-8}
+      MAX_GAMES_PER_USER: ${MAX_GAMES_PER_USER:-2}
+    expose:
+      - "8080"
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [forge]
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+volumes:
+  caddy_data:
+  caddy_config:
