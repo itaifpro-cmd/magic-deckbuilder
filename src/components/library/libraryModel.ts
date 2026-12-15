@@ -24,7 +24,7 @@ export interface CategoryDef {
 export const CATEGORIES: CategoryDef[] = [
   { key: 'all', label: 'Alle Karten', hint: 'Alle Commander-Karten, nach Beliebtheit – mit allen Filtern.', source: 'scryfall', defaultGroup: 'type' },
   { key: 'top', label: 'Top-Karten', hint: 'Die meistgespielten Karten auf EDHREC – in deinen Farben, wenn du welche wählst.', source: 'edhrec', defaultGroup: 'type' },
-  { key: 'gamechangers', label: 'Game Changer', hint: 'Die offizielle Game-Changer-Liste: max. 3 in Bracket 3, keine in Bracket 1–2.', source: 'scryfall', defaultGroup: 'type' },
+  { key: 'gamechangers', label: 'Game Changer', hint: 'Die offizielle Game-Changer-Liste: keine in Bracket 1–2, max. 3 in Bracket 3 (ohne Fast Mana), max. 6 in Bracket 4.', source: 'scryfall', defaultGroup: 'type' },
   { key: 'mana', label: 'Mana & Ramp', hint: 'Mana-Rocks, Mana-Kreaturen, Land-Ramp, Rituale und Kostensenker.', source: 'scryfall', defaultGroup: 'none' },
   { key: 'lands', label: 'Länder', hint: 'Die Landbasis: Wähle Farben für Fetch-, Shock-, Check-Länder & Co. deiner Farbkombination.', source: 'edhrec', defaultGroup: 'list' },
   { key: 'combos', label: 'Combos', hint: 'Die meistgespielten Combos einer Farbidentität auf EDHREC.', source: 'special', defaultGroup: 'none' },

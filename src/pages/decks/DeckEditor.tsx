@@ -321,7 +321,7 @@ function Editor({ deck }: { deck: Deck }) {
             <div className="font-medium">
               {gcCards.length ? `${gcCards.length} Game Changer im Deck` : 'Keine Game Changer im Deck'}
               <span className="ml-2 text-xs font-normal text-muted">
-                {gcCards.length === 0 ? 'passt zu Bracket 1–2' : gcCards.length <= 3 ? 'bis 3 erlaubt in Bracket 3' : 'mehr als 3 → Bracket 4'} ·{' '}
+                {gcCards.length === 0 ? 'passt zu Bracket 1–2' : gcCards.length <= 3 ? 'bis 3 erlaubt in Bracket 3 (ohne Fast Mana)' : gcCards.length <= 6 ? 'bis 6 erlaubt in Bracket 4' : 'mehr als 6 → Bracket 5'} ·{' '}
                 <button type="button" onClick={() => setBracketOpen(true)} className="underline decoration-dotted hover:text-ink">Bracket-Details</button> ·{' '}
                 <Link to="/gamechangers" className="underline decoration-dotted hover:text-ink">offizielle Liste</Link>
               </span>

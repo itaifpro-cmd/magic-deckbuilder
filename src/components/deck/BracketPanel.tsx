@@ -14,7 +14,7 @@ import { useDecks, type BracketLevel, type Deck, type DeckCard } from '@/store/d
 
 type BracketState = ReturnType<typeof useDeckBracket>
 
-/** Header chip: "Bracket 3 · Upgraded" (own choice) or "Bracket 1–2 · geschätzt". */
+/** Header chip: "Bracket 3 · Clash" (own choice) or "Bracket 1–2 · geschätzt". */
 export function BracketChip({ state, onOpen, className }: { state: BracketState; onOpen: () => void; className?: string }) {
   const { estimate, target, conflicts } = state
   const shown = target ?? estimate.bracket

@@ -1,9 +1,9 @@
 /**
- * Commander brackets (Wizards' power levels 1–5): the official rules in short plus an estimate
- * that is read from the cards of a deck.
+ * Commander brackets (Wizards' power levels 1–5, beta update of 14 December 2026): the official
+ * rules in short plus an estimate that is read from the cards of a deck.
  *
  * Signals that can be seen in a list:
- *  - Game Changers (lib/cardStatus, live from Scryfall)
+ *  - Game Changers (lib/cardStatus, live from Scryfall), among them "Permanent Fast Mana"
  *  - mass land denial and extra-turn cards (Scryfall tagger lists `otag:mass-land-denial`,
  *    `otag:extra-turn`, cached 12 h, small built-in fallback offline)
  *  - two-card combos (EDHREC's 100 most played combos of every colour sub-identity of the deck,
@@ -27,50 +27,69 @@ export interface BracketInfo {
   rules: string[]
   /** Game Changers allowed */
   gcLimit: number
+  /** of those, cards from the Game Changers category "Permanent Fast Mana" */
+  fastManaLimit: number
 }
 
+/** Commander Brackets as of the beta update of 14 December 2026. */
 export const BRACKETS: BracketInfo[] = [
   {
     n: 1,
     name: 'Exhibition',
     short: 'Thema & Spaß',
     text: 'Das Thema steht über der Stärke: Decks, die eine Geschichte erzählen oder ein ausgefallenes Ziel verfolgen. Partien dauern lange, Siege kommen spät.',
-    rules: ['Keine Game Changer', 'Keine Massen-Landzerstörung', 'Extra-Züge höchstens vereinzelt, keine Ketten', 'Keine 2-Karten-Combos'],
+    rules: ['Keine Game Changer', 'Keine Massen-Landzerstörung', 'Keine Extra-Zug-Ketten', 'Keine 2-Karten-Combos'],
     gcLimit: 0,
+    fastManaLimit: 0,
   },
   {
     n: 2,
-    name: 'Core',
+    name: 'Battlecruiser',
     short: 'Precon-Niveau',
-    text: 'Ungefähr so stark wie ein aktuelles Precon. Solide und fair, ohne Turbo – jeder kommt zum Zug, Partien entscheiden sich eher spät.',
+    text: 'Ungefähr so stark wie ein aktuelles Precon: große, faire Spielzüge statt Turbo. Jeder kommt zum Zug, Partien entscheiden sich eher spät.',
     rules: ['Keine Game Changer', 'Keine Massen-Landzerstörung', 'Extra-Züge höchstens vereinzelt, keine Ketten', 'Keine 2-Karten-Combos'],
     gcLimit: 0,
+    fastManaLimit: 0,
   },
   {
     n: 3,
-    name: 'Upgraded',
+    name: 'Clash',
     short: 'Verbessert',
     text: 'Deutlich stärker als Precons: gezielte Synergien, effiziente Karten und ein paar sehr starke Einzelkarten. Siege sind ab der mittleren Phase möglich.',
-    rules: ['Bis zu 3 Game Changer', 'Keine Massen-Landzerstörung', 'Extra-Züge nicht in Ketten', 'Keine frühen 2-Karten-Combos (nur spät im Spiel)'],
+    rules: ['Bis zu 3 Game Changer', 'Kein Fast Mana von der Game-Changer-Liste', 'Keine 2-Karten-Combos', 'Keine Massen-Landzerstörung', 'Extra-Züge nicht in Ketten'],
     gcLimit: 3,
+    fastManaLimit: 0,
   },
   {
     n: 4,
-    name: 'Optimized',
-    short: 'Ohne Limits',
-    text: 'So stark wie möglich, nur die Bannliste gilt. Schnelles Mana, Tutoren, Combos und Stax sind erlaubt – Partien können früh enden.',
-    rules: ['Beliebig viele Game Changer', 'Massen-Landzerstörung, Extra-Züge und Combos erlaubt'],
-    gcLimit: Infinity,
+    name: 'High-Power',
+    short: 'Stark',
+    text: 'Sehr stark und effizient: Tutoren, Combos und Extra-Züge sind erlaubt, Partien können früh enden. Anders als früher gibt es eine Obergrenze für Game Changer.',
+    rules: ['Bis zu 6 Game Changer', 'Davon höchstens 3 Fast Mana', '2-Karten-Combos und Extra-Züge erlaubt', 'Keine Massen-Landzerstörung'],
+    gcLimit: 6,
+    fastManaLimit: 3,
   },
   {
     n: 5,
-    name: 'cEDH',
-    short: 'Turnier',
-    text: 'Wettbewerb: aufs Meta optimiert, oft mit Turnierlisten als Vorbild. Aus der Kartenliste allein nicht sicher von Bracket 4 zu unterscheiden – es geht um Absicht und Feinschliff.',
-    rules: ['Keine Einschränkungen außer der Bannliste', 'Ziel: so schnell und konstant wie möglich gewinnen'],
+    name: 'Unlimited',
+    short: 'Ohne Limits',
+    text: 'Alles, was die Bannliste erlaubt – vom kompromisslosen Power-Deck bis zum Turnier-Deck (cEDH). Nicht jedes Bracket-5-Deck ist cEDH; aus der Kartenliste allein lässt sich das nicht unterscheiden.',
+    rules: ['Beliebig viele Game Changer', 'Massen-Landzerstörung erlaubt', 'Nur die Bannliste gilt'],
     gcLimit: Infinity,
+    fastManaLimit: Infinity,
   },
 ]
+
+/**
+ * Game Changers in the category "Permanent Fast Mana" (December 2026): not allowed in Bracket 3,
+ * at most three in Bracket 4. Scryfall has no tag for the category, so it is listed here.
+ */
+export const FAST_MANA_GAME_CHANGERS = [
+  'Ancient Tomb', 'Chrome Mox', "Gaea's Cradle", 'Gemstone Caverns', 'Grim Monolith', "Lion's Eye Diamond",
+  'Mana Vault', "Mishra's Workshop", 'Mox Amber', 'Mox Diamond', 'Mox Opal', "Serra's Sanctum",
+]
+const FAST_MANA = new Set(FAST_MANA_GAME_CHANGERS.map(normName))
+export const isFastManaGameChanger = (name: string) => FAST_MANA.has(normName(name))
 
 export const bracketInfo = (n: number): BracketInfo => BRACKETS[Math.min(5, Math.max(1, Math.round(n))) - 1]
 
@@ -222,6 +241,8 @@ export function combosCompletedBy(card: string, names: Iterable<string>, combos:
 
 export interface BracketSignals {
   gameChangers: DeckCard[]
+  /** Game Changers of the category "Permanent Fast Mana" (subset of gameChangers) */
+  fastMana: DeckCard[]
   landDenial: DeckCard[]
   extraTurns: DeckCard[]
   combos: DeckCombo[]
@@ -263,16 +284,27 @@ export function estimateBracket(s: BracketSignals): BracketEstimate {
   }
   const reasons: BracketReason[] = []
   const gc = s.gameChangers.length
-  if (gc > 3) {
+  const fm = s.fastMana.length
+  const fmNames = s.fastMana.map((c) => c.name).join(', ')
+  if (gc > 6) {
+    up(5)
+    reasons.push({ kind: 'gc', min: 5, title: `${gc} Game Changer`, detail: 'Mehr als sechs sind erst in Bracket 5 erlaubt.', cards: s.gameChangers })
+  } else if (fm > 3) {
+    up(5)
+    reasons.push({ kind: 'gc', min: 5, title: `${gc} Game Changer, ${fm}× Fast Mana`, detail: `Mehr als drei Fast-Mana-Karten der Liste (${fmNames}) sind erst in Bracket 5 erlaubt.`, cards: s.gameChangers })
+  } else if (gc > 3) {
     up(4)
-    reasons.push({ kind: 'gc', min: 4, title: `${gc} Game Changer`, detail: 'Mehr als drei sind erst ab Bracket 4 erlaubt.', cards: s.gameChangers })
+    reasons.push({ kind: 'gc', min: 4, title: `${gc} Game Changer`, detail: `Bis zu sechs sind in Bracket 4 erlaubt, in Bracket 3 höchstens drei.${fm ? ` Davon Fast Mana: ${fmNames} (in Bracket 4 bis zu drei).` : ''}`, cards: s.gameChangers })
+  } else if (fm > 0) {
+    up(4)
+    reasons.push({ kind: 'gc', min: 4, title: `${gc} Game Changer, ${fm}× Fast Mana`, detail: `Fast Mana von der Game-Changer-Liste (${fmNames}) ist in Bracket 3 nicht erlaubt, in Bracket 4 bis zu drei.`, cards: s.gameChangers })
   } else if (gc > 0) {
     up(3)
     reasons.push({ kind: 'gc', min: 3, title: `${gc} Game Changer`, detail: 'Bis zu drei sind in Bracket 3 erlaubt, in Bracket 1–2 keine.', cards: s.gameChangers })
   }
   if (s.landDenial.length) {
-    up(4)
-    reasons.push({ kind: 'mld', min: 4, title: `${s.landDenial.length}× Massen-Landzerstörung`, detail: 'Zerstört, blockiert oder verändert viele Länder auf einmal – erst ab Bracket 4.', cards: s.landDenial })
+    up(5)
+    reasons.push({ kind: 'mld', min: 5, title: `${s.landDenial.length}× Massen-Landzerstörung`, detail: 'Zerstört, blockiert oder verändert viele Länder auf einmal – erst in Bracket 5.', cards: s.landDenial })
   }
   const turns = s.extraTurns.length
   if (turns >= 3) {
@@ -287,11 +319,11 @@ export function estimateBracket(s: BracketSignals): BracketEstimate {
   const late = two.filter((c) => !isEarly(c) && c.vote !== 'any')
   if (early.length) {
     up(4)
-    reasons.push({ kind: 'combo', min: 4, title: `${early.length} schnelle 2-Karten-Combo${early.length > 1 ? 's' : ''}`, detail: 'Kann früh gewinnen oder alles blockieren – laut EDHREC-Abstimmung Bracket 4–5.', combos: early })
+    reasons.push({ kind: 'combo', min: 4, title: `${early.length} schnelle 2-Karten-Combo${early.length > 1 ? 's' : ''}`, detail: 'Kann früh gewinnen oder alles blockieren – erst ab Bracket 4 (laut EDHREC-Abstimmung eher 4–5).', combos: early })
   }
   if (late.length) {
-    up(3)
-    reasons.push({ kind: 'combo-late', min: 3, title: `${late.length} 2-Karten-Combo${late.length > 1 ? 's' : ''}`, detail: 'In Bracket 3 nur spät im Spiel, in Bracket 1–2 gar nicht.', combos: late })
+    up(4)
+    reasons.push({ kind: 'combo-late', min: 4, title: `${late.length} 2-Karten-Combo${late.length > 1 ? 's' : ''}`, detail: 'Seit Dezember 2026 auch in Bracket 3 nicht mehr erlaubt (auch nicht spät im Spiel) – erst ab Bracket 4.', combos: late })
   }
   if (harmless.length) reasons.push({ kind: 'combo-harmless', min: 1, title: `${harmless.length} harmlose Combo${harmless.length > 1 ? 's' : ''}`, detail: 'Laut EDHREC-Abstimmung in jedem Bracket in Ordnung.', combos: harmless })
   const big = s.combos.filter((c) => !isTwoCard(c))
@@ -301,8 +333,8 @@ export function estimateBracket(s: BracketSignals): BracketEstimate {
     if (!reasons.some((r) => r.min > 1)) reasons.unshift({ kind: 'none', min: 1, title: 'Keine Einschränkung gefunden', detail: 'Keine Game Changer, keine Massen-Landzerstörung, keine 2-Karten-Combos. Ob Bracket 1 oder 2 ist eher Absicht als Kartenwahl.' })
     return { bracket: 2, range: [1, 2], reasons }
   }
-  // very strong lists: many Game Changers + a fast combo → could be cEDH
-  if (lo === 4 && gc >= 7 && early.length > 0) return { bracket: 4, range: [4, 5], reasons }
+  // strong lists: several Game Changers + a fast combo → could be played as Bracket 5
+  if (lo === 4 && gc >= 4 && early.length > 0) return { bracket: 4, range: [4, 5], reasons }
   return { bracket: lo, range: [lo, lo], reasons }
 }
 
@@ -326,8 +358,10 @@ function deckEntries(deck: Pick<Deck, 'commanders' | 'cards'>): DeckCard[] {
 export function bracketSignals(deck: Pick<Deck, 'commanders' | 'cards'>, combos?: EdhrecColorCombo[]): BracketSignals {
   const lists = useBracketLists.getState()
   const cards = deckEntries(deck)
+  const gcs = cards.filter((c) => cardStatusOf(c.name, undefined, { gameChanger: c.gameChanger, legal: c.legal }) === 'gc')
   return {
-    gameChangers: cards.filter((c) => cardStatusOf(c.name, undefined, { gameChanger: c.gameChanger, legal: c.legal }) === 'gc'),
+    gameChangers: gcs,
+    fastMana: gcs.filter((c) => isFastManaGameChanger(c.name)),
     landDenial: cards.filter((c) => !isBasicLand(c.name) && lists.mld.has(normName(c.name))),
     extraTurns: cards.filter((c) => lists.turns.has(normName(c.name))),
     combos: combos ? combosInDeck(cards.map((c) => c.name), combos) : [],
@@ -344,17 +378,20 @@ export interface BracketConflict {
 
 /** Cards that keep the deck out of `target` (one entry per card, strongest reason first). */
 export function bracketConflicts(s: BracketSignals, target: BracketLevel, deck: Pick<Deck, 'commanders' | 'cards'>): BracketConflict[] {
-  if (target >= 4) return []
+  if (target >= 5) return []
   const out = new Map<string, BracketConflict>()
   const add = (c: DeckCard, reason: string) => !out.has(normName(c.name)) && out.set(normName(c.name), { card: c, reason })
-  const limit = bracketInfo(target).gcLimit
+  const { gcLimit: limit, fastManaLimit: fmLimit } = bracketInfo(target)
   if (s.gameChangers.length > limit)
     for (const c of s.gameChangers) add(c, limit ? `Game Changer – ${s.gameChangers.length - limit} zu viel für Bracket ${target}` : `Game Changer – in Bracket ${target} nicht erlaubt`)
+  if (s.fastMana.length > fmLimit)
+    for (const c of s.fastMana) add(c, fmLimit ? `Fast Mana – ${s.fastMana.length - fmLimit} zu viel für Bracket ${target}` : `Fast Mana – in Bracket ${target} nicht erlaubt`)
   for (const c of s.landDenial) add(c, 'Massen-Landzerstörung')
-  if (s.extraTurns.length >= 3) for (const c of s.extraTurns) add(c, 'Extra-Zug – zu viele für Ketten-Verbot')
+  if (target <= 3 && s.extraTurns.length >= 3) for (const c of s.extraTurns) add(c, 'Extra-Zug – zu viele für Ketten-Verbot')
   const byName = new Map(deckEntries(deck).map((c) => [normName(c.name), c]))
   for (const combo of s.combos.filter(isTwoCard)) {
-    const blocked = isEarly(combo) || (target <= 2 && combo.vote !== 'any')
+    // two-card combos are out in Brackets 1–3 (only the ones EDHREC voted harmless stay)
+    const blocked = target <= 3 && combo.vote !== 'any'
     if (!blocked) continue
     // the non-commander piece is the one you can cut
     const pieces = combo.cards.map((n) => byName.get(normName(n))).filter((c): c is DeckCard => !!c)
