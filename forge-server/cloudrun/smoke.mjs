@@ -26,4 +26,4 @@ ws.on('message', (d) => {
 })
 ws.on('close', (c) => { console.log(at(), 'socket closed', c); process.exit(1) })
 ws.on('error', (e) => console.log(at(), 'socket error', e.message))
-setTimeout(() => { console.log(at(), 'timeout'); process.exit(1) }, 300_000)
+setTimeout(() => { console.log(at(), 'timeout'); process.exit(1) }, 120_000)

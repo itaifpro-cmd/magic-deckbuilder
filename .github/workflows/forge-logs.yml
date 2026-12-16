@@ -42,8 +42,9 @@ jobs:
           sleep 3
           (cd forge-server/gateway && npm ci --omit=dev --silent)
           cp forge-server/cloudrun/smoke.mjs forge-server/gateway/
-          node forge-server/gateway/smoke.mjs ws://127.0.0.1:8080/play || true
-          echo "=== decks with the cards whose scripts changed on master"
+                    echo "=== decks with the cards whose scripts changed on master"
           node forge-server/gateway/smoke.mjs ws://127.0.0.1:8080/play forge-server/cloudrun/decks-test.json || true
           docker stats --no-stream forge
-          docker logs forge 2>&1 | grep -v 'forge> \\|lobby' | grep -iE -B2 -A12 'exception|error|game ' | head -150
+          docker logs forge > forge.log 2>&1
+          echo "=== exceptions (without missing translations)"
+          awk '/MissingResourceException|INVALID PROPERTY/{skip=1; next} /^\[forge|^forge>|^20[0-9][0-9]-/{skip=0} !skip' forge.log | grep -v '^forge>' | grep -iE -A25 'exception|error|caused by' | head -250
