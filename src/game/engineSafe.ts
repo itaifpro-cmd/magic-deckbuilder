@@ -5,6 +5,7 @@
  */
 import * as E from '@/engine'
 import type { CardDef, CardId, CardImages, CardView, GameAction, GameState, PlayableMap, PlayerId, TargetRef } from '@/engine/types'
+import type { CombatPreview } from '@/engine'
 
 export function defOf(state: GameState, id: CardId): CardDef | undefined {
   const c = state.cards[id]
@@ -208,4 +209,29 @@ export function stripCopyPrefix(text: string): string {
 /** Log lines for effects the engine can't automate – the player has to act by hand. */
 export function isManualNote(e: { kind: string; text: string }): boolean {
   return e.kind === 'warn' || /nicht automatisiert|bitte manuell/i.test(e.text)
+}
+
+/** Steps in which the board shows what the combat damage will do. */
+const PREVIEW_STEPS = new Set(['declareAttackers', 'declareBlockers', 'firstStrikeDamage'])
+
+/**
+ * Combat outcome for the board: while I choose attackers (my draft), while blockers are chosen
+ * (declared ones + my draft) and until the regular damage is dealt.
+ */
+export function combatPreviewOf(
+  state: GameState,
+  meId: PlayerId,
+  attackDraft: { cardId: CardId; target: TargetRef }[] | null,
+  blockDraft: { blockerId: CardId; attackerId: CardId }[] | null,
+): CombatPreview | null {
+  try {
+    if (state.finished) return null
+    if (attackDraft) return attackDraft.length ? E.previewCombat(state, attackDraft, []) : null
+    const c = state.combat
+    if (!c?.attackers.length || !PREVIEW_STEPS.has(state.step)) return null
+    const blockers = blockDraft ? [...c.blockers.filter((b) => state.cards[b.blockerId]?.controller !== meId), ...blockDraft] : c.blockers
+    return E.previewCombat(state, c.attackers, blockers, { firstStrikeDone: !!c.firstStrikeDone })
+  } catch {
+    return null
+  }
 }

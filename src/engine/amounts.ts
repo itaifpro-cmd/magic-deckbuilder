@@ -75,6 +75,8 @@ export function evalExpr(s: GameState, expr: string, script: ParsedScript | null
     if (v !== null) return applyMath(v, body.split('/').slice(1).join('/'))
   }
   if (head === 'TriggerCount' && /DamageAmount|Amount/.test(body)) return ctx.triggeredAmount ?? dflt
+  // "that many" for "one or more … attack" triggers (TriggerObjectsAttackers$Amount)
+  if (head.startsWith('TriggerObjects') && body.startsWith('Amount')) return applyMath(ctx.triggeredAmount ?? dflt, body.split('/').slice(1).join('/'))
   if (head === 'Remembered') {
     if (body.startsWith('Amount')) return applyMath(ctx.remembered?.length ?? 0, body.split('/').slice(1).join('/'))
     const v = cardStat(s, ctx.remembered?.[0], body.split('/')[0])

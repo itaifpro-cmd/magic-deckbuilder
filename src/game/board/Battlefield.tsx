@@ -100,7 +100,7 @@ export function Battlefield({ playerId, side, className }: { playerId: PlayerId;
 
   return (
     <div
-      data-drop-id={playerId === meId ? dropId : undefined}
+      data-drop-id={dropId}
       className={clsx(
         'relative flex min-h-0 flex-col gap-2 overflow-y-auto overflow-x-hidden rounded-2xl p-1.5 transition md:p-2 no-scrollbar',
         dropClass(dropState),

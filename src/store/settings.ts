@@ -27,7 +27,7 @@ export interface Settings {
   showAltArts: boolean
   /** Show the favourite print (Lieblingsdruck) wherever a card appears by name – lists, search, recommendations … */
   favArtEverywhere: boolean
-  /** Which print to show where no favourite print applies: the default one or a special frame (full art, borderless, showcase, extended art) */
+  /** Which print to show where no favourite print applies: the default one or the best version (full art, borderless, extended art – no showcase / Secret Lair looks) */
   artStyle: 'standard' | 'special'
   /** Cycle through a card's artworks (only cards without a favourite print) */
   artSlideshow: boolean
@@ -37,6 +37,10 @@ export interface Settings {
   searchFields: SearchField[]
   /** Who runs the rules in a game: Forge's full rules engine (server) or the built-in engine (offline) */
   rulesEngine: 'forge' | 'local'
+  /** Game: manual mode – menus, drag & drop and shortcuts work on the AI players' cards too */
+  manualMode: boolean
+  /** Game: own key bindings (action id → key, e.g. "U" or "Shift+U"); missing ids use the defaults */
+  hotkeys: Record<string, string>
 }
 
 interface SettingsState extends Settings {
@@ -64,6 +68,8 @@ export const useSettings = create<SettingsState>()(
       artSlideshow: false,
       slideshowSeconds: 6,
       rulesEngine: 'forge',
+      manualMode: true,
+      hotkeys: {},
       set: (patch) => set(patch),
     }),
     { name: 'mf-settings', version: 1 },

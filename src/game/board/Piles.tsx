@@ -25,9 +25,9 @@ export function Pile({ player, zone, size = 'md' }: { player: PlayerState; zone:
   return (
     <button
       type="button"
-      data-drop-id={player.id === b.meId ? dropId : undefined}
+      data-drop-id={dropId}
       onClick={(e) => {
-        if (zone === 'library' && player.id === b.meId) b.openMenu({ zone: { zone, playerId: player.id }, x: e.clientX, y: e.clientY })
+        if (zone === 'library') b.openMenu({ zone: { zone, playerId: player.id }, x: e.clientX, y: e.clientY })
         else b.setZoneView({ zone, playerId: player.id })
       }}
       onContextMenu={(e) => {
@@ -69,7 +69,7 @@ export function CommandZone({ player, size = 'md' }: { player: PlayerState; size
   const w = size === 'sm' ? 'var(--cw-mini)' : 'var(--cw-pile)'
   return (
     <div
-      data-drop-id={player.id === b.meId ? dropId : undefined}
+      data-drop-id={dropId}
       className={clsx('flex shrink-0 items-end gap-1 rounded-lg', dropClass(dropState))}
       title={LABEL.command}
     >

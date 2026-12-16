@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { act, edit, find, names, newGame, passUntil, place, run, tryAct } from './testkit'
-import { attackTargets, getCardView, getPlayable, humanToAct } from './index'
+import { attackTargets, getCardView, getPlayable, humanToAct, previewCombat } from './index'
 import { costToString, parseManaCost, planPayment } from './mana'
 import { internal } from './util'
 import type { GameState } from './types'
@@ -582,5 +582,75 @@ describe('more effects and trigger modes', () => {
     s = place(s, 'p1', 'Grizzly Bears', 'hand')
     const bear = s.players[0].hand.find((id) => s.cards[id].defKey === 'Grizzly Bears')!
     expect(getPlayable(s, 'p1')[bear]?.find((o) => o.kind === 'cast')?.cost).toBe('{G}')
+  })
+})
+
+describe('combat preview & manual actions on AI objects', () => {
+  it('previews damage, deaths and life totals without changing the state', () => {
+    let s = newGame({ p1: { ...lands(30), 'Colossal Dreadmaw': 1, 'Vampire Nighthawk': 1, 'Silver Knight': 1 }, p2: { ...lands(30), 'Grizzly Bears': 2, 'Typhoid Rats': 1 } })
+    s = place(s, 'p1', 'Colossal Dreadmaw', 'battlefield')
+    s = place(s, 'p1', 'Vampire Nighthawk', 'battlefield')
+    s = place(s, 'p1', 'Silver Knight', 'battlefield')
+    s = place(s, 'p2', 'Grizzly Bears', 'battlefield')
+    s = place(s, 'p2', 'Grizzly Bears', 'battlefield')
+    s = place(s, 'p2', 'Typhoid Rats', 'battlefield')
+    const maw = find(s, 'p1', 'Colossal Dreadmaw')
+    const hawk = find(s, 'p1', 'Vampire Nighthawk')
+    const knight = find(s, 'p1', 'Silver Knight')
+    const [b1, b2] = s.battlefield.filter((id) => s.cards[id].controller === 'p2' && s.defs[s.cards[id].defKey].name === 'Grizzly Bears')
+    const rats = find(s, 'p2', 'Typhoid Rats')
+    const P2 = { kind: 'player' as const, id: 'p2' }
+    const before = s
+    const r = previewCombat(
+      s,
+      [{ cardId: maw, target: P2 }, { cardId: hawk, target: P2 }, { cardId: knight, target: P2 }],
+      [{ blockerId: b1, attackerId: maw }, { blockerId: rats, attackerId: maw }, { blockerId: b2, attackerId: knight }],
+    )!
+    expect(s).toBe(before)
+    expect(s.combat).toBeFalsy()
+    expect(r.cards[maw].dies).toBe(true) // deathtouch rats
+    expect(r.cards[b1].dies).toBe(true)
+    expect(r.cards[rats].dies).toBe(true)
+    expect(r.cards[b2].dies).toBe(true) // first strike knight
+    expect(r.cards[knight]).toBeUndefined() // bears die before dealing damage
+    expect(r.players.p2.lifeAfter).toBe(40 - 2 - 3) // hawk + trample
+    expect(r.players.p1.lifeAfter).toBe(42) // lifelink
+    expect(r.players.p2.dies).toBe(false)
+  })
+
+  it('preview marks a lethal attack', () => {
+    let s = newGame({ p1: { ...lands(30), 'Colossal Dreadmaw': 1 }, p2: lands(30) })
+    s = place(s, 'p1', 'Colossal Dreadmaw', 'battlefield')
+    s = edit(s, (d) => {
+      d.players[1].life = 5
+    })
+    const r = previewCombat(s, [{ cardId: find(s, 'p1', 'Colossal Dreadmaw'), target: { kind: 'player', id: 'p2' } }], [])!
+    expect(r.players.p2).toMatchObject({ lifeBefore: 5, lifeAfter: -1, dies: true })
+  })
+
+  it('the human may move, tap, duplicate and draw for AI players – not for other humans', () => {
+    let s = newGame({ p1: lands(30), p2: { ...lands(30), 'Vampire Nighthawk': 1 }, ai2: true })
+    s = place(s, 'p2', 'Vampire Nighthawk', 'battlefield')
+    const hawk = find(s, 'p2', 'Vampire Nighthawk')
+    s = act(s, { type: 'setTapped', playerId: 'p1', cardId: hawk, tapped: true })
+    expect(s.cards[hawk].tapped).toBe(true)
+    s = act(s, { type: 'duplicate', playerId: 'p1', cardId: hawk })
+    const copy = s.battlefield.find((id) => s.cards[id].isToken)!
+    expect(s.cards[copy].controller).toBe('p2')
+    expect(getCardView(s, copy).keywords.map((k) => k.toLowerCase())).toContain('lifelink')
+    s = act(s, { type: 'adjustCounter', playerId: 'p1', cardId: hawk, counter: '+1/+1', delta: 1 })
+    expect(getCardView(s, hawk).power).toBe(3)
+    s = act(s, { type: 'moveCard', playerId: 'p1', cardId: hawk, to: 'graveyard' })
+    expect(s.players[1].graveyard).toContain(hawk)
+    s = act(s, { type: 'moveCard', playerId: 'p1', cardId: hawk, to: 'battlefield' })
+    expect(s.cards[hawk].controller).toBe('p2') // back under its owner's control
+    const hand = s.players[1].hand.length
+    s = act(s, { type: 'draw', playerId: 'p1', target: 'p2', count: 2 })
+    expect(s.players[1].hand.length).toBe(hand + 2)
+
+    let h = newGame({ p1: lands(30), p2: { ...lands(30), 'Grizzly Bears': 1 } })
+    h = place(h, 'p2', 'Grizzly Bears', 'battlefield')
+    expect(tryAct(h, { type: 'setTapped', playerId: 'p1', cardId: find(h, 'p2', 'Grizzly Bears'), tapped: true }).error).toBeTruthy()
+    expect(tryAct(h, { type: 'draw', playerId: 'p1', target: 'p2', count: 1 }).error).toBeTruthy()
   })
 })

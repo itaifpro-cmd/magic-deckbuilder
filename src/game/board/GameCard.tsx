@@ -3,16 +3,19 @@
  * Handles drag source, drop target, hover zoom, targeting / combat highlights,
  * tapped rotation, P/T + counter badges.
  */
-import { memo, useMemo } from 'react'
+import { memo, useEffect, useMemo } from 'react'
 import { motion } from 'motion/react'
 import { clsx } from 'clsx'
-import { Crown, Hourglass, Shield, StickyNote, Swords } from 'lucide-react'
+import { Crown, Hourglass, Shield, Skull, StickyNote, Swords } from 'lucide-react'
 import type { CardId } from '@/engine/types'
 import { useCardHover } from '@/components/cards/CardPreview'
 import { cardImageOf, cardName, defOf, imagesOf, viewOf } from '../engineSafe'
 import { dropClass, lastPointerType, mergeHandlers, useDraggable, useDropState, useIsDragging } from '../dnd'
 import { LogoMark } from '@/components/brand/LogoMark'
 import { useBoard } from './context'
+import { useSettings } from '@/store/settings'
+import { hoverHandlers, useHoverTarget } from '../hotkeys'
+import { canEditCard } from './manual'
 
 export const CARD_RATIO = 680 / 488
 
@@ -59,8 +62,18 @@ export const GameCard = memo(function GameCard({
   const dropState = useDropState(dropId)
   const dragging = useIsDragging(id)
 
+  const manualMode = useSettings((x) => x.manualMode)
   const mine = card && (card.controller === meId || card.owner === meId)
-  const canDrag = interactive && draggable && !!mine && !!card && card.zone !== 'library'
+  const editable = !!card && canEditCard(state, meId, id, manualMode)
+  const canDrag = interactive && draggable && editable && !!card && card.zone !== 'library'
+
+  // a card that leaves the screen is no longer "under the mouse" for shortcuts
+  useEffect(
+    () => () => {
+      if (useHoverTarget.getState().cardId === id) useHoverTarget.getState().setCard(null)
+    },
+    [id],
+  )
   const drag = useDraggable(canDrag ? { cardId: id, image, name } : null)
 
 
@@ -104,17 +117,19 @@ export const GameCard = memo(function GameCard({
   const loyalty = view?.isPlaneswalker ? card.counters.loyalty ?? view.loyalty : null
   const sick = view?.hasSummoningSickness && card.zone === 'battlefield'
 
+  const preview = b.combatPreview?.cards[id]
+  const hoverKeys = hoverHandlers('card', id)
   const handlers = interactive
-    ? mergeHandlers(hover as Record<string, unknown>, drag as Record<string, unknown>, {
+    ? mergeHandlers(hover as Record<string, unknown>, hoverKeys, drag as Record<string, unknown>, {
         onClick: (e: React.MouseEvent) => {
           const pe = e.nativeEvent as PointerEvent
           const did = b.clickCard(id, { clientX: e.clientX, clientY: e.clientY, pointerType: pe.pointerType || 'mouse' })
           if (did) e.stopPropagation()
         },
         onDoubleClick: (e: React.MouseEvent) => {
-          if (!mine || card.zone !== 'battlefield' || b.targeting || b.myDecision) return
+          if (!editable || card.zone !== 'battlefield' || b.targeting || b.myDecision) return
           e.stopPropagation()
-          const mana = opts.find((o) => o.kind === 'mana')
+          const mana = mine ? opts.find((o) => o.kind === 'mana') : undefined
           if (mana && !card.tapped) b.startPlay(id, mana)
           else b.dispatch({ type: 'setTapped', playerId: meId, cardId: id, tapped: !card.tapped })
         },
@@ -126,7 +141,7 @@ export const GameCard = memo(function GameCard({
           b.openMenu({ cardId: id, x: e.clientX, y: e.clientY })
         },
       })
-    : (hover as Record<string, unknown>)
+    : mergeHandlers(hover as Record<string, unknown>, hoverKeys)
 
   const upright: React.CSSProperties | undefined = tapped ? { rotate: '-90deg' } : undefined
   return (
@@ -234,6 +249,22 @@ export const GameCard = memo(function GameCard({
           </span>
         )}
         {isChosen && <span className="absolute inset-0 rounded-[4.75%/3.5%] bg-gold/20" />}
+        {preview && (
+          <>
+            {preview.dies && <span className="pointer-events-none absolute inset-0 rounded-[4.75%/3.5%] bg-[#b3261e]/35 ring-2 ring-[#ff5449]/80" />}
+            <span
+              className={clsx(
+                'pointer-events-none absolute left-1/2 top-1/2 z-10 flex -translate-x-1/2 -translate-y-1/2 items-center gap-0.5 whitespace-nowrap rounded-full px-1.5 text-[11px] font-bold leading-5 shadow-lg ring-1',
+                preview.dies ? 'bg-[#2a0b09]/90 text-[#ff8a87] ring-[#ff5449]/70' : 'bg-black/85 text-[#ffb27a] ring-[#ff9a57]/60',
+              )}
+              style={upright}
+              title={preview.dies ? `Stirbt im Kampf${preview.damage ? ` (${preview.damage} Schaden)` : ''}` : `Erhält ${preview.damage} Schaden und überlebt`}
+            >
+              {preview.dies && <Skull size={11} />}
+              {preview.damage > 0 && `−${preview.damage}`}
+            </span>
+          </>
+        )}
       </div>
     </motion.div>
   )

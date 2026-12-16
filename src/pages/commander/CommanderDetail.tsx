@@ -15,6 +15,7 @@ import { ErrorState } from '@/components/ui/ErrorState'
 import { Carousel } from '@/components/ui/Carousel'
 import { CardImage } from '@/components/cards/CardImage'
 import { CardTile } from '@/components/cards/CardTile'
+import { ArtModeMenu } from '@/components/search/ArtModeMenu'
 import { ColorPips } from '@/components/cards/ColorPips'
 import { SetIcon } from '@/components/cards/SetIcon'
 import { ExternalLinks } from '@/components/ExternalLinks'
@@ -154,7 +155,10 @@ export default function CommanderDetail() {
               {deckQ.loading && deck && <Spinner className="ml-2 inline h-3.5 w-3.5" />}
             </p>
           </div>
-          <PerRowSlider value={perRow} onChange={setPerRow} min={3} max={12} />
+          <div className="flex items-center gap-2">
+            <ArtModeMenu small align="right" />
+            <PerRowSlider value={perRow} onChange={setPerRow} min={3} max={12} />
+          </div>
         </div>
         <div className="no-scrollbar -mx-4 mb-5 flex gap-1.5 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
           {variants.map((v, i) => (

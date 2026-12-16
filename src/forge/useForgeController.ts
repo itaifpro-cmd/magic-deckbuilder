@@ -203,8 +203,13 @@ export function useForgeController(id: string): GameController & { remote: Remot
     error,
     humanActing,
     dispatch,
+    // Forge owns the game: no local history and no pause
     undo: () => undefined,
+    redo: () => undefined,
     canUndo: false,
+    canRedo: false,
+    paused: false,
+    setPaused: () => undefined,
     eventTick: eventsBox.tick,
     events: eventsBox.events,
     remote,

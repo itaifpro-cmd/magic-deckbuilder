@@ -2,6 +2,8 @@
  * Commander status of a card: Game Changer or banned.
  * Lists come live from Scryfall (`is:gamechanger`, `banned:commander`), cached for 12 h;
  * the researched list in news.json is the offline fallback for Game Changers.
+ * Once the live lists are loaded they win over the snapshot flags stored on deck cards
+ * (`gameChanger`, `legal`), so unbans and Game Changer changes reach existing decks too.
  */
 import { create } from 'zustand'
 import news from '@/data/news.json'
@@ -53,6 +55,8 @@ export async function allCards(q: string, order: 'name' | 'edhrec' = 'name'): Pr
 
 const cached = typeof localStorage !== 'undefined' ? readCache() : null
 const fb = fallback()
+/** a cache older than the bundled research (news.json updatedAt) is reloaded right away */
+const bundledAt = Date.parse((news as { updatedAt?: string }).updatedAt ?? '') || 0
 
 export const useCardStatus = create<StatusState>()((set, get) => ({
   gc: cached ? new Set(cached.gc) : fb.gc,
@@ -63,7 +67,7 @@ export const useCardStatus = create<StatusState>()((set, get) => ({
   load: async (force = false) => {
     const s = get()
     if (s.loading) return
-    if (!force && s.live && Date.now() - s.updatedAt < TTL) return
+    if (!force && s.live && Date.now() - s.updatedAt < TTL && s.updatedAt >= bundledAt) return
     set({ loading: true })
     try {
       const [gcCards, banCards] = await Promise.all([allCards('is:gamechanger'), allCards('banned:commander')])
@@ -84,12 +88,17 @@ export const useCardStatus = create<StatusState>()((set, get) => ({
   },
 }))
 
-/** Status from a Scryfall object's own flags, else from the lists (by name). Banned wins. */
+/**
+ * Status from a fresh Scryfall object, else from the live lists (by name). Banned wins.
+ * `flags` are the snapshot stored on a deck card when it was added – only used while the
+ * live lists are not loaded (offline, first start), because they go stale with every B&R update.
+ */
 export function cardStatusOf(name: string, scryfall?: Pick<ScryfallCard, 'game_changer' | 'legalities'>, flags?: { gameChanger?: boolean; legal?: string }): CardStatus {
   const st = useCardStatus.getState()
   const n = normName(name)
-  if (scryfall?.legalities?.commander === 'banned' || flags?.legal === 'banned' || st.banned.has(n)) return 'banned'
-  if (scryfall?.game_changer || flags?.gameChanger || st.gc.has(n)) return 'gc'
+  const snap = st.live ? undefined : flags
+  if (scryfall?.legalities?.commander === 'banned' || snap?.legal === 'banned' || st.banned.has(n)) return 'banned'
+  if (scryfall?.game_changer || snap?.gameChanger || st.gc.has(n)) return 'gc'
   return null
 }
 

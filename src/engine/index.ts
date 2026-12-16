@@ -13,7 +13,7 @@ import { createGame as createGameImpl } from './create'
 import { loadDefinitions as loadDefinitionsImpl } from './load'
 import { getPlayable as getPlayableImpl } from './playable'
 import { getCardView as getCardViewImpl } from './views'
-import { attackTargets as attackTargetsImpl, blockOptions as blockOptionsImpl } from './combat'
+import { attackTargets as attackTargetsImpl, blockOptions as blockOptionsImpl, previewCombatOn, type CombatPreview } from './combat'
 import { internal, log } from './util'
 import type { Resolution } from './internal'
 import { moveCard } from './core'
@@ -184,6 +184,35 @@ export function blockOptions(state: GameState, blockerId: CardId): CardId[] {
   } catch {
     return []
   }
+}
+
+export type { CombatPreview } from './combat'
+
+/**
+ * What the combat damage would do with these attackers and blockers: damage and deaths of creatures,
+ * life totals afterwards. Ignores combat tricks and triggers. Null if nothing would happen or on errors.
+ */
+export function previewCombat(
+  state: GameState,
+  attackers: { cardId: CardId; target: TargetRef }[],
+  blockers: { blockerId: CardId; attackerId: CardId }[],
+  opts: { firstStrikeDone?: boolean } = {},
+): CombatPreview | null {
+  if (!attackers.length) return null
+  let out: CombatPreview | null = null
+  try {
+    ensureFrozen(state)
+    produce(state, (d) => {
+      out = previewCombatOn(d, attackers, blockers, !!opts.firstStrikeDone)
+      // throwaway draft: the result is discarded
+    })
+  } catch (e) {
+    if (import.meta.env?.DEV) console.warn('[engine] previewCombat failed', e)
+    return null
+  }
+  const r = out as CombatPreview | null
+  if (!r || (!Object.keys(r.cards).length && !Object.keys(r.players).length)) return null
+  return r
 }
 
 /** Current commander tax for a commander card. */

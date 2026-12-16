@@ -1,6 +1,7 @@
 /**
  * Other artworks of a card, loaded from Scryfall in batches (one search for many cards):
- *  - "special": prints with a special frame – full art, borderless, showcase, extended art
+ *  - "special": the "best" version – full art, borderless or extended art in the card's usual look
+ *                (no showcase frames, Secret Lair / crossover artworks, textless or renamed prints)
  *  - "all":     every artwork (for the slideshow)
  *  - "fr:<id>": the card's prints from one franchise (franchise search / advisor)
  *
@@ -34,7 +35,7 @@ const queued = new Map<PoolKind, Set<string>>()
 const timers = new Map<PoolKind, number>()
 
 const BASE = 'game:paper -is:oversized -set_type:memorabilia -set_type:token'
-const SPECIAL = '(is:full or border:borderless or frame:showcase or frame:extendedart)'
+const SPECIAL = '(is:full or border:borderless or frame:extendedart) -frame:showcase -st:box -st:masterpiece -st:promo -st:funny'
 
 /** Cards per search and pages read per search (popular cards have 70+ artworks). */
 const BATCH: Record<'special' | 'all' | 'fr', { names: number; pages: number }> = {
@@ -107,6 +108,7 @@ async function runBatch(kind: PoolKind, names: string[]) {
       for (let n = 1; ; n++) {
         for (const c of page.data) {
           if (c.layout === 'reversible_card' || c.layout === 'art_series') continue
+          if (kind === 'special' && !isBestLook(c)) continue
           const k = front(c.name)
           const l = found.get(k) ?? []
           if (l.length < MAX_PER_CARD) l.push(c)
@@ -138,13 +140,40 @@ export function isSpecial(c: Pick<ScryfallCard, 'full_art' | 'border_color' | 'f
   return !!c.full_art || c.border_color === 'borderless' || !!c.frame_effects?.some((e) => e === 'showcase' || e === 'extendedart')
 }
 
+/** Promo kinds whose look is far from the card's usual one (posters, crossover source material, serialized …). */
+const ODD_PROMOS = new Set(['poster', 'sourcematerial', 'serialized', 'concept', 'stainedglass', 'manga', 'invisibleink', 'neonink', 'oilslick', 'textured', 'headliner', 'embossed', 'dossier'])
+/** Set types with artworks in a style of their own (Secret Lair, Mystical Archive / Masterpieces, promos). */
+const ODD_SET_TYPES = new Set(['box', 'masterpiece', 'promo', 'funny', 'memorabilia', 'token'])
+
+/**
+ * A special frame that still looks like the card: full art, borderless or extended art – but not a
+ * showcase frame, not a Secret Lair / crossover artwork, not textless and not printed under another name.
+ */
+export function isBestLook(c: ScryfallCard): boolean {
+  if (!isSpecial(c)) return false
+  if (c.frame_effects?.includes('showcase')) return false
+  if (c.textless || c.flavor_name || (c.lang && c.lang !== 'en')) return false
+  if (c.card_faces?.some((f) => (f as { flavor_name?: string }).flavor_name)) return false
+  if (c.set_type && ODD_SET_TYPES.has(c.set_type)) return false
+  if (c.promo_types?.some((t) => ODD_PROMOS.has(t))) return false
+  return true
+}
+
+/** The more "special" the frame, the higher: randlos + Full Art > randlos > Extended Art > Full Art. */
+const lookRank = (c: ScryfallCard) => (c.border_color === 'borderless' ? 2 : 0) + (c.full_art ? 1 : 0) + (c.frame_effects?.includes('extendedart') ? 1.5 : 0)
+
+const isCrossover = (c: ScryfallCard) => !!c.promo_types?.includes('universesbeyond')
+
 const price = (c: ScryfallCard) => Math.max(...[c.prices?.usd, c.prices?.usd_foil, c.prices?.eur, c.prices?.eur_foil].map((p) => Number(p ?? 0)))
 
 function toPool(kind: PoolKind, cards: ScryfallCard[]): PoolPrint[] {
   let list = cards
   if (kind === 'special') {
-    // most sought-after first (price is a fair hint for a popular look), one print per artwork
-    list = [...cards].sort((a, b) => price(b) - price(a))
+    list = cards.filter(isBestLook)
+    // crossover artworks (Fallout, Final Fantasy …) only for cards that only exist as crossover
+    if (list.some((c) => !isCrossover(c))) list = list.filter((c) => !isCrossover(c))
+    // most special frame first, then the most sought-after (price is a fair hint for a popular look); one print per artwork
+    list = [...list].sort((a, b) => lookRank(b) - lookRank(a) || price(b) - price(a))
     const seen = new Set<string>()
     list = list.filter((c) => {
       const art = c.illustration_id ?? (c.card_faces?.[0] as { illustration_id?: string } | undefined)?.illustration_id ?? c.id

@@ -11,11 +11,13 @@ import { Segmented, EmptyState } from '@/components/ui/controls'
 import { ErrorState } from '@/components/ui/ErrorState'
 import { CardTile } from '@/components/cards/CardTile'
 import { CardImage } from '@/components/cards/CardImage'
+import { ArtModeMenu } from '@/components/search/ArtModeMenu'
 import { ColorPips } from '@/components/cards/ColorPips'
 import { StatusMark } from '@/components/cards/StatusMark'
 import { listVariants } from '@/components/ui/motion'
 import { useAsync } from '@/hooks/useAsync'
 import { allCards, cardStatusOf, useCardStatus } from '@/lib/cardStatus'
+import { FAST_MANA_GAME_CHANGERS, isFastManaGameChanger } from '@/lib/bracket'
 import { formatDate } from '@/lib/dates'
 import { deckColorIdentity, useDecks, type Deck } from '@/store/decks'
 import type { ScryfallCard } from '@/lib/scryfall'
@@ -50,6 +52,7 @@ export default function GameChangersPage() {
         eyebrow="Commander-Regeln"
         title="Game Changer & Bannliste"
         subtitle="Die aktuelle offizielle Liste – live von Scryfall. In Decks, in der Suche und überall sonst sind diese Karten markiert."
+        action={<ArtModeMenu align="right" />}
       />
 
       <div className="mb-8 grid gap-3 lg:grid-cols-[1.4fr_1fr]">
@@ -92,16 +95,17 @@ export default function GameChangersPage() {
 
 function Brackets() {
   const rows = [
-    { b: '1–2', name: 'Exhibition · Core', gc: 'keine Game Changer', tone: 'text-success' },
-    { b: '3', name: 'Upgraded', gc: 'höchstens 3 Game Changer', tone: 'text-[var(--mark-gc)]' },
-    { b: '4–5', name: 'Optimized · cEDH', gc: 'beliebig viele', tone: 'text-ink' },
+    { b: '1–2', name: 'Exhibition · Battlecruiser', gc: 'keine Game Changer', tone: 'text-success' },
+    { b: '3', name: 'Clash', gc: 'höchstens 3, kein Fast Mana', tone: 'text-[var(--mark-gc)]' },
+    { b: '4', name: 'High-Power', gc: 'höchstens 6, davon max. 3 Fast Mana', tone: 'text-[var(--mark-gc)]' },
+    { b: '5', name: 'Unlimited', gc: 'beliebig viele', tone: 'text-ink' },
   ]
   return (
     <section className="rounded-2xl border border-line bg-surface p-4" aria-labelledby="brackets-h">
       <h2 id="brackets-h" className="mb-3 flex items-center gap-2 text-sm font-semibold">
         <ShieldCheck size={16} className="text-gold" /> Was bedeutet das für mein Deck?
       </h2>
-      <div className="grid gap-2 sm:grid-cols-3">
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         {rows.map((r) => (
           <div key={r.b} className="rounded-xl bg-surface-2 p-3 ring-1 ring-line">
             <div className="text-xs text-muted">Bracket {r.b}</div>
@@ -111,7 +115,7 @@ function Brackets() {
         ))}
       </div>
       <p className="mt-3 text-xs text-muted">
-        Brackets sind eine Orientierung für ausgeglichene Partien – sprecht vor dem Spiel kurz darüber, was ihr spielt.
+        Fast Mana heißt hier die Kategorie „Permanent Fast Mana“ der Game-Changer-Liste: {FAST_MANA_GAME_CHANGERS.join(', ')}. Stand: Brackets-Update vom 14. Dezember 2026. Brackets sind eine Orientierung für ausgeglichene Partien – sprecht vor dem Spiel kurz darüber, was ihr spielt.
       </p>
     </section>
   )
@@ -253,16 +257,19 @@ function CardBrowser({ q, source, intro }: { q: { data?: ScryfallCard[]; error?:
 
 // ------------------------------------------------------------------ the user's decks
 
-function bracketHint(gc: number, banned: number) {
+/** Game Changer limits per bracket (December 2026): 0 · ≤3 without Fast Mana · ≤6 with ≤3 Fast Mana · any. */
+function bracketHint(gc: Deck['cards'], banned: number) {
   if (banned) return { text: 'nicht Commander-legal', tone: 'text-[var(--mark-ban)]' }
-  if (gc === 0) return { text: 'passt in Bracket 1–2', tone: 'text-success' }
-  if (gc <= 3) return { text: 'mindestens Bracket 3', tone: 'text-[var(--mark-gc)]' }
-  return { text: 'mindestens Bracket 4', tone: 'text-ink' }
+  const fm = gc.filter((c) => isFastManaGameChanger(c.name)).length
+  if (gc.length === 0) return { text: 'passt in Bracket 1–2', tone: 'text-success' }
+  if (gc.length <= 3 && fm === 0) return { text: 'mindestens Bracket 3', tone: 'text-[var(--mark-gc)]' }
+  if (gc.length <= 6 && fm <= 3) return { text: 'mindestens Bracket 4', tone: 'text-[var(--mark-gc)]' }
+  return { text: 'Bracket 5', tone: 'text-ink' }
 }
 
 function DeckCheck() {
   const decks = useDecks((s) => s.decks)
-  useCardStatus((s) => s.updatedAt)
+  const statusAt = useCardStatus((s) => s.updatedAt)
   const rows = useMemo(
     () =>
       [...decks]
@@ -273,7 +280,7 @@ function DeckCheck() {
           const banned = cards.filter((c) => cardStatusOf(c.name, undefined, c) === 'banned')
           return { d, gc, banned }
         }),
-    [decks],
+    [decks, statusAt],
   )
   if (!decks.length) return <EmptyState icon={<Layers size={24} />} title="Noch keine Decks" text="Sobald du Decks hast, siehst du hier, welche Game Changer und gebannten Karten drin sind." />
   return (
@@ -286,7 +293,7 @@ function DeckCheck() {
 }
 
 function DeckRow({ deck, gc, banned }: { deck: Deck; gc: Deck['cards']; banned: Deck['cards'] }) {
-  const hint = bracketHint(gc.length, banned.length)
+  const hint = bracketHint(gc, banned.length)
   const marked = [...banned, ...gc]
   return (
     <article className="rounded-2xl border border-line bg-surface p-4">

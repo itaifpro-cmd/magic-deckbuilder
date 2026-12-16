@@ -1,12 +1,12 @@
 /**
  * Game board layout (desktop + mobile) and drag & drop wiring.
  */
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { LayoutGroup } from 'motion/react'
 import { clsx } from 'clsx'
 import { useNavigate } from 'react-router'
 import {
-  ArrowLeft, BookOpen, Flag, HelpCircle, Layers, ListOrdered, Menu, RotateCcw, Sparkles, Undo2, Shuffle, Hand as HandIcon, Crown,
+  ArrowLeft, BookOpen, Flag, HelpCircle, Keyboard, Layers, ListOrdered, Menu, Pause, Play, Redo2, RotateCcw, Sparkles, Undo2, Shuffle, Hand as HandIcon, Crown, Wrench,
 } from 'lucide-react'
 import type { GameState, PlayerState } from '@/engine/types'
 import { STEP_LABEL } from '@/engine/types'
@@ -15,7 +15,7 @@ import { Segmented, Toggle } from '@/components/ui/controls'
 import { Button } from '@/components/ui/Button'
 import { toast } from '@/components/ui/toast'
 import { useSettings } from '@/store/settings'
-import { DndProvider, type DragPayload, type TargetKind } from '../dnd'
+import { DndProvider, dropClass, useDropState, type DragPayload, type TargetKind } from '../dnd'
 import { attackTargetsOf, blockOptionsOf, cardName, refFromId, refId } from '../engineSafe'
 import { BoardProvider, useBoard, type BoardMetrics } from './context'
 import { Battlefield } from './Battlefield'
@@ -33,6 +33,10 @@ import { DecisionLayer } from '../decisions/DecisionLayer'
 import type { GameController } from '../useGameController'
 import '../game.css'
 import { SpotlightLayer } from './Spotlight'
+import { CombatPreviewPanel } from './CombatPreviewPanel'
+import { canEditCard, canEditPlayer, useManualActions } from './manual'
+import { actionForCombo, comboFromEvent, formatCombo, useHotkey, useHoverTarget } from '../hotkeys'
+import { HotkeyEditor } from '../HotkeyEditor'
 
 const clamp = (min: number, v: number, max: number) => Math.round(Math.max(min, Math.min(max, v)))
 
@@ -88,8 +92,10 @@ function cssVars(m: BoardMetrics, nOpp: number): CSSProperties {
 
 function HandCount({ player }: { player: PlayerState }) {
   const n = player.hand.length
+  const dropId = `zone:hand:${player.id}`
+  const dropState = useDropState(dropId)
   return (
-    <div className="flex shrink-0 items-center gap-1.5" title={`${n} Handkarten`}>
+    <div data-drop-id={dropId} className={clsx('flex shrink-0 items-center gap-1.5 rounded-lg', dropClass(dropState))} title={`${n} Handkarten`}>
       <div className="relative h-[26px] w-[26px]">
         {Array.from({ length: Math.max(1, Math.min(3, n)) }, (_, i) => (
           <div key={i} className="absolute top-0 h-[26px] w-[18px]" style={{ left: i * 4, rotate: `${(i - 1) * 8}deg`, opacity: n ? 1 : 0.3 }}>
@@ -217,20 +223,114 @@ function TopBar({ onMenu, ctrl }: { onMenu: () => void; ctrl: GameController }) 
         {b.metrics.isMobile && <div className="truncate text-sm font-semibold leading-tight">{STEP_LABEL[b.state.step]}</div>}
       </div>
       {b.metrics.isCompact && <PhaseTracker compact />}
-      <button
-        onClick={ctrl.undo}
-        disabled={!ctrl.canUndo}
-        className="grid h-9 w-9 place-items-center rounded-xl text-ink-2 hover:bg-white/8 hover:text-ink disabled:opacity-30"
-        aria-label="Rückgängig"
-        title="Rückgängig (Strg+Z)"
-      >
-        <Undo2 size={18} />
-      </button>
+      <TopBarButtons ctrl={ctrl} />
       <button onClick={onMenu} className="grid h-9 w-9 place-items-center rounded-xl text-ink-2 hover:bg-white/8 hover:text-ink" aria-label="Menü">
         <Menu size={19} />
       </button>
     </header>
   )
+}
+
+function TopBarButtons({ ctrl }: { ctrl: GameController }) {
+  const b = useBoard()
+  const manualMode = useSettings((s) => s.manualMode)
+  const set = useSettings((s) => s.set)
+  const kUndo = formatCombo(useHotkey('undo'))
+  const kRedo = formatCombo(useHotkey('redo'))
+  const kPause = formatCombo(useHotkey('pause'))
+  const btn = 'grid h-9 w-9 place-items-center rounded-xl text-ink-2 hover:bg-white/8 hover:text-ink disabled:opacity-30'
+  const full = !b.metrics.isMobile // phones: manual mode + pause live in the game menu
+  // Forge runs the game: no pause, no local history, no hand-made changes
+  if (ctrl.remote) return null
+  return (
+    <>
+      {full && <button
+        onClick={() => {
+          set({ manualMode: !manualMode })
+          toast.info(manualMode ? 'Manueller Modus aus – nur eigene Karten' : 'Manueller Modus an – auch KI-Karten änderbar')
+        }}
+        className={clsx(btn, manualMode && 'bg-gold/15 text-gold-2 ring-1 ring-gold/40 hover:text-gold-2')}
+        aria-pressed={manualMode}
+        aria-label="Manueller Modus"
+        title={manualMode ? 'Manueller Modus an: Menüs, Ziehen und Tastenkürzel auch für KI-Karten' : 'Manueller Modus aus: nur eigene Karten änderbar'}
+      >
+        <Wrench size={17} />
+      </button>}
+      {full && !b.state.finished && (
+        <button
+          onClick={() => ctrl.setPaused(!ctrl.paused)}
+          className={clsx(btn, ctrl.paused && 'bg-gold/15 text-gold-2 ring-1 ring-gold/40 hover:text-gold-2')}
+          aria-pressed={ctrl.paused}
+          aria-label={ctrl.paused ? 'KI weiterlaufen lassen' : 'KI anhalten'}
+          title={`${ctrl.paused ? 'KI weiterlaufen lassen' : 'KI anhalten'} (${kPause})`}
+        >
+          {ctrl.paused ? <Play size={17} /> : <Pause size={17} />}
+        </button>
+      )}
+      <button onClick={ctrl.undo} disabled={!ctrl.canUndo} className={btn} aria-label="Rückgängig" title={`Rückgängig (${kUndo})`}>
+        <Undo2 size={18} />
+      </button>
+      <button onClick={ctrl.redo} disabled={!ctrl.canRedo} className={btn} aria-label="Wiederherstellen" title={`Wiederherstellen (${kRedo})`}>
+        <Redo2 size={18} />
+      </button>
+    </>
+  )
+}
+
+/** Keyboard shortcuts: card / player under the mouse, global ones anywhere. */
+function useBoardHotkeys(ctrl: GameController) {
+  const b = useBoard()
+  const m = useManualActions()
+  const ref = useRef({ b, m, ctrl })
+  ref.current = { b, m, ctrl }
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return
+      if (document.querySelector('[data-hotkey-capture]')) return
+      if (e.repeat && !['lifeUp', 'lifeDown'].includes(actionForCombo(comboFromEvent(e) ?? '', useSettings.getState().hotkeys ?? {})?.id ?? '')) return
+      const combo = comboFromEvent(e)
+      if (!combo) return
+      const def = actionForCombo(combo, useSettings.getState().hotkeys ?? {})
+      if (!def) return
+      const { b, m, ctrl } = ref.current
+      const hov = useHoverTarget.getState()
+      if (def.scope === 'card') {
+        if (!hov.cardId || !b.state.cards[hov.cardId]) return
+        e.preventDefault()
+        m.runCard(def.id, hov.cardId)
+        return
+      }
+      if (def.scope === 'player') {
+        if (!hov.playerId) return
+        e.preventDefault()
+        m.runPlayer(def.id, hov.playerId)
+        return
+      }
+      e.preventDefault()
+      const hoveredPlayer = hov.playerId ?? (hov.cardId ? b.state.cards[hov.cardId]?.controller : undefined) ?? b.meId
+      switch (def.id) {
+        case 'undo':
+          ctrl.undo()
+          break
+        case 'redo':
+          ctrl.redo()
+          break
+        case 'pause':
+          if (!b.state.finished) {
+            ctrl.setPaused(!ctrl.paused)
+            toast.info(ctrl.paused ? 'KI läuft weiter' : 'KI angehalten')
+          }
+          break
+        case 'draw':
+        case 'untapAll':
+          m.runPlayer(def.id, hoveredPlayer)
+          break
+      }
+    }
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  }, [])
 }
 
 function HelpContent() {
@@ -243,8 +343,11 @@ function HelpContent() {
     ['Tappen / Mana', 'Doppelklick auf eine bleibende Karte.'],
     ['Alle Aktionen', 'Rechtsklick (Desktop) oder antippen (Handy) öffnet das Kartenmenü.'],
     ['Karte groß ansehen', 'Maus darüber halten oder lange drücken.'],
-    ['Manuell korrigieren', 'Karten auf Friedhof, Exil, Hand oder Bibliothek ziehen; Leben übers Spielermenü.'],
-    ['Weiter / Passen', 'Großer Knopf unten rechts oder Leertaste. Strg+Z macht deinen letzten Zug rückgängig.'],
+    ['Manuell korrigieren', 'Karten auf Friedhof, Exil, Hand oder Bibliothek ziehen; Leben übers Spielermenü. Im manuellen Modus (Schraubenschlüssel oben) geht das auch mit den Karten der KI – z. B. auf ein anderes Schlachtfeld ziehen, um die Kontrolle zu wechseln.'],
+    ['Tastenkürzel', 'Maus über eine Karte halten und Taste drücken: U = +1/+1-Marke, D = duplizieren, T = tappen, G = Friedhof … Alle Tasten siehst und änderst du im Spielmenü unter „Tastenkürzel“.'],
+    ['Kampfvorschau', 'Beim Angreifen und Blocken zeigen die Karten, wer stirbt (Totenkopf) und wie viel Schaden sie nehmen; neben dem Leben steht, was danach übrig bleibt.'],
+    ['Weiter / Passen', 'Großer Knopf unten rechts oder Leertaste.'],
+    ['Rückgängig / Wiederherstellen', 'Strg+Z geht eine Entscheidung zurück (auch Passen), Strg+Y wieder vor. P hält die KI an.'],
   ]
   return (
     <div className="space-y-2.5">
@@ -258,7 +361,7 @@ function HelpContent() {
   )
 }
 
-function GameMenu({ open, onClose, onTokens, onLog, onHelp }: { open: boolean; onClose: () => void; onTokens: () => void; onLog: () => void; onHelp: () => void }) {
+function GameMenu({ open, onClose, onTokens, onLog, onHelp, onKeys, ctrl }: { open: boolean; onClose: () => void; onTokens: () => void; onLog: () => void; onHelp: () => void; onKeys: () => void; ctrl: GameController }) {
   const b = useBoard()
   const nav = useNavigate()
   const s = useSettings()
@@ -278,13 +381,23 @@ function GameMenu({ open, onClose, onTokens, onLog, onHelp }: { open: boolean; o
     <Sheet open={open} onClose={onClose} title="Spielmenü">
       <div className="space-y-4">
         <div className="space-y-0.5">
-          {item(<Sparkles size={17} />, 'Token erstellen', () => { onClose(); onTokens() })}
-          {item(<HandIcon size={17} />, 'Karte ziehen', () => { b.dispatch({ type: 'draw', playerId: b.meId, count: 1 }); onClose() })}
-          {item(<Shuffle size={17} />, 'Bibliothek mischen', () => { b.dispatch({ type: 'shuffle', playerId: b.meId }); onClose() })}
-          {item(<RotateCcw size={17} />, 'Alles enttappen', () => { b.dispatch({ type: 'untapAll', playerId: b.meId }); onClose() })}
+          {!b.remote && item(<Sparkles size={17} />, 'Token erstellen', () => { onClose(); onTokens() })}
+          {!b.remote && item(<HandIcon size={17} />, 'Karte ziehen', () => { b.dispatch({ type: 'draw', playerId: b.meId, count: 1 }); onClose() })}
+          {!b.remote && item(<Shuffle size={17} />, 'Bibliothek mischen', () => { b.dispatch({ type: 'shuffle', playerId: b.meId }); onClose() })}
+          {!b.remote && item(<RotateCcw size={17} />, 'Alles enttappen', () => { b.dispatch({ type: 'untapAll', playerId: b.meId }); onClose() })}
           {item(<ListOrdered size={17} />, 'Spielverlauf', () => { onClose(); onLog() })}
+          {!b.remote && !b.state.finished && item(ctrl.paused ? <Play size={17} /> : <Pause size={17} />, ctrl.paused ? 'KI weiterlaufen lassen' : 'KI anhalten', () => { ctrl.setPaused(!ctrl.paused); onClose() })}
+          {!b.metrics.isMobile && item(<Keyboard size={17} />, 'Tastenkürzel ansehen & ändern', () => { onClose(); onKeys() })}
           {item(<HelpCircle size={17} />, 'Steuerung & Hilfe', () => { onClose(); onHelp() })}
         </div>
+        {!b.remote && <div className="rounded-2xl bg-white/[.03] px-3 py-1 ring-1 ring-line">
+          <Toggle
+            checked={s.manualMode}
+            onChange={(v) => s.set({ manualMode: v })}
+            label="Manueller Modus"
+            description="Kartenmenü, Ziehen & Ablegen und Tastenkürzel auch für die Karten und Spieler der KI: Marken, tappen, duplizieren, verschieben, Kontrolle wechseln, ziehen lassen …"
+          />
+        </div>}
         <div className="rounded-2xl bg-white/[.03] p-3 ring-1 ring-line">
           <div className="mb-2 text-sm font-medium">Tempo der KI</div>
           <Segmented
@@ -415,22 +528,14 @@ function BoardInner({ ctrl }: { ctrl: GameController }) {
   const [tokens, setTokens] = useState(false)
   const [logOpen, setLogOpen] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
+  const [keysOpen, setKeysOpen] = useState(false)
   const [stackOpen, setStackOpen] = useState(false)
+  const manualMode = useSettings((x) => x.manualMode)
   const opponents = state.players.filter((p) => p.id !== meId)
   const focused = opponents.find((p) => p.id === b.focusOpponent && !p.eliminated) ?? opponents.find((p) => !p.eliminated) ?? opponents[0]
   const vars = useMemo(() => cssVars(metrics, opponents.length), [metrics, opponents.length])
 
-  // Ctrl+Z
-  useEffect(() => {
-    const on = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
-        e.preventDefault()
-        ctrl.undo()
-      }
-    }
-    window.addEventListener('keydown', on)
-    return () => window.removeEventListener('keydown', on)
-  }, [ctrl])
+  useBoardHotkeys(ctrl)
 
   const getTargets = useCallback(
     (p: DragPayload) => {
@@ -458,15 +563,21 @@ function BoardInner({ ctrl }: { ctrl: GameController }) {
       for (const o of opts) {
         if ((o.kind === 'cast' || o.kind === 'activate') && o.requirements?.[0]) o.requirements[0].legal.forEach((t) => m.set(refId(t), 'play'))
       }
-      if (card.owner === meId || card.controller === meId) {
+      if (canEditCard(state, meId, card.id, manualMode)) {
         const add = (id: string) => !m.has(id) && m.set(id, 'manual')
-        for (const z of ['graveyard', 'exile', 'library', 'hand'] as const) if (card.zone !== z) add(`zone:${z}:${meId}`)
-        if (card.zone !== 'battlefield') add(`zone:battlefield:${meId}`)
-        if (card.isCommander && card.zone !== 'command') add(`zone:command:${meId}`)
+        // zones always belong to the card's owner
+        for (const z of ['graveyard', 'exile', 'library', 'hand'] as const) if (card.zone !== z) add(`zone:${z}:${card.owner}`)
+        if (card.isCommander && card.zone !== 'command') add(`zone:command:${card.owner}`)
+        // battlefields: put it into play for / hand control to that player
+        for (const p of state.players) {
+          if (p.eliminated) continue
+          if (card.zone === 'battlefield' && p.id === card.controller) continue
+          if (p.id === meId || canEditPlayer(state, meId, p.id, manualMode)) add(`zone:battlefield:${p.id}`)
+        }
       }
       return m
     },
-    [state, b.playable, b.myDecision, meId],
+    [state, b.playable, b.myDecision, meId, manualMode],
   )
 
   const onDrop = useCallback(
@@ -476,7 +587,7 @@ function BoardInner({ ctrl }: { ctrl: GameController }) {
       if (!card) return
       const opts = b.playable[card.id] ?? []
       const d = b.myDecision
-      const [kind, zone] = target.split(':')
+      const [kind, zone, zonePlayer] = target.split(':')
       const rp = b.remote ? state.remote?.prompt : null
       if (b.remote && rp && !rp.priority && rp.selectable.includes(`card:${card.id}`) && (kind === 'player' || kind === 'card')) {
         const ref = refFromId(target)
@@ -509,12 +620,24 @@ function BoardInner({ ctrl }: { ctrl: GameController }) {
         return
       }
       if (kind === 'zone') {
+        if (zone === 'battlefield' && zonePlayer && zonePlayer !== meId) {
+          // manual: into play for another player, or hand over control
+          b.dispatch({ type: 'moveCard', playerId: meId, cardId: card.id, to: 'battlefield', toPlayer: zonePlayer })
+          return
+        }
         if (zone === 'battlefield') {
-          if (card.zone === 'battlefield') return
+          if (card.zone === 'battlefield') {
+            if (card.controller !== meId) b.dispatch({ type: 'moveCard', playerId: meId, cardId: card.id, to: 'battlefield', toPlayer: meId })
+            return
+          }
           const plays = opts.filter((o) => o.kind === 'land' || o.kind === 'cast')
           // several ways to play it (two-faced land, modal DFC, alternative costs) → let the player pick
           if (plays.length > 1 && at) {
             b.openMenu({ cardId: card.id, x: at.x, y: at.y })
+            return
+          }
+          if (card.owner !== meId && card.controller !== meId) {
+            b.dispatch({ type: 'moveCard', playerId: meId, cardId: card.id, to: 'battlefield', toPlayer: meId })
             return
           }
           const play = plays[0]
@@ -524,7 +647,7 @@ function BoardInner({ ctrl }: { ctrl: GameController }) {
           }
           toast.info(`${cardName(state, card.id)} kann gerade nicht gespielt werden.`, {
             label: 'Trotzdem ablegen',
-            onClick: () => b.dispatch({ type: 'moveCard', playerId: meId, cardId: card.id, to: 'battlefield' }),
+            onClick: () => b.dispatch({ type: 'moveCard', playerId: meId, cardId: card.id, to: 'battlefield', toPlayer: meId }),
           })
           return
         }
@@ -551,7 +674,19 @@ function BoardInner({ ctrl }: { ctrl: GameController }) {
       <ZoneViewer />
       <DecisionLayer />
       <SpotlightLayer decisionOpen={!!b.myDecision && DIALOG_DECISIONS.has(b.myDecision.kind)} isMobile={metrics.isMobile} />
-      <GameMenu open={menuOpen} onClose={() => setMenuOpen(false)} onTokens={() => setTokens(true)} onLog={() => setLogOpen(true)} onHelp={() => setHelpOpen(true)} />
+      <GameMenu open={menuOpen} onClose={() => setMenuOpen(false)} onTokens={() => setTokens(true)} onLog={() => setLogOpen(true)} onHelp={() => setHelpOpen(true)} onKeys={() => setKeysOpen(true)} ctrl={ctrl} />
+      <Sheet open={keysOpen} onClose={() => setKeysOpen(false)} title="Tastenkürzel">
+        <HotkeyEditor />
+      </Sheet>
+      <CombatPreviewPanel />
+      {ctrl.paused && !state.finished && (
+        <button
+          onClick={() => ctrl.setPaused(false)}
+          className="glass fixed bottom-[calc(env(safe-area-inset-bottom)+12px)] left-1/2 z-[66] flex -translate-x-1/2 items-center gap-2 rounded-full border border-gold/40 px-4 py-2 text-sm font-medium text-gold-2 shadow-xl"
+        >
+          <Pause size={15} /> KI angehalten – weiter
+        </button>
+      )}
       <TokenDialog open={tokens} onClose={() => setTokens(false)} />
       <Sheet open={logOpen} onClose={() => setLogOpen(false)} title="Spielverlauf">
         <GameLog className="max-h-[70dvh]" limit={300} />

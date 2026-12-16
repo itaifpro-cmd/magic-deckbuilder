@@ -7,7 +7,8 @@ import type {
   CardId, Decision, GameAction, GameState, PlayOption, PlayableMap, PlayerId, PlayerState, TargetRef, TargetRequirement, ZoneName,
 } from '@/engine/types'
 import { toast } from '@/components/ui/toast'
-import { blockOptionsOf, attackTargetsOf, cardName, playableOf, refId } from '../engineSafe'
+import type { CombatPreview } from '@/engine'
+import { blockOptionsOf, attackTargetsOf, cardName, combatPreviewOf, playableOf, refId } from '../engineSafe'
 import type { RemoteControls } from '@/forge/useForgeController'
 
 export interface Targeting {
@@ -64,6 +65,8 @@ interface BoardCtxValue {
   toggleBlock: (blockerId: CardId, attackerId?: CardId) => void
   blockSelect: CardId | null
   setBlockSelect: (id: CardId | null) => void
+  /** what the combat damage would do right now (drafts included) */
+  combatPreview: CombatPreview | null
   // plays
   startPlay: (cardId: CardId, option: PlayOption, preTarget?: TargetRef) => void
   /** default action for a click on a card; returns true if something happened */
@@ -148,6 +151,17 @@ export function BoardProvider({
   }, [hasPriority, targeting])
 
   const remotePrompt = remote ? state.remote?.prompt ?? null : null
+  const combatPreview = useMemo(
+    () =>
+      combatPreviewOf(
+        state,
+        meId,
+        myDecision?.kind === 'declareAttackers' ? attackDraft : null,
+        myDecision?.kind === 'declareBlockers' ? blockDraft : null,
+      ),
+    [state, meId, myDecision?.kind, attackDraft, blockDraft],
+  )
+
   const legalTargetIds = useMemo(() => {
     if (!targeting) return new Set<string>(remotePrompt?.selectable ?? [])
     const req = targeting.requirements[targeting.index]
@@ -475,6 +489,7 @@ export function BoardProvider({
     toggleBlock,
     blockSelect,
     setBlockSelect,
+    combatPreview,
     startPlay,
     clickCard,
     selected,

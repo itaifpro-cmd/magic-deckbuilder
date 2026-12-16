@@ -1,6 +1,6 @@
 /**
  * "Kartenbilder": which artwork cards show where no favourite print applies – the standard print,
- * a special frame (full art, borderless, showcase, extended art) – and the slideshow through a card's
+ * or the best version (full art, borderless, extended art in the card's usual look) – and the slideshow through a card's
  * artworks. Saved in the settings, so it works everywhere cards appear (search, discover, lists …).
  */
 import { useEffect, useRef, useState } from 'react'
@@ -10,17 +10,17 @@ import { useSettings } from '@/store/settings'
 
 export const ART_STYLE_OPTIONS = [
   { value: 'standard', label: 'Standard', hint: 'Der normale Druck jeder Karte' },
-  { value: 'special', label: 'Besondere Rahmen', hint: 'Full Art, randlos, Showcase oder Extended Art – wenn es einen gibt' },
+  { value: 'special', label: 'Beste Version', hint: 'Full Art, randlos oder Extended Art – wenn es sie gibt. Ohne Showcase, Secret Lair & Co., die anders aussehen' },
 ] as const
 
 export const SLIDESHOW_SPEEDS = [3, 6, 10, 20]
 
 export function artModeLabel(style: 'standard' | 'special', slideshow: boolean): string {
-  const base = style === 'special' ? 'Besonders' : 'Standard'
+  const base = style === 'special' ? 'Beste Version' : 'Standard'
   return slideshow ? `${base} · Dia-Show` : base
 }
 
-export function ArtModeMenu({ className, small = false }: { className?: string; small?: boolean }) {
+export function ArtModeMenu({ className, small = false, align = 'auto' }: { className?: string; small?: boolean; /** where the menu opens: 'right' for buttons at the right edge */ align?: 'auto' | 'right' }) {
   const style = useSettings((s) => s.artStyle) ?? 'standard'
   const slideshow = useSettings((s) => s.artSlideshow) ?? false
   const seconds = useSettings((s) => s.slideshowSeconds) ?? 6
@@ -60,7 +60,7 @@ export function ArtModeMenu({ className, small = false }: { className?: string; 
         <ChevronDown size={14} className={clsx('transition', open && 'rotate-180')} />
       </button>
       {open && (
-        <div className="absolute right-0 z-50 mt-2 w-72 rounded-xl border border-white/10 bg-surface-2 p-1.5 shadow-2xl sm:left-0 sm:right-auto">
+        <div className={clsx('absolute right-0 z-50 mt-2 w-72 rounded-xl border border-white/10 bg-surface-2 p-1.5 shadow-2xl', align === 'auto' && 'sm:left-0 sm:right-auto')}>
           {ART_STYLE_OPTIONS.map((o) => (
             <button
               key={o.value}
@@ -84,7 +84,7 @@ export function ArtModeMenu({ className, small = false }: { className?: string; 
             </span>
             <span>
               <span className="block text-sm font-medium">Dia-Show</span>
-              <span className="block text-xs text-muted">{style === 'special' ? 'Wechselt durch die besonderen Drucke (sonst durch alle Artworks)' : 'Wechselt durch alle Artworks der Karte'}</span>
+              <span className="block text-xs text-muted">{style === 'special' ? 'Wechselt durch die besten Versionen (sonst durch alle Artworks)' : 'Wechselt durch alle Artworks der Karte'}</span>
             </span>
           </button>
           {slideshow && (
@@ -102,7 +102,7 @@ export function ArtModeMenu({ className, small = false }: { className?: string; 
               ))}
             </div>
           )}
-          <p className="px-2.5 pb-1.5 pt-1 text-[11px] leading-snug text-muted">Lieblingsdrucke gehen immer vor. In Franchise-Suchen gilt das nur für Drucke aus dem Franchise.</p>
+          <p className="px-2.5 pb-1.5 pt-1 text-[11px] leading-snug text-muted">Lieblingsdrucke gehen immer vor, in deinen Decks auch selbst ausgewählte Drucke. In Franchise-Suchen gilt das nur für Drucke aus dem Franchise.</p>
         </div>
       )}
     </div>

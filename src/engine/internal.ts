@@ -24,6 +24,16 @@ export interface TriggerEvent {
   activator?: PlayerId
   /** BecomesTarget: the targeting object is a spell */
   spell?: boolean
+  /** AttackersDeclared: all attackers with their attack targets */
+  attackers?: { cardId: CardId; target: TargetRef }[]
+  /** AttackerBlocked: the creatures blocking it */
+  blockers?: CardId[]
+  /** Drawn: how many cards this player has drawn this turn, including this one */
+  drawNumber?: number
+  /** SpellCast: how many spells the activator has cast this turn, including this one */
+  castNumber?: number
+  /** SpellCast: targets of the spell */
+  targets?: TargetRef[]
   /** DamageBatch: all damage dealt simultaneously */
   hits?: { sourceId?: CardId; target: TargetRef; amount: number }[]
 }
@@ -122,6 +132,8 @@ export interface EngineInternal {
   windowActions: number
   /** per player spells cast this turn */
   spellsThisTurn: Record<PlayerId, number>
+  /** per player cards drawn this turn */
+  drawsThisTurn?: Record<PlayerId, number>
   /** temporary control changes to revert at cleanup */
   controlUntilEot: { cardId: CardId; owner: PlayerId }[]
   /** game start timestamp */

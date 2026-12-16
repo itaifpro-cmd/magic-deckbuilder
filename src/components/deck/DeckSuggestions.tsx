@@ -15,7 +15,7 @@ import { useAsync } from '@/hooks/useAsync'
 import { commanderCardLists, getCommanderPageForDeck, EDHREC_BRACKETS, type EdhrecListCard } from '@/lib/edhrec'
 import { getCardById } from '@/lib/scryfall'
 import { cardStatusOf, normName } from '@/lib/cardStatus'
-import { bracketInfo, combosCompletedBy, useBracketLists, type useDeckBracket } from '@/lib/bracket'
+import { bracketInfo, combosCompletedBy, isFastManaGameChanger, useBracketLists, type useDeckBracket } from '@/lib/bracket'
 import { isBasicLand, useDecks, type Board, type Deck, type DeckCard } from '@/store/decks'
 import { InView, ListCardTile } from '@/pages/discover/shared'
 import { ArtScope } from '@/components/cards/artDisplay'
@@ -99,13 +99,16 @@ function Body({ deck, names, bracket, onJump }: { deck: Deck; names: string[]; b
 
   /** reason why adding a card would lift the deck above `target` */
   const breaks = (name: string, comboWith: string[]): string | undefined => {
-    if (target >= 4) return undefined
+    if (target >= 5) return undefined
     const n = normName(name)
+    const { gcLimit, fastManaLimit } = bracketInfo(target)
     const gc = bracket.signals.gameChangers.length
-    if (cardStatusOf(name) === 'gc' && gc + 1 > bracketInfo(target).gcLimit) return target <= 2 ? 'Game Changer' : `wäre Game Changer Nr. ${gc + 1}`
+    const isGc = cardStatusOf(name) === 'gc'
+    if (isGc && gc + 1 > gcLimit) return target <= 2 ? 'Game Changer' : `wäre Game Changer Nr. ${gc + 1}`
+    if (isGc && isFastManaGameChanger(name) && bracket.signals.fastMana.length + 1 > fastManaLimit) return fastManaLimit ? `wäre Fast Mana Nr. ${bracket.signals.fastMana.length + 1}` : 'Fast Mana (erst ab Bracket 4)'
     if (lists.mld.has(n)) return 'Massen-Landzerstörung'
-    if (lists.turns.has(n) && bracket.signals.extraTurns.length + 1 >= 3) return 'zu viele Extra-Züge'
-    if (comboWith.length) return '2-Karten-Combo'
+    if (target <= 3 && lists.turns.has(n) && bracket.signals.extraTurns.length + 1 >= 3) return 'zu viele Extra-Züge'
+    if (target <= 3 && comboWith.length) return '2-Karten-Combo'
     return undefined
   }
 

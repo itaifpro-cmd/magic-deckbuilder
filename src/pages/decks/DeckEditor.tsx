@@ -16,6 +16,7 @@ import { toast } from '@/components/ui/toast'
 import { ColorBar, ColorPips } from '@/components/cards/ColorPips'
 import { SetIcon } from '@/components/cards/SetIcon'
 import { DeckCardTile } from '@/components/deck/DeckCardTile'
+import { ArtModeMenu } from '@/components/search/ArtModeMenu'
 import { GROUP_LABELS, SORT_LABELS, groupCards, sortCards, type GroupMode, type SortMode } from '@/components/deck/grouping'
 import { deckWarnings } from '@/components/deck/validation'
 import { DeckTools } from '@/components/deck/DeckTools'
@@ -116,15 +117,16 @@ function Editor({ deck }: { deck: Deck }) {
   const ci = deckColorIdentity(deck)
   const ciSet = new Set(ci)
   const count = deckCount(deck)
-  const warnings = useMemo(() => deckWarnings(deck), [deck])
+  // re-evaluate Game Changer / banned marks when the live lists arrive
+  const statusAt = useCardStatus((s) => s.updatedAt)
+  const warnings = useMemo(() => deckWarnings(deck), [deck, statusAt])
   const bracket = useDeckBracket(deck)
-  useCardStatus((s) => s.updatedAt)
   const gcCards = useMemo(() => {
     const out: { card: DeckCard; board: Board }[] = []
     for (const [b, l] of [['commander', deck.commanders], ['main', deck.cards]] as [Board, DeckCard[]][])
       for (const c of l) if (cardStatusOf(c.name, undefined, { gameChanger: c.gameChanger, legal: c.legal }) === 'gc' && !out.some((o) => o.card.name === c.name)) out.push({ card: c, board: b })
     return out
-  }, [deck.commanders, deck.cards])
+  }, [deck.commanders, deck.cards, statusAt])
   /** Scroll (animated) to a card in the deck and flash it. */
   const jumpTo = (c: DeckCard, b?: Board) => {
     const target = b ?? (deck.commanders.some((x) => x.id === c.id) ? 'commander' : (['main', 'side', 'maybe'] as Board[]).find((x) => boardList(deck, x).some((y) => y.id === c.id)) ?? 'main')
@@ -320,7 +322,7 @@ function Editor({ deck }: { deck: Deck }) {
             <div className="font-medium">
               {gcCards.length ? `${gcCards.length} Game Changer im Deck` : 'Keine Game Changer im Deck'}
               <span className="ml-2 text-xs font-normal text-muted">
-                {gcCards.length === 0 ? 'passt zu Bracket 1–2' : gcCards.length <= 3 ? 'bis 3 erlaubt in Bracket 3' : 'mehr als 3 → Bracket 4'} ·{' '}
+                {gcCards.length === 0 ? 'passt zu Bracket 1–2' : gcCards.length <= 3 ? 'bis 3 erlaubt in Bracket 3 (ohne Fast Mana)' : gcCards.length <= 6 ? 'bis 6 erlaubt in Bracket 4' : 'mehr als 6 → Bracket 5'} ·{' '}
                 <button type="button" onClick={() => setBracketOpen(true)} className="underline decoration-dotted hover:text-ink">Bracket-Details</button> ·{' '}
                 <Link to="/gamechangers" className="underline decoration-dotted hover:text-ink">offizielle Liste</Link>
               </span>
@@ -404,6 +406,7 @@ function Editor({ deck }: { deck: Deck }) {
               </Button>
             </span>
           </div>
+          <ArtModeMenu small align="right" />
         </div>
       </div>
 

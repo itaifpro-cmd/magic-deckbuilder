@@ -250,6 +250,7 @@ export function castSpell(s: GameState, pid: PlayerId, cid: CardId, opts: PlayOp
   moveCard(s, cid, 'stack', { cause: 'cast', silent: true })
   const c = s.cards[cid]
   c.castFace = info.face
+  c.cast = { by: pid, from: info.fromZone, kicked: opts.alternative === 'kicker' || undefined }
   if (opts.alternative === 'flashback') c.exileOnLeave = true
   const flat = Object.values(targetMap).flat()
   const name = cardName(s, cid)
@@ -282,7 +283,7 @@ export function castSpell(s: GameState, pid: PlayerId, cid: CardId, opts: PlayOp
   ii.spellsThisTurn[pid] = (ii.spellsThisTurn[pid] ?? 0) + 1
   const st = s.stats[pid]
   if (st) st.spellsCast++
-  fireEvent(s, { mode: 'SpellCast', cardId: cid, playerId: pid, activator: pid })
+  fireEvent(s, { mode: 'SpellCast', cardId: cid, playerId: pid, activator: pid, castNumber: ii.spellsThisTurn[pid], targets: flat })
   fireTargeted(s, item)
   s.priorityPlayerId = pid
   s.passed = []

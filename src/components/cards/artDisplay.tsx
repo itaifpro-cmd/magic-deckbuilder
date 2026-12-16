@@ -176,3 +176,11 @@ export function useAltArt(name: string, printId: string | undefined, enabled: bo
   const first = style === 'special' ? special?.[0] : undefined
   return first && first.id !== printId ? first : undefined
 }
+
+/**
+ * Places that normally show the exact print (decks, precons) follow the "Kartenbilder" setting only
+ * when it asks for something other than the standard print – then a favourite print goes first, as everywhere.
+ */
+export function useStyledArt(): boolean {
+  return useSettings((s) => s.artStyle === 'special' || !!s.artSlideshow)
+}
