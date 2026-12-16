@@ -1,8 +1,8 @@
 # Builds the Forge server (forge-server/Dockerfile) and deploys it to Cloud Run. Runs nightly so new
 # cards and rule fixes from Forge arrive on their own; a running game is never cut off: the deploy
 # waits until no game is running.
-# One-time setup: forge-server/cloudrun/setup.sh in Google Cloud Shell, then the repository variable
-# FORGE_CLOUD_RUN=true. The app finds the server through the variable VITE_FORGE_URL (firebase.yml).
+# One-time setup: forge-server/cloudrun/setup.sh in Google Cloud Shell (done for the default project).
+# Repository variable FORGE_CLOUD_RUN=false switches the workflow off.
 name: Forge server (Cloud Run)
 
 on:
@@ -29,7 +29,7 @@ env:
 
 jobs:
   deploy:
-    if: vars.FORGE_CLOUD_RUN == 'true'
+    if: vars.FORGE_CLOUD_RUN != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 330
     steps:
