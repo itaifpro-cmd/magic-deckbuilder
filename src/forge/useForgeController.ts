@@ -43,6 +43,7 @@ export function useForgeController(id: string): GameController & { remote: Remot
   useEffect(() => {
     if (!meta || session) return
     const s = new ForgeSession()
+    s.tokenSource = idToken
     s.gameId = meta.gameId
     registerSession(id, s)
     setSession(s)

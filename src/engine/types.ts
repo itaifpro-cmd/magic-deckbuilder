@@ -506,7 +506,7 @@ export interface RemoteInfo {
   /** card characteristics as the remote engine computed them */
   views: Record<CardId, CardView>
   /** connection state shown on the board */
-  status: 'connecting' | 'starting' | 'running' | 'over' | 'closed' | 'error'
+  status: 'connecting' | 'starting' | 'running' | 'reconnecting' | 'over' | 'closed' | 'error'
   error?: string | null
 }
 

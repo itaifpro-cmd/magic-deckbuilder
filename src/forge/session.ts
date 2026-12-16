@@ -6,7 +6,7 @@
 import type { ClientMsg, FEvent, FPrompt, FProps, FRequest, ServerMsg } from './protocol'
 import { forgeUrl } from './config'
 
-export type SessionStatus = 'connecting' | 'starting' | 'running' | 'over' | 'closed' | 'error'
+export type SessionStatus = 'connecting' | 'starting' | 'running' | 'reconnecting' | 'over' | 'closed' | 'error'
 
 export interface LogLine {
   id: number
@@ -16,6 +16,9 @@ export interface LogLine {
 }
 
 type Listener = () => void
+
+/** attempts with growing pauses (1 s … 15 s), about 2 minutes in all */
+const MAX_RETRIES = 12
 
 export class ForgeSession {
   status: SessionStatus = 'connecting'
@@ -49,6 +52,10 @@ export class ForgeSession {
   private logId = 0
   private waiters: { test: (m: ServerMsg) => boolean; resolve: (m: ServerMsg) => void; reject: (e: Error) => void }[] = []
   private intentionalClose = false
+  /** fresh sign-in token for reconnects (Firebase tokens expire after an hour) */
+  tokenSource: (() => Promise<string | null>) | null = null
+  private retryTimer: number | undefined
+  private retries = 0
 
   subscribe(fn: Listener): () => void {
     this.listeners.add(fn)
@@ -70,7 +77,7 @@ export class ForgeSession {
     const url = forgeUrl()
     if (!url) return Promise.reject(new Error('Kein Forge-Server eingerichtet.'))
     this.intentionalClose = false
-    this.status = this.gameId ? 'connecting' : 'starting'
+    if (this.status !== 'reconnecting') this.status = this.gameId ? 'connecting' : 'starting'
     this.changed()
     return new Promise((resolve, reject) => {
       let ws: WebSocket
@@ -86,7 +93,7 @@ export class ForgeSession {
         resolve()
       }
       ws.onerror = () => {
-        if (this.status === 'connecting' || this.status === 'starting') reject(new Error('Der Forge-Server ist nicht erreichbar.'))
+        if (this.status === 'connecting' || this.status === 'starting' || this.status === 'reconnecting') reject(new Error('Der Forge-Server ist nicht erreichbar.'))
       }
       ws.onclose = () => {
         if (this.ws !== ws) return
@@ -94,8 +101,14 @@ export class ForgeSession {
         const err = new Error(this.error ?? 'Verbindung zum Forge-Server getrennt.')
         for (const w of this.waiters.splice(0)) w.reject(err)
         if (!this.intentionalClose && this.status !== 'over' && this.status !== 'closed') {
-          this.status = 'error'
-          this.error ??= 'Verbindung zum Forge-Server getrennt.'
+          // a running game survives a dropped connection on the server (hosts cut long connections,
+          // phones switch networks): reattach on our own
+          if (this.gameId && (this.status === 'running' || this.status === 'reconnecting') && this.retries < MAX_RETRIES) {
+            this.scheduleReconnect()
+          } else {
+            this.status = 'error'
+            this.error ??= 'Verbindung zum Forge-Server getrennt.'
+          }
         }
         this.changed()
       }
@@ -109,6 +122,34 @@ export class ForgeSession {
         this.receive(msg)
       }
     })
+  }
+
+  private scheduleReconnect() {
+    this.status = 'reconnecting'
+    const delay = Math.min(1000 * 2 ** this.retries, 15_000)
+    this.retries++
+    window.clearTimeout(this.retryTimer)
+    this.retryTimer = window.setTimeout(() => void this.reconnect(), delay)
+  }
+
+  private async reconnect() {
+    if (this.intentionalClose || this.status !== 'reconnecting' || !this.gameId) return
+    try {
+      const token = this.tokenSource ? await this.tokenSource() : null
+      await this.connect(token)
+      this.status = 'reconnecting'
+      this.send({ t: 'gw.resume', gameId: this.gameId })
+    } catch {
+      // onclose of the failed socket schedules the next try; a socket that never opened may not close
+      if (!this.ws && this.status === 'reconnecting') {
+        if (this.retries < MAX_RETRIES) this.scheduleReconnect()
+        else {
+          this.status = 'error'
+          this.error = 'Verbindung zum Forge-Server getrennt.'
+        }
+        this.changed()
+      }
+    }
   }
 
   get connected() {
@@ -141,6 +182,7 @@ export class ForgeSession {
 
   close(endGame: boolean) {
     this.intentionalClose = true
+    window.clearTimeout(this.retryTimer)
     if (endGame) this.send({ t: 'gw.end' })
     this.ws?.close()
     this.ws = null
@@ -187,10 +229,14 @@ export class ForgeSession {
         this.gameId = String(msg.gameId)
         if (this.status !== 'over') this.status = 'running'
         this.error = null
+        this.retries = 0
         break
       case 'gw.error':
         this.error = String(msg.message ?? 'Fehler')
-        if (this.status !== 'running') this.status = 'error'
+        if (this.status !== 'running') {
+          this.status = 'error'
+          this.intentionalClose = true
+        }
         for (const w of this.waiters.splice(0)) w.reject(new Error(this.error))
         break
       case 'gw.closed':

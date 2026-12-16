@@ -63,24 +63,22 @@ Gedacht für einen kleinen Linux-Server mit Docker, z. B. Oracle Cloud „Always
 - Forge schickt jedem Spieler auch verdeckte Informationen (z. B. Bibliotheken der Gegner). Gegen die KI ist das egal, bei Partien gegen Menschen könnte man so schummeln.
 - Forge steht unter der GPL‑3.0; das Image enthält Forge unverändert.
 
-## Hosting on Oracle Cloud (Always Free)
+## Hosting on Cloud Run (Google Cloud, same project as Firebase)
 
-`deploy/` holds everything for one Ubuntu VM (made for Oracle's free Ampere A1 machine, 4 OCPU / 24 GB):
-Forge and the gateway in Docker, Caddy in front with an automatic Let's Encrypt certificate for
-`<ip-with-dashes>.sslip.io` (no domain of your own needed), and a nightly systemd timer that rebuilds the
-image with the latest Forge and switches over once no game is running.
+The server runs as the Cloud Run service `forge` (europe-west1) in the Firebase project. Cloud Run only
+bills while a game is connected and scales to zero otherwise; the monthly free tier covers roughly
+15–25 hours of play with the chosen size (2 vCPU, 6 GiB, up to 4 games at a time).
 
-1. Create an instance: Ubuntu 24.04, shape VM.Standard.A1.Flex (4 OCPU, 24 GB), with a public IP.
-2. In the instance's subnet → Security List, add ingress rules for TCP 80 and 443 from 0.0.0.0/0.
-3. Over SSH (or Cloud Shell), run:
+- One-time setup (project on the Blaze plan): run `cloudrun/setup.sh` in Google Cloud Shell. It enables
+  the APIs, creates the image repository (keeps the 3 newest images), a deploy account for GitHub
+  (keyless, Workload Identity Federation, only this repository), a runtime account without rights and a
+  budget alert.
+- Then set the repository variable `FORGE_CLOUD_RUN=true`. `.github/workflows/forge-server.yml` builds the
+  image with the latest Forge every night (and on changes to `forge-server/`), waits until no game is
+  running and deploys. Its summary shows the address for the app.
+- Set that address as the repository variable `VITE_FORGE_URL` (`wss://forge-….run.app/play`); the next
+  Firebase deploy of `main` uses it.
 
-   ```bash
-   curl -fsSL https://raw.githubusercontent.com/itaifpro-cmd/magic-deckbuilder/main/forge-server/deploy/install.sh | sudo bash
-   ```
-
-   (`BRANCH=…` picks another branch; `DOMAIN=…` uses your own domain.) The script ends with the address for
-   the app, `wss://<host>/play`.
-4. Set it as the GitHub Actions variable `VITE_FORGE_URL`; the next deploy of `main` uses it.
-
-Running `install.sh` again updates the setup. Logs: `cd /opt/commandzone/forge-server/deploy && sudo docker compose logs -f`.
-The gateway only accepts the app's origins and signed-in Firebase users (`FIREBASE_PROJECT_ID`, `ALLOWED_ORIGINS`).
+Cloud Run ends a connection after 60 minutes at the latest; the app then reattaches to its game on its
+own (`ForgeSession` reconnects with growing pauses and sends `gw.resume`). The service has at most one
+instance, so a reconnect always reaches the process that holds the game.

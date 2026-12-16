@@ -335,6 +335,19 @@ function GameMenu({ open, onClose, onTokens, onLog, onHelp }: { open: boolean; o
 }
 
 /** Forge's question, when it is answered on the board (choose attackers, targets, pay costs …). */
+function ReconnectBar() {
+  const b = useBoard()
+  if (!b.remote || b.state.remote?.status !== 'reconnecting') return null
+  return (
+    <div className="pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top)+12px)] z-[210] flex justify-center px-3">
+      <div data-testid="forge-reconnect" className="glass flex items-center gap-3 rounded-2xl border border-white/15 px-4 py-2.5 text-sm">
+        <span className="h-3 w-3 shrink-0 animate-spin rounded-full border-2 border-gold border-t-transparent" />
+        Verbindung wird wiederhergestellt …
+      </div>
+    </div>
+  )
+}
+
 function RemotePromptBar() {
   const b = useBoard()
   const rp = b.remote ? b.state.remote?.prompt : null
@@ -533,6 +546,7 @@ function BoardInner({ ctrl }: { ctrl: GameController }) {
       <TurnBanner />
       <TargetingBar />
       <RemotePromptBar />
+      <ReconnectBar />
       <BoardMenu />
       <ZoneViewer />
       <DecisionLayer />

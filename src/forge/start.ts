@@ -49,6 +49,7 @@ export async function startForgeGame(setup: LobbySetup, onProgress?: (p: StartPr
   const ordered = [seats[humanIdx], ...seats.filter((_, i) => i !== humanIdx)]
 
   const session = new ForgeSession()
+  session.tokenSource = idToken
   const step = (label: string, done: number) => onProgress?.({ done, total: 10, label })
   step('Verbinde mit dem Forge-Server …', 0)
   await session.connect(await idToken())
