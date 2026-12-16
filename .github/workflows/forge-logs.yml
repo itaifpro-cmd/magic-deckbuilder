@@ -31,20 +31,5 @@ jobs:
       - name: Logs (last 6 hours, oldest first)
         run: |
           gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.service_name="forge"' \
-            --project "$PROJECT_ID" --freshness 1h --limit 600 --order desc \
+            --project "$PROJECT_ID" --freshness 1h --limit 1000 --order desc \
             --format 'value(timestamp,severity,resource.labels.revision_name,textPayload,jsonPayload.message,httpRequest.status,httpRequest.latency,httpRequest.requestUrl)' | tac
-      - name: Same image, same size (2 CPU, 6 GB) on this runner – one game
-        if: always()
-        run: |
-          IMAGE=$(gcloud run services describe forge --region "$REGION" --format 'value(spec.template.spec.containers[0].image)')
-          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
-          docker run -d --name forge -e DEBUG_FORGE=1 --cpus 2 --memory 6g -p 8080:8080 "$IMAGE"
-          sleep 3
-          (cd forge-server/gateway && npm ci --omit=dev --silent)
-          cp forge-server/cloudrun/smoke.mjs forge-server/gateway/
-                    echo "=== decks with the cards whose scripts changed on master"
-          node forge-server/gateway/smoke.mjs ws://127.0.0.1:8080/play forge-server/cloudrun/decks-test.json || true
-          docker stats --no-stream forge
-          docker logs forge > forge.log 2>&1
-          echo "=== exceptions (without missing translations)"
-          awk '/MissingResourceException|INVALID PROPERTY/{skip=1; next} /^\[forge|^forge>|^20[0-9][0-9]-/{skip=0} !skip' forge.log | grep -v '^forge>' | grep -iE -A25 'exception|error|caused by' | head -250
