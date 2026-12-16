@@ -333,18 +333,20 @@ export type GameAction =
   /** Drag an attacker onto a player/planeswalker during the declare attackers decision. */
   | { type: 'toggleAttacker'; playerId: PlayerId; cardId: CardId; target?: TargetRef }
   | { type: 'toggleBlocker'; playerId: PlayerId; blockerId: CardId; attackerId?: CardId }
-  // manual / sandbox actions – always allowed for the human on their own objects
+  // manual / sandbox actions – the human may use them on every object (opponents' included)
   | { type: 'moveCard'; playerId: PlayerId; cardId: CardId; to: ZoneName; toPlayer?: PlayerId; position?: 'top' | 'bottom' | 'random'; tapped?: boolean }
   | { type: 'setTapped'; playerId: PlayerId; cardId: CardId; tapped: boolean }
   | { type: 'adjustLife'; playerId: PlayerId; target: PlayerId; delta: number }
   | { type: 'adjustCounter'; playerId: PlayerId; cardId?: CardId; target?: PlayerId; counter: string; delta: number }
   | { type: 'adjustCommanderDamage'; playerId: PlayerId; target: PlayerId; commanderId: CardId; delta: number }
-  | { type: 'createToken'; playerId: PlayerId; name: string; power?: number; toughness?: number; types?: string; colors?: Color[]; keywords?: string[]; count?: number; image?: CardImages }
-  | { type: 'draw'; playerId: PlayerId; count: number }
-  | { type: 'shuffle'; playerId: PlayerId }
+  | { type: 'createToken'; playerId: PlayerId; controller?: PlayerId; name: string; power?: number; toughness?: number; types?: string; colors?: Color[]; keywords?: string[]; count?: number; image?: CardImages }
+  | { type: 'draw'; playerId: PlayerId; count: number; target?: PlayerId }
+  | { type: 'shuffle'; playerId: PlayerId; target?: PlayerId }
+  /** Token copy of a card (same rules text and abilities) for the card's controller. */
+  | { type: 'duplicate'; playerId: PlayerId; cardId: CardId; count?: number }
   | { type: 'transform'; playerId: PlayerId; cardId: CardId }
   | { type: 'setNote'; playerId: PlayerId; cardId: CardId; note: string }
-  | { type: 'untapAll'; playerId: PlayerId }
+  | { type: 'untapAll'; playerId: PlayerId; target?: PlayerId }
   | { type: 'concede'; playerId: PlayerId }
 
 export interface ActionResult {

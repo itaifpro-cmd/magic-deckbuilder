@@ -9,6 +9,26 @@ import { activateAbility, castSpell, playLand } from './play'
 import { answerDecision, passPriority } from './turn'
 import { tapSourceForMana } from './mana'
 import { defaultAttackTarget } from './combat'
+import { copyTokenDef } from './tokens'
+
+/** A human may run manual actions for AI players too (other humans act for themselves). */
+function mayActFor(s: GameState, actorId: string, pid: string): boolean {
+  if (pid === actorId) return true
+  const isHuman = (id: string) => !!s.players.find((x) => x.id === id)?.isHuman
+  return isHuman(actorId) && !isHuman(pid)
+}
+
+/** Manual (sandbox) actions: own objects, and as a human also the AI players' objects. */
+function mayManipulate(s: GameState, actorId: string, card: { owner: string; controller: string }): boolean {
+  return mayActFor(s, actorId, card.owner) || mayActFor(s, actorId, card.controller)
+}
+
+/** Player a manual action is aimed at (defaults to the actor). */
+function targetPlayer(s: GameState, actorId: string, target?: string) {
+  const t = s.players.find((x) => x.id === (target ?? actorId))
+  if (!t || t.eliminated || !mayActFor(s, actorId, t.id)) return null
+  return t
+}
 
 export function applyActionInner(s: GameState, a: GameAction): { error?: string } {
   if (s.finished && a.type !== 'setNote') return { error: 'Die Partie ist beendet.' }
@@ -78,7 +98,7 @@ export function applyActionInner(s: GameState, a: GameAction): { error?: string 
     case 'moveCard': {
       const c = s.cards[a.cardId]
       if (!c) return { error: 'Unbekannte Karte.' }
-      if (c.owner !== a.playerId && c.controller !== a.playerId) return { error: 'Nur eigene Karten können verschoben werden.' }
+      if (!mayManipulate(s, a.playerId, c)) return { error: 'Nur eigene Karten können verschoben werden.' }
       if (a.to === 'stack') return { error: 'Karten können nicht direkt auf den Stapel gelegt werden.' }
       if (c.zone === 'stack') {
         s.stack = s.stack.filter((x) => !(x.kind === 'spell' && x.sourceId === a.cardId))
@@ -92,14 +112,15 @@ export function applyActionInner(s: GameState, a: GameAction): { error?: string 
         if (a.tapped !== undefined) setTapped(s, a.cardId, a.tapped)
         return {}
       }
-      moveCard(s, a.cardId, a.to, { position: a.position, tapped: a.tapped, controller: a.to === 'battlefield' ? a.toPlayer ?? a.playerId : undefined, cause: 'manual', noCommanderReplacement: true })
+      const ctrl = a.toPlayer ?? (c.owner === a.playerId || c.controller === a.playerId ? a.playerId : c.owner)
+      moveCard(s, a.cardId, a.to, { position: a.position, tapped: a.tapped, controller: a.to === 'battlefield' ? ctrl : undefined, cause: 'manual', noCommanderReplacement: true })
       if (from !== 'hand' || a.to !== 'battlefield' || !s.cards[a.cardId].isToken) log(s, `${playerName(s, a.playerId)}: ${cardName(s, a.cardId)} (${zoneLabel(from)} → ${zoneLabel(a.to)}) – manuell.`, 'zone', a.playerId, [a.cardId])
       return {}
     }
     case 'setTapped': {
       const c = s.cards[a.cardId]
       if (!c || c.zone !== 'battlefield') return { error: 'Die Karte ist nicht auf dem Schlachtfeld.' }
-      if (c.controller !== a.playerId) return { error: 'Nur eigene bleibende Karten.' }
+      if (!mayManipulate(s, a.playerId, { owner: c.controller, controller: c.controller })) return { error: 'Nur eigene bleibende Karten.' }
       setTapped(s, a.cardId, a.tapped)
       return {}
     }
@@ -178,23 +199,42 @@ export function applyActionInner(s: GameState, a: GameAction): { error?: string 
         },
         isToken: true,
       }
-      const ids = createTokens(s, a.playerId, def, count, { noReplacement: true })
-      log(s, `${p.name} erschafft ${ids.length}× ${a.name} (manuell).`, 'zone', a.playerId, ids.slice(0, 5))
+      const owner = targetPlayer(s, a.playerId, a.controller)
+      if (!owner) return { error: 'Unbekannter Spieler.' }
+      const ids = createTokens(s, owner.id, def, count, { noReplacement: true })
+      log(s, `${owner.name} erschafft ${ids.length}× ${a.name} (manuell).`, 'zone', owner.id, ids.slice(0, 5))
+      return {}
+    }
+    case 'duplicate': {
+      const c = s.cards[a.cardId]
+      if (!c) return { error: 'Unbekannte Karte.' }
+      if (!mayManipulate(s, a.playerId, c)) return { error: 'Nur eigene Karten.' }
+      const base = defOf(s, a.cardId)
+      const def = base.key.startsWith('copy:') ? base : copyTokenDef(base)
+      const ctrl = c.zone === 'battlefield' ? c.controller : c.owner
+      const ids = createTokens(s, ctrl, def, Math.max(1, Math.min(a.count ?? 1, 20)), { noReplacement: true })
+      if (c.transformed) for (const id of ids) s.cards[id].transformed = true
+      log(s, `${playerName(s, ctrl)} erhält ${ids.length > 1 ? `${ids.length} Kopien` : 'eine Kopie'} von ${cardName(s, a.cardId)} (manuell).`, 'zone', ctrl, ids.slice(0, 5))
       return {}
     }
     case 'draw': {
-      const n = drawCards(s, a.playerId, Math.max(1, Math.min(a.count, 20)))
-      log(s, `${p.name} zieht ${n} Karte${n === 1 ? '' : 'n'} (manuell).`, 'info', a.playerId)
+      const t = targetPlayer(s, a.playerId, a.target)
+      if (!t) return { error: 'Unbekannter Spieler.' }
+      const n = drawCards(s, t.id, Math.max(1, Math.min(a.count, 20)))
+      log(s, `${t.name} zieht ${n} Karte${n === 1 ? '' : 'n'} (manuell).`, 'info', t.id)
       return {}
     }
-    case 'shuffle':
-      shuffleLibrary(s, a.playerId)
-      log(s, `${p.name} mischt die Bibliothek.`, 'info', a.playerId)
+    case 'shuffle': {
+      const t = targetPlayer(s, a.playerId, a.target)
+      if (!t) return { error: 'Unbekannter Spieler.' }
+      shuffleLibrary(s, t.id)
+      log(s, `${t.name} mischt die Bibliothek.`, 'info', t.id)
       return {}
+    }
     case 'transform': {
       const c = s.cards[a.cardId]
       if (!c) return { error: 'Unbekannte Karte.' }
-      if (c.controller !== a.playerId && c.owner !== a.playerId) return { error: 'Nur eigene Karten.' }
+      if (!mayManipulate(s, a.playerId, c)) return { error: 'Nur eigene Karten.' }
       if (!defOf(s, a.cardId).back) return { error: 'Diese Karte hat keine Rückseite.' }
       c.transformed = !c.transformed
       log(s, `${cardName(s, a.cardId)} wird umgedreht.`, 'info', a.playerId, [a.cardId])
@@ -206,10 +246,13 @@ export function applyActionInner(s: GameState, a: GameAction): { error?: string 
       c.note = a.note || undefined
       return {}
     }
-    case 'untapAll':
-      for (const id of s.battlefield) if (s.cards[id].controller === a.playerId) setTapped(s, id, false)
-      log(s, `${p.name} enttappt alles (manuell).`, 'info', a.playerId)
+    case 'untapAll': {
+      const t = targetPlayer(s, a.playerId, a.target)
+      if (!t) return { error: 'Unbekannter Spieler.' }
+      for (const id of s.battlefield) if (s.cards[id].controller === t.id) setTapped(s, id, false)
+      log(s, `${t.name} enttappt alles (manuell).`, 'info', t.id)
       return {}
+    }
     case 'concede':
       if (s.pending?.playerId === a.playerId) s.pending = null
       if (ii.pendingPlay?.playerId === a.playerId) ii.pendingPlay = undefined

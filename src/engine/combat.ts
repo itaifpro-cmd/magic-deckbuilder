@@ -264,3 +264,108 @@ export function clearCombat(s: GameState): void {
   s.combat = null
   internal(s).blockedAttackers = undefined
 }
+
+// ------------------------------------------------------------------ preview
+
+export interface CombatPreview {
+  /** creatures, planeswalkers and battles that would be dealt damage */
+  cards: Record<CardId, { damage: number; dies: boolean }>
+  /** players whose life / poison / commander damage would change */
+  players: Record<PlayerId, { lifeBefore: number; lifeAfter: number; poison: number; dies: boolean; why?: string }>
+}
+
+/**
+ * Outcome of the combat damage for the given attackers/blockers, computed on a throwaway copy of the
+ * state (first strike, trample, deathtouch, lifelink, infect, commander damage …). Combat tricks and
+ * triggers are not taken into account. Call it on a mutable draft – the caller discards the result.
+ */
+export function previewCombatOn(
+  s: GameState,
+  attackers: { cardId: CardId; target: TargetRef }[],
+  blockers: { blockerId: CardId; attackerId: CardId }[],
+  firstStrikeDone = false,
+): CombatPreview {
+  const before = new Map(s.players.map((p) => [p.id, { life: p.life, poison: p.poison, cmd: { ...p.commanderDamage } }]))
+  const tracked = new Set<CardId>()
+  for (const a of attackers) {
+    tracked.add(a.cardId)
+    if (a.target.kind === 'card') tracked.add(a.target.id)
+  }
+  for (const b of blockers) tracked.add(b.blockerId)
+  s.combat = { attackers: attackers.map((a) => ({ ...a })), blockers: blockers.map((b) => ({ ...b })), blocksDeclared: [], firstStrikeDone }
+  internal(s).blockedAttackers = [...new Set(blockers.map((b) => b.attackerId))]
+
+  const lethal = (id: CardId): boolean => {
+    const c = s.cards[id]
+    if (!c || c.zone !== 'battlefield') return false
+    const ch = characteristics(s, id)
+    if (ch.types.includes('Creature')) {
+      const t = ch.toughness ?? 0
+      if (t <= 0) return true
+      if (ch.kw.has('indestructible')) return false
+      return c.damage >= t || (!!c.damagedByDeathtouch && c.damage > 0)
+    }
+    if (ch.types.includes('Planeswalker')) return (c.counters.loyalty ?? 0) <= 0
+    if (ch.types.includes('Battle')) return c.counters.defense !== undefined && c.counters.defense <= 0
+    return false
+  }
+  const dead = new Set<CardId>()
+  const sweep = () => {
+    for (const id of tracked) {
+      if (!dead.has(id) && lethal(id)) {
+        dead.add(id)
+        s.cards[id].zone = 'graveyard' // only for the following damage step
+      }
+    }
+  }
+  const damageTaken = new Map<CardId, number>()
+  const record = () => {
+    for (const id of tracked) {
+      const c = s.cards[id]
+      if (!c) continue
+      const ch = characteristics(s, id)
+      let dmg = c.damage
+      if (ch.types.includes('Planeswalker') && !ch.types.includes('Creature')) dmg = 0
+      damageTaken.set(id, dmg)
+    }
+  }
+  const startDamage = new Map([...tracked].map((id) => [id, s.cards[id]?.damage ?? 0]))
+  const startCounters = new Map([...tracked].map((id) => [id, { ...(s.cards[id]?.counters ?? {}) }]))
+  if (!firstStrikeDone && combatHasFirstStrike(s)) {
+    combatDamage(s, true)
+    sweep()
+  }
+  combatDamage(s, false)
+  record()
+  sweep()
+
+  const cards: CombatPreview['cards'] = {}
+  for (const id of tracked) {
+    const c = s.cards[id]
+    if (!c) continue
+    const c0 = startCounters.get(id) ?? {}
+    const dmg =
+      (damageTaken.get(id) ?? 0) -
+      (startDamage.get(id) ?? 0) +
+      ((c.counters['-1/-1'] ?? 0) - (c0['-1/-1'] ?? 0)) +
+      ((c0.loyalty ?? 0) - (c.counters.loyalty ?? 0)) +
+      ((c0.defense ?? 0) - (c.counters.defense ?? 0))
+    if (dmg > 0 || dead.has(id)) cards[id] = { damage: Math.max(0, dmg), dies: dead.has(id) }
+  }
+  const players: CombatPreview['players'] = {}
+  for (const p of s.players) {
+    const b = before.get(p.id)!
+    if (p.eliminated) continue
+    const cmdChanged = Object.keys(p.commanderDamage).some((k) => p.commanderDamage[k] !== (b.cmd[k] ?? 0))
+    if (p.life === b.life && p.poison === b.poison && !cmdChanged) continue
+    let why: string | undefined
+    if (p.life <= 0) why = 'keine Lebenspunkte'
+    else if (p.poison >= 10) why = '10 Giftmarken'
+    else {
+      const cmd = Object.entries(p.commanderDamage).find(([, n]) => n >= s.rules.commanderDamageLimit)
+      if (cmd) why = `${s.rules.commanderDamageLimit} Commanderschaden von ${cardName(s, cmd[0])}`
+    }
+    players[p.id] = { lifeBefore: b.life, lifeAfter: p.life, poison: p.poison, dies: !!why, why }
+  }
+  return { cards, players }
+}

@@ -7,13 +7,17 @@ import { createPortal } from 'react-dom'
 import { motion } from 'motion/react'
 import { clsx } from 'clsx'
 import {
-  ArrowDownToLine, ArrowUpToLine, Ban, Copy, ExternalLink, Eye, Hand as HandIcon, Heart, Minus, Plus, RefreshCw, RotateCw, Shuffle, Skull,
-  Sparkles, StickyNote, Swords, Crown, Layers, Droplet, Undo2,
+  ArrowDownToLine, ArrowRightLeft, ArrowUpToLine, Ban, Copy, ExternalLink, Eye, Hand as HandIcon, Hash, Heart, Minus, Plus, RefreshCw, RotateCw, Shuffle, Skull,
+  Sparkles, StickyNote, Swords, Crown, Layers, Droplet, Undo2, Wrench,
 } from 'lucide-react'
-import type { CardId, GameAction, PlayerId, ZoneName } from '@/engine/types'
+import type { CardId, PlayerId, ZoneName } from '@/engine/types'
+import { toast } from '@/components/ui/toast'
+import { useSettings } from '@/store/settings'
+import { formatCombo, hotkeyMap } from '../hotkeys'
+import { useManualActions } from './manual'
 import { Sheet } from '@/components/ui/Sheet'
 import { cardLinks } from '@/lib/links'
-import { cardImageOf, cardName, defOf, imagesOf, viewOf } from '../engineSafe'
+import { cardImageOf, cardName, defOf, viewOf } from '../engineSafe'
 import { useBoard } from './context'
 
 interface Item {
@@ -23,6 +27,8 @@ interface Item {
   href?: string
   tone?: 'gold' | 'danger'
   hint?: string
+  /** keyboard shortcut shown on the right */
+  kbd?: string
 }
 interface Group {
   title?: string
@@ -31,18 +37,22 @@ interface Group {
 
 function useCardGroups(cardId: CardId, close: () => void): Group[] {
   const b = useBoard()
+  const m = useManualActions()
+  const keys = useSettings((x) => x.hotkeys)
   const { state, meId } = b
   const card = state.cards[cardId]
   const def = defOf(state, cardId)
   const view = card?.zone === 'battlefield' ? viewOf(state, cardId) : null
   return useMemo(() => {
     if (!card || !def) return []
+    const map = hotkeyMap(keys ?? {})
     const groups: Group[] = []
-    const mine = card.owner === meId || card.controller === meId
-    const act = (a: GameAction) => () => {
-      b.dispatch(a)
+    const editable = m.canEdit(cardId)
+    const run = (id: string) => () => {
       close()
+      m.runCard(id, cardId)
     }
+    const it = (id: string, label: string, icon: ReactNode): Item => ({ label, icon, onClick: run(id), kbd: formatCombo(map[id]) })
     const opts = b.playable[cardId] ?? []
     if (opts.length) {
       groups.push({
@@ -62,59 +72,43 @@ function useCardGroups(cardId: CardId, close: () => void): Group[] {
     if (b.myDecision?.kind === 'declareAttackers' && b.myDecision.candidates.includes(cardId)) {
       groups.push({ items: [{ label: b.attackDraft.some((a) => a.cardId === cardId) ? 'Nicht angreifen' : 'Angreifen', icon: <Swords size={15} />, onClick: () => { b.toggleAttack(cardId); close() } }] })
     }
-    if (mine) {
-      const move = (to: ZoneName, position?: 'top' | 'bottom') => act({ type: 'moveCard', playerId: meId, cardId, to, position })
+    if (editable) {
       const items: Item[] = []
       if (card.zone === 'battlefield') {
-        items.push({ label: card.tapped ? 'Enttappen' : 'Tappen', icon: <RotateCw size={15} />, onClick: act({ type: 'setTapped', playerId: meId, cardId, tapped: !card.tapped }) })
-        if (view?.isCreature) {
-          items.push({ label: '+1/+1-Marke', icon: <Plus size={15} />, onClick: act({ type: 'adjustCounter', playerId: meId, cardId, counter: '+1/+1', delta: 1 }) })
-          if ((card.counters['+1/+1'] ?? 0) > 0) items.push({ label: '+1/+1-Marke entfernen', icon: <Minus size={15} />, onClick: act({ type: 'adjustCounter', playerId: meId, cardId, counter: '+1/+1', delta: -1 }) })
+        items.push(it('tap', card.tapped ? 'Enttappen' : 'Tappen', <RotateCw size={15} />))
+        if (view?.isCreature || card.counters['+1/+1']) {
+          items.push(it('plusCounter', '+1/+1-Marke', <Plus size={15} />))
+          if ((card.counters['+1/+1'] ?? 0) > 0) items.push(it('plusCounterRemove', '+1/+1-Marke entfernen', <Minus size={15} />))
+          items.push(it('minusCounter', '−1/−1-Marke', <Minus size={15} />))
+          if ((card.counters['-1/-1'] ?? 0) > 0) items.push(it('minusCounterRemove', '−1/−1-Marke entfernen', <Plus size={15} />))
         }
         if (view?.isPlaneswalker) {
-          items.push({ label: 'Loyalität +1', icon: <Plus size={15} />, onClick: act({ type: 'adjustCounter', playerId: meId, cardId, counter: 'loyalty', delta: 1 }) })
-          items.push({ label: 'Loyalität −1', icon: <Minus size={15} />, onClick: act({ type: 'adjustCounter', playerId: meId, cardId, counter: 'loyalty', delta: -1 }) })
+          items.push(it('loyaltyUp', 'Loyalität +1', <Plus size={15} />))
+          items.push(it('loyaltyDown', 'Loyalität −1', <Minus size={15} />))
         }
-        for (const k of Object.keys(card.counters).filter((k) => !['+1/+1', 'loyalty'].includes(k) && card.counters[k])) {
-          items.push({ label: `${k}-Marke +1`, icon: <Plus size={15} />, onClick: act({ type: 'adjustCounter', playerId: meId, cardId, counter: k, delta: 1 }) })
-          items.push({ label: `${k}-Marke −1`, icon: <Minus size={15} />, onClick: act({ type: 'adjustCounter', playerId: meId, cardId, counter: k, delta: -1 }) })
+        for (const k of Object.keys(card.counters).filter((k) => !['+1/+1', '-1/-1', 'loyalty'].includes(k) && card.counters[k])) {
+          items.push({ label: `${k}-Marke +1`, icon: <Plus size={15} />, onClick: () => { close(); b.dispatch({ type: 'adjustCounter', playerId: meId, cardId, counter: k, delta: 1 }) } })
+          items.push({ label: `${k}-Marke −1`, icon: <Minus size={15} />, onClick: () => { close(); b.dispatch({ type: 'adjustCounter', playerId: meId, cardId, counter: k, delta: -1 }) } })
         }
-        items.push({
-          label: 'Token-Kopie erstellen',
-          icon: <Copy size={15} />,
-          onClick: act({
-            type: 'createToken',
-            playerId: meId,
-            name: def.name,
-            power: def.power != null ? parseInt(def.power) || 0 : undefined,
-            toughness: def.toughness != null ? parseInt(def.toughness) || 0 : undefined,
-            types: def.typeLine,
-            colors: def.colors,
-            keywords: def.keywords,
-            image: imagesOf(b.state, cardId).front ?? def.image,
-          }),
-        })
+        items.push(it('otherCounter', 'Andere Marke …', <Hash size={15} />))
+        if (card.controller !== meId) items.push(it('control', 'Kontrolle übernehmen', <ArrowRightLeft size={15} />))
+        else if (card.owner !== meId) items.push(it('control', 'Kontrolle zurückgeben', <ArrowRightLeft size={15} />))
       }
-      if (def.back) items.push({ label: 'Transformieren', icon: <RefreshCw size={15} />, onClick: act({ type: 'transform', playerId: meId, cardId }) })
-      items.push({
-        label: card.note ? 'Notiz ändern' : 'Notiz',
-        icon: <StickyNote size={15} />,
-        onClick: () => {
-          close()
-          const note = window.prompt('Notiz für diese Karte', card.note ?? '')
-          if (note != null) b.dispatch({ type: 'setNote', playerId: meId, cardId, note })
-        },
-      })
-      if (items.length) groups.push({ title: 'Aktionen', items })
+      items.push(it('duplicate', 'Duplizieren (Token-Kopie)', <Copy size={15} />))
+      if (def.back) items.push(it('transform', 'Transformieren', <RefreshCw size={15} />))
+      items.push(it('note', card.note ? 'Notiz ändern' : 'Notiz', <StickyNote size={15} />))
+      groups.push({ title: card.controller === meId || card.owner === meId ? 'Aktionen' : 'Aktionen (manuell)', items })
       const moves: Item[] = []
-      if (card.zone !== 'battlefield') moves.push({ label: 'Aufs Schlachtfeld (ohne Kosten)', icon: <Layers size={15} />, onClick: move('battlefield') })
-      if (card.zone !== 'hand') moves.push({ label: 'Auf die Hand', icon: <HandIcon size={15} />, onClick: move('hand') })
-      if (card.zone !== 'graveyard') moves.push({ label: card.zone === 'hand' ? 'Abwerfen' : 'Auf den Friedhof', icon: <Skull size={15} />, onClick: move('graveyard') })
-      if (card.zone !== 'exile') moves.push({ label: 'Ins Exil', icon: <Ban size={15} />, onClick: move('exile') })
-      moves.push({ label: 'Oben auf die Bibliothek', icon: <ArrowUpToLine size={15} />, onClick: move('library', 'top') })
-      moves.push({ label: 'Unter die Bibliothek', icon: <ArrowDownToLine size={15} />, onClick: move('library', 'bottom') })
-      if (card.isCommander && card.zone !== 'command') moves.push({ label: 'In die Kommandozone', icon: <Crown size={15} />, onClick: move('command') })
+      if (card.zone !== 'battlefield') moves.push(it('toBattlefield', 'Aufs Schlachtfeld (ohne Kosten)', <Layers size={15} />))
+      if (card.zone !== 'hand') moves.push(it('toHand', 'Auf die Hand', <HandIcon size={15} />))
+      if (card.zone !== 'graveyard') moves.push(it('toGraveyard', card.zone === 'hand' ? 'Abwerfen' : 'Auf den Friedhof', <Skull size={15} />))
+      if (card.zone !== 'exile') moves.push(it('toExile', 'Ins Exil', <Ban size={15} />))
+      moves.push(it('toLibraryTop', 'Oben auf die Bibliothek', <ArrowUpToLine size={15} />))
+      moves.push(it('toLibraryBottom', 'Unter die Bibliothek', <ArrowDownToLine size={15} />))
+      if (card.isCommander && card.zone !== 'command') moves.push(it('toCommand', 'In die Kommandozone', <Crown size={15} />))
       groups.push({ title: 'Verschieben', items: moves })
+    } else if (!m.manualMode) {
+      groups.push({ items: [{ label: 'Manuellen Modus einschalten', hint: 'fremde Karten ändern', icon: <Wrench size={15} />, onClick: () => { useSettings.getState().set({ manualMode: true }); toast.info('Manueller Modus an') } }] })
     }
     groups.push({
       title: 'Quellen',
@@ -123,28 +117,47 @@ function useCardGroups(cardId: CardId, close: () => void): Group[] {
         .map((l) => ({ label: `Auf ${l.label} öffnen`, icon: <ExternalLink size={15} />, href: l.url })),
     })
     return groups
-  }, [card, def, view, b, cardId, meId, close])
+  }, [card, def, view, b, m, keys, cardId, meId, close])
 }
 
 function usePlayerGroups(playerId: PlayerId, close: () => void): Group[] {
   const b = useBoard()
+  const m = useManualActions()
+  const keys = useSettings((x) => x.hotkeys)
   const { state, meId } = b
   const p = state.players.find((x) => x.id === playerId)
   if (!p) return []
+  const map = hotkeyMap(keys ?? {})
   const life = (delta: number) => () => b.dispatch({ type: 'adjustLife', playerId: meId, target: playerId, delta })
   const groups: Group[] = [
     {
       title: `${p.name} – Leben ${p.life}`,
       items: [
-        { label: '+1 Leben', icon: <Heart size={15} />, onClick: life(1) },
-        { label: '−1 Leben', icon: <Minus size={15} />, onClick: life(-1) },
+        { label: '+1 Leben', icon: <Heart size={15} />, onClick: life(1), kbd: formatCombo(map.lifeUp) },
+        { label: '−1 Leben', icon: <Minus size={15} />, onClick: life(-1), kbd: formatCombo(map.lifeDown) },
         { label: '+5 Leben', icon: <Heart size={15} />, onClick: life(5) },
         { label: '−5 Leben', icon: <Minus size={15} />, onClick: life(-5) },
-        { label: 'Giftmarke +1', icon: <Droplet size={15} />, onClick: () => b.dispatch({ type: 'adjustCounter', playerId: meId, target: playerId, counter: 'poison', delta: 1 }) },
+        { label: 'Giftmarke +1', icon: <Droplet size={15} />, onClick: () => b.dispatch({ type: 'adjustCounter', playerId: meId, target: playerId, counter: 'poison', delta: 1 }), kbd: formatCombo(map.poison) },
+        ...(p.poison > 0 ? [{ label: 'Giftmarke −1', icon: <Undo2 size={15} />, onClick: () => b.dispatch({ type: 'adjustCounter', playerId: meId, target: playerId, counter: 'poison', delta: -1 }) }] : []),
       ],
     },
   ]
-  const cmdDmg = Object.entries(p.commanderDamage).filter(([, v]) => v > 0)
+  if (m.canEditPlayer(playerId)) {
+    const act = (id: string) => () => {
+      m.runPlayer(id, playerId)
+      close()
+    }
+    groups.push({
+      title: playerId === meId ? 'Manuell' : 'Manuell (für die KI)',
+      items: [
+        { label: 'Karte ziehen', icon: <HandIcon size={15} />, onClick: act('draw'), kbd: formatCombo(map.draw) },
+        { label: 'Alles enttappen', icon: <RotateCw size={15} />, onClick: act('untapAll'), kbd: formatCombo(map.untapAll) },
+        { label: 'Bibliothek mischen', icon: <Shuffle size={15} />, onClick: act('shuffle') },
+        { label: 'Bibliothek ansehen', icon: <Eye size={15} />, onClick: () => { b.setZoneView({ zone: 'library', playerId }); close() } },
+        ...(playerId !== meId ? [{ label: 'Hand ansehen', icon: <Eye size={15} />, onClick: () => { b.setZoneView({ zone: 'hand', playerId }); close() } }] : []),
+      ],
+    })
+  }
   const opponentsCommanders = state.players.filter((x) => x.id !== playerId).flatMap((x) => x.commanderIds)
   if (opponentsCommanders.length) {
     groups.push({
@@ -155,18 +168,16 @@ function usePlayerGroups(playerId: PlayerId, close: () => void): Group[] {
       ]),
     })
   }
-  void cmdDmg
-  void close
   return groups
 }
 
 function useZoneGroups(zone: ZoneName, playerId: PlayerId, close: () => void): Group[] {
   const b = useBoard()
-  const mine = playerId === b.meId
+  const m = useManualActions()
   const items: Item[] = []
-  if (zone === 'library' && mine) {
-    items.push({ label: 'Karte ziehen', icon: <HandIcon size={15} />, onClick: () => { b.dispatch({ type: 'draw', playerId: b.meId, count: 1 }); close() } })
-    items.push({ label: 'Mischen', icon: <Shuffle size={15} />, onClick: () => { b.dispatch({ type: 'shuffle', playerId: b.meId }); close() } })
+  if (zone === 'library' && m.canEditPlayer(playerId)) {
+    items.push({ label: 'Karte ziehen', icon: <HandIcon size={15} />, onClick: () => { m.runPlayer('draw', playerId); close() } })
+    items.push({ label: 'Mischen', icon: <Shuffle size={15} />, onClick: () => { m.runPlayer('shuffle', playerId); close() } })
     items.push({ label: 'Bibliothek durchsuchen', icon: <Eye size={15} />, onClick: () => { b.setZoneView({ zone, playerId }); close() } })
   } else {
     items.push({ label: 'Ansehen', icon: <Eye size={15} />, onClick: () => { b.setZoneView({ zone, playerId }); close() } })
@@ -199,6 +210,7 @@ function MenuBody({ groups, header }: { groups: Group[]; header?: ReactNode }) {
                 {it.icon}
                 <span className="flex-1">{it.label}</span>
                 {it.hint && <span className="text-xs text-muted">{it.hint}</span>}
+                {it.kbd && it.kbd !== '–' && <kbd className="rounded-md bg-white/8 px-1.5 font-sans text-[10px] font-semibold text-muted ring-1 ring-line">{it.kbd}</kbd>}
               </button>
             ),
           )}

@@ -1,6 +1,10 @@
 /**
  * Runs a game: loads it, drives AI/automatic steps with pacing, applies human
- * actions, keeps undo snapshots and autosaves to IndexedDB.
+ * actions, keeps undo/redo snapshots and autosaves to IndexedDB.
+ *
+ * Undo history: before every human action (passing included) the current state is
+ * saved. Undo goes back one such decision at a time (the AI's moves in between are
+ * undone with it), Redo walks forward again until a new action is taken.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { GameAction, GameEvent, GameState, StackItem } from '@/engine/types'
@@ -12,7 +16,7 @@ import { applySafe, humanToActSafe, stepSafe } from './engineSafe'
 import { buildMatchRecord, buildMeta } from './meta'
 import { deriveSpotlights, useSpotlight, type Spotlight } from './spotlight'
 
-const MAX_UNDO = 20
+const MAX_UNDO = 100
 
 export interface GameController {
   state: GameState | null
@@ -21,7 +25,12 @@ export interface GameController {
   humanActing: string | null
   dispatch: (action: GameAction, opts?: { undoable?: boolean; silent?: boolean }) => boolean
   undo: () => void
+  redo: () => void
   canUndo: boolean
+  canRedo: boolean
+  /** AI and automatic steps stop while paused (manual corrections in peace) */
+  paused: boolean
+  setPaused: (v: boolean) => void
   /** monotonically increasing counter, bumps whenever new events arrive */
   eventTick: number
   events: GameEvent[]
@@ -31,9 +40,16 @@ export function useGameController(id: string): GameController {
   const [state, setState] = useState<GameState | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [undoCount, setUndoCount] = useState(0)
+  const [redoCount, setRedoCount] = useState(0)
+  const [paused, setPaused] = useState(false)
   const [eventsBox, setEventsBox] = useState<{ tick: number; events: GameEvent[] }>({ tick: 0, events: [] })
   const stateRef = useRef<GameState | null>(null)
   const undoStack = useRef<GameState[]>([])
+  const redoStack = useRef<GameState[]>([])
+  const syncHistory = useCallback(() => {
+    setUndoCount(undoStack.current.length)
+    setRedoCount(redoStack.current.length)
+  }, [])
   const nextDelay = useRef(0)
   const saveTimer = useRef<number | undefined>(undefined)
   const recorded = useRef(false)
@@ -86,7 +102,10 @@ export function useGameController(id: string): GameController {
     let alive = true
     recorded.current = false
     undoStack.current = []
+    redoStack.current = []
     setUndoCount(0)
+    setRedoCount(0)
+    setPaused(false)
     const load = isDemo
       ? import('./mock').then((m) => {
           const g = m.createMockGame()
@@ -124,7 +143,7 @@ export function useGameController(id: string): GameController {
 
   // automatic progress (AI turns, step transitions, triggers)
   useEffect(() => {
-    if (!state || state.finished) return
+    if (!state || state.finished || paused) return
     if (humanToActSafe(state)) return
     if (spotOn && spotBusy) return // let the announcements catch up first
     const t = window.setTimeout(() => {
@@ -162,7 +181,7 @@ export function useGameController(id: string): GameController {
     }, nextDelay.current * factor)
     nextDelay.current = 0
     return () => window.clearTimeout(t)
-  }, [state, factor, commit, spotOn, spotBusy, announce])
+  }, [state, factor, commit, spotOn, spotBusy, announce, paused])
 
   // announcements belong to this game only
   useEffect(() => {
@@ -195,7 +214,8 @@ export function useGameController(id: string): GameController {
       if (opts.undoable !== false && r.state !== s) {
         undoStack.current.push(s)
         if (undoStack.current.length > MAX_UNDO) undoStack.current.shift()
-        setUndoCount(undoStack.current.length)
+        redoStack.current = []
+        syncHistory()
       }
       setError(null)
       const spots = announce(s, r.state, r.state.events)
@@ -203,19 +223,34 @@ export function useGameController(id: string): GameController {
       commit(r.state)
       return true
     },
-    [commit, announce],
+    [commit, announce, syncHistory],
   )
 
   const undo = useCallback(() => {
     const prev = undoStack.current.pop()
-    setUndoCount(undoStack.current.length)
     if (!prev) return
+    const cur = stateRef.current
+    if (cur) redoStack.current.push(cur)
+    syncHistory()
     nextDelay.current = 0
     setError(null)
     useSpotlight.getState().clear()
     commit(prev, [])
-    toast.info('Rückgängig gemacht')
-  }, [commit])
+    toast.status('undo', `Rückgängig – noch ${undoStack.current.length} Schritt${undoStack.current.length === 1 ? '' : 'e'} zurück möglich`)
+  }, [commit, syncHistory])
+
+  const redo = useCallback(() => {
+    const next = redoStack.current.pop()
+    if (!next) return
+    const cur = stateRef.current
+    if (cur) undoStack.current.push(cur)
+    syncHistory()
+    nextDelay.current = 0
+    setError(null)
+    useSpotlight.getState().clear()
+    commit(next, [])
+    toast.status('undo', `Wiederhergestellt – noch ${redoStack.current.length} Schritt${redoStack.current.length === 1 ? '' : 'e'} vor möglich`)
+  }, [commit, syncHistory])
 
   // dev-only handle for end-to-end tests / debugging in the console
   useEffect(() => {
@@ -229,7 +264,11 @@ export function useGameController(id: string): GameController {
     humanActing: state ? humanToActSafe(state) : null,
     dispatch,
     undo,
+    redo,
     canUndo: undoCount > 0,
+    canRedo: redoCount > 0,
+    paused,
+    setPaused,
     eventTick: eventsBox.tick,
     events: eventsBox.events,
   }

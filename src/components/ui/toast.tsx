@@ -8,6 +8,8 @@ interface Toast {
   text: ReactNode
   kind: 'success' | 'info' | 'error'
   action?: { label: string; onClick: () => void }
+  /** a new toast with the same key replaces the old one (status messages) */
+  key?: string
 }
 
 interface ToastState {
@@ -21,7 +23,7 @@ export const useToasts = create<ToastState>((set, get) => ({
   toasts: [],
   push: (t, ms = 2600) => {
     const id = ++n
-    set((s) => ({ toasts: [...s.toasts.slice(-3), { ...t, id }] }))
+    set((s) => ({ toasts: [...s.toasts.filter((x) => !t.key || x.key !== t.key).slice(-3), { ...t, id }] }))
     window.setTimeout(() => get().dismiss(id), ms)
   },
   dismiss: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
@@ -31,6 +33,8 @@ export const toast = {
   success: (text: ReactNode, action?: Toast['action']) => useToasts.getState().push({ text, kind: 'success', action }, action ? 5000 : 2600),
   info: (text: ReactNode, action?: Toast['action']) => useToasts.getState().push({ text, kind: 'info', action }, action ? 5000 : 2600),
   error: (text: ReactNode) => useToasts.getState().push({ text, kind: 'error' }, 4200),
+  /** Short status that replaces the previous one with the same key instead of stacking. */
+  status: (key: string, text: ReactNode) => useToasts.getState().push({ text, kind: 'info', key }, 1600),
 }
 
 export function Toaster() {

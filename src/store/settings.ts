@@ -35,6 +35,10 @@ export interface Settings {
   slideshowSeconds: number
   /** Card search: which parts of a card the free text looks at (name, rules text, type …) */
   searchFields: SearchField[]
+  /** Game: manual mode – menus, drag & drop and shortcuts work on the AI players' cards too */
+  manualMode: boolean
+  /** Game: own key bindings (action id → key, e.g. "U" or "Shift+U"); missing ids use the defaults */
+  hotkeys: Record<string, string>
 }
 
 interface SettingsState extends Settings {
@@ -61,6 +65,8 @@ export const useSettings = create<SettingsState>()(
       artStyle: 'standard',
       artSlideshow: false,
       slideshowSeconds: 6,
+      manualMode: true,
+      hotkeys: {},
       set: (patch) => set(patch),
     }),
     { name: 'mf-settings', version: 1 },

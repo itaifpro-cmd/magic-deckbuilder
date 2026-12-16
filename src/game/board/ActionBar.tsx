@@ -71,8 +71,8 @@ function usePrimary(): Primary {
     return { label: who && !who.isHuman ? `${who.name} ist dran…` : 'Warte…', disabled: true, tone: 'muted' }
   }
 
-  const pass = () => b.dispatch({ type: 'pass', playerId: meId }, { undoable: false })
-  const passUntil = (until: 'endOfTurn' | 'myTurn' | 'nextStep') => b.dispatch({ type: 'passUntil', playerId: meId, until }, { undoable: false })
+  const pass = () => b.dispatch({ type: 'pass', playerId: meId })
+  const passUntil = (until: 'endOfTurn' | 'myTurn' | 'nextStep') => b.dispatch({ type: 'passUntil', playerId: meId, until })
   const secondary = [
     { label: 'Bis Zugende passen', onClick: () => passUntil('endOfTurn'), icon: <FastForward size={14} /> },
     { label: 'Bis zu meinem Zug', onClick: () => passUntil('myTurn'), icon: <SkipForward size={14} /> },

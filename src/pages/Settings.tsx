@@ -30,6 +30,7 @@ import { Page, PageTitle } from '@/components/layout/AppShell'
 import { AccountPanel } from '@/components/account/Account'
 import { Button } from '@/components/ui/Button'
 import { Segmented, Spinner, TextInput, Toggle } from '@/components/ui/controls'
+import { HotkeyEditor } from '@/game/HotkeyEditor'
 import { Sheet } from '@/components/ui/Sheet'
 import { confirmDialog } from '@/components/ui/confirm'
 import { toast } from '@/components/ui/toast'
@@ -534,6 +535,18 @@ function GameSection({ flash }: { flash: string | null }) {
         <Toggle checked={s.showHints} onChange={(v) => s.set({ showHints: v })} label="Hinweise anzeigen" description="Tipps zu Zügen und Regeln auf dem Spielfeld" />
         <Toggle checked={s.haptics} onChange={(v) => s.set({ haptics: v })} label="Vibration" description="Kurzes Feedback auf dem Handy" />
         <Toggle checked={s.sound} onChange={(v) => s.set({ sound: v })} label="Sound" />
+        <Toggle
+          checked={s.manualMode}
+          onChange={(v) => s.set({ manualMode: v })}
+          label="Manueller Modus"
+          description="Kartenmenü, Ziehen & Ablegen und Tastenkürzel auch für die Karten und Spieler der KI"
+        />
+        <details className="group pt-3">
+          <summary className="cursor-pointer list-none text-sm font-medium">
+            Tastenkürzel <span className="text-xs font-normal text-muted">– ansehen und ändern</span>
+          </summary>
+          <HotkeyEditor className="mt-3" />
+        </details>
       </div>
     </Section>
   )

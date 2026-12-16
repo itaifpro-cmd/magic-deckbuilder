@@ -10,7 +10,7 @@ Commander-Decks bauen, Commander entdecken und **gegen KI-Gegner spielen** – a
 - **Franchise-Decks** – auf der Commander-Seite ein Deck zu 100 % aus einem Franchise bauen (das Franchise des Commanders ist vorausgewählt): die meistgespielten Karten, die es dort gibt, alle im Franchise-Druck. Suche und Empfehlungen im Editor bleiben dann im Franchise.
 - **Deckbuilder** – Karten per Drag & Drop, Statistiken, Mana-Kurve, Bracket aus den Karten erkannt (Game Changer, Landzerstörung, Extra-Züge, Combos) und einstellbar, Empfehlungen und Cut-Kandidaten, Probehand, Import und Export (Moxfield, Archidekt, Arena).
 - **Decks zeigen** – jedes Deck ist privat, per Link sichtbar oder öffentlich. Öffentliche Decks stehen unter Entdecken → Community und sind auch ohne Konto lesbar.
-- **Spielen** – Commander mit 2–4 Spielern gegen KI-Gegner mit eigener Persönlichkeit. Regeln werden automatisch angewendet, alles per Drag & Drop. Braucht ein Konto; Spielstände liegen auf dem Gerät, du kannst also jederzeit weiterspielen.
+- **Spielen** – Commander mit 2–4 Spielern gegen KI-Gegner mit eigener Persönlichkeit. Regeln werden automatisch angewendet, alles per Drag & Drop. Braucht ein Konto; Spielstände liegen auf dem Gerät, du kannst also jederzeit weiterspielen Kampfvorschau beim Angreifen und Blocken (wer stirbt, Leben danach), Rückgängig und Wiederherstellen über alle Entscheidungen, KI anhalten. Manueller Modus: Kartenmenü, Drag & Drop und Tastenkürzel (Maus über Karte, z. B. U = +1/+1-Marke, D = duplizieren; frei belegbar) auch für die Karten der KI.
 - **News & Sets** – aktuelle Meldungen, kommende Sets, Bannliste und Game Changers.
 
 ## Entwicklung

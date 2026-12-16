@@ -8,6 +8,7 @@ import { Skull, Droplet } from 'lucide-react'
 import type { PlayerState } from '@/engine/types'
 import { dropClass, useDropState } from '../dnd'
 import { useBoard } from './context'
+import { hoverHandlers } from '../hotkeys'
 
 export function initials(name: string) {
   return name
@@ -51,11 +52,13 @@ export function PlayerBadge({
   const thinking = !player.isHuman && (b.state.priorityPlayerId === player.id || b.state.pending?.playerId === player.id) && !b.state.finished
   const attackedBy = b.attackDraft.filter((a) => a.target.kind === 'player' && a.target.id === player.id).length
   const px = size === 'lg' ? 56 : size === 'md' ? 44 : 34
+  const preview = b.combatPreview?.players[player.id]
 
   return (
     <button
       type="button"
       data-drop-id={dropId}
+      {...hoverHandlers('player', player.id)}
       onClick={(e) => {
         if (isTarget) {
           e.stopPropagation()
@@ -114,6 +117,21 @@ export function PlayerBadge({
           >
             {player.life}
           </motion.span>
+          {preview && (
+            <span
+              className={clsx(
+                'flex items-center gap-0.5 whitespace-nowrap rounded-full px-1.5 text-[11px] font-bold leading-[18px] ring-1',
+                preview.dies
+                  ? 'bg-[#2a0b09] text-[#ff8a87] ring-[#ff5449]/70'
+                  : preview.lifeAfter > preview.lifeBefore
+                    ? 'bg-success/15 text-success ring-success/40'
+                    : 'bg-black/60 text-[#ffb27a] ring-[#ff9a57]/50',
+              )}
+              title={preview.dies ? `Scheidet aus: ${preview.why}` : `Nach dem Kampf: ${preview.lifeAfter} Leben${preview.poison ? `, ${preview.poison} Gift` : ''}`}
+            >
+              {preview.dies && <Skull size={11} />}→ {preview.lifeAfter}
+            </span>
+          )}
           {player.poison > 0 && (
             <span className="flex items-center gap-0.5 text-xs font-semibold text-success" title="Giftmarken">
               <Droplet size={11} />
