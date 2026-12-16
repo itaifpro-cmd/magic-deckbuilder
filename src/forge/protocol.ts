@@ -206,3 +206,4 @@ export type ClientMsg =
   | { t: 'selectPlayer'; key: number }
   | { t: 'selectStackItem'; key: number }
   | { t: 'reply'; id: number; value: unknown }
+  | { t: 'dev'; action: 'dumpGameState' | 'setupGameState'; text?: string }

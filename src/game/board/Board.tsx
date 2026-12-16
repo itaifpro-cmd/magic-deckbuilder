@@ -240,8 +240,6 @@ function TopBarButtons({ ctrl }: { ctrl: GameController }) {
   const kPause = formatCombo(useHotkey('pause'))
   const btn = 'grid h-9 w-9 place-items-center rounded-xl text-ink-2 hover:bg-white/8 hover:text-ink disabled:opacity-30'
   const full = !b.metrics.isMobile // phones: manual mode + pause live in the game menu
-  // Forge runs the game: no pause, no local history, no hand-made changes
-  if (ctrl.remote) return null
   return (
     <>
       {full && <button
@@ -256,7 +254,7 @@ function TopBarButtons({ ctrl }: { ctrl: GameController }) {
       >
         <Wrench size={17} />
       </button>}
-      {full && !b.state.finished && (
+      {full && !b.state.finished && !ctrl.remote && (
         <button
           onClick={() => ctrl.setPaused(!ctrl.paused)}
           className={clsx(btn, ctrl.paused && 'bg-gold/15 text-gold-2 ring-1 ring-gold/40 hover:text-gold-2')}
@@ -381,23 +379,23 @@ function GameMenu({ open, onClose, onTokens, onLog, onHelp, onKeys, ctrl }: { op
     <Sheet open={open} onClose={onClose} title="Spielmenü">
       <div className="space-y-4">
         <div className="space-y-0.5">
-          {!b.remote && item(<Sparkles size={17} />, 'Token erstellen', () => { onClose(); onTokens() })}
-          {!b.remote && item(<HandIcon size={17} />, 'Karte ziehen', () => { b.dispatch({ type: 'draw', playerId: b.meId, count: 1 }); onClose() })}
-          {!b.remote && item(<Shuffle size={17} />, 'Bibliothek mischen', () => { b.dispatch({ type: 'shuffle', playerId: b.meId }); onClose() })}
-          {!b.remote && item(<RotateCcw size={17} />, 'Alles enttappen', () => { b.dispatch({ type: 'untapAll', playerId: b.meId }); onClose() })}
+          {item(<Sparkles size={17} />, 'Token erstellen', () => { onClose(); onTokens() })}
+          {item(<HandIcon size={17} />, 'Karte ziehen', () => { b.dispatch({ type: 'draw', playerId: b.meId, count: 1 }); onClose() })}
+          {item(<Shuffle size={17} />, 'Bibliothek mischen', () => { b.dispatch({ type: 'shuffle', playerId: b.meId }); onClose() })}
+          {item(<RotateCcw size={17} />, 'Alles enttappen', () => { b.dispatch({ type: 'untapAll', playerId: b.meId }); onClose() })}
           {item(<ListOrdered size={17} />, 'Spielverlauf', () => { onClose(); onLog() })}
           {!b.remote && !b.state.finished && item(ctrl.paused ? <Play size={17} /> : <Pause size={17} />, ctrl.paused ? 'KI weiterlaufen lassen' : 'KI anhalten', () => { ctrl.setPaused(!ctrl.paused); onClose() })}
           {!b.metrics.isMobile && item(<Keyboard size={17} />, 'Tastenkürzel ansehen & ändern', () => { onClose(); onKeys() })}
           {item(<HelpCircle size={17} />, 'Steuerung & Hilfe', () => { onClose(); onHelp() })}
         </div>
-        {!b.remote && <div className="rounded-2xl bg-white/[.03] px-3 py-1 ring-1 ring-line">
+        <div className="rounded-2xl bg-white/[.03] px-3 py-1 ring-1 ring-line">
           <Toggle
             checked={s.manualMode}
             onChange={(v) => s.set({ manualMode: v })}
             label="Manueller Modus"
             description="Kartenmenü, Ziehen & Ablegen und Tastenkürzel auch für die Karten und Spieler der KI: Marken, tappen, duplizieren, verschieben, Kontrolle wechseln, ziehen lassen …"
           />
-        </div>}
+        </div>
         <div className="rounded-2xl bg-white/[.03] p-3 ring-1 ring-line">
           <div className="mb-2 text-sm font-medium">Tempo der KI</div>
           <Segmented
@@ -597,13 +595,8 @@ function BoardInner({ ctrl }: { ctrl: GameController }) {
         b.remote.select({ kind: 'card', id: card.id })
         return
       }
-      if (b.remote && kind === 'zone' && zone === 'battlefield' && card.zone !== 'battlefield') {
-        if (opts.length) b.startPlay(card.id, opts[0])
-        else toast.info(`${cardName(state, card.id)} kann gerade nicht gespielt werden.`)
-        return
-      }
-      if (b.remote && kind === 'zone') return
-      if (b.remote) {
+      // zones: playing a card goes to Forge, everything else is a manual move (as in our own games)
+      if (b.remote && kind !== 'zone') {
         const ref = refFromId(target)
         if (ref && opts.length) {
           b.startPlay(card.id, opts[0])

@@ -82,7 +82,11 @@ const GAME_COMMANDS = new Set([
   'selectCard', 'selectPlayer', 'selectStackItem', 'detail', 'playerDetail', 'stackMenu',
   'reply', 'useMana', 'stackYield', 'autoYieldTop', 'autoDecision', 'toggleStop', 'toggleMarker',
   'drawOffer', 'nextGame', 'say',
+  // manual changes and undo (Forge's developer tools, only for the player's own game)
+  'dev', 'setStops',
 ])
+
+const DEV_ACTIONS = new Set(['dumpGameState', 'setupGameState'])
 
 /** Forge messages the app has no use for. */
 const DROPPED = new Set(['sound', 'pictureReady', 'presence', 'formats', 'decks', 'chat', 'addresses', 'cardSets', 'netDecks'])
@@ -121,6 +125,7 @@ class Game {
       `UI_LANGUAGE=${CONFIG.language}`,
       'UI_ENABLE_SOUNDS=false',
       'UI_ENABLE_MUSIC=false',
+      'DEV_MODE_ENABLED=true',
     ].join('\n') + '\n')
     const args = [
       ...CONFIG.javaOpts,
@@ -446,6 +451,8 @@ function handleBrowser(ws) {
       game = null
       return
     }
+    // of Forge's developer tools only reading and setting the game state, as text (no files, no other cheats)
+    if (msg.t === 'dev' && !(DEV_ACTIONS.has(msg.action) && (msg.text === undefined || typeof msg.text === 'string'))) return
     if (game?.started && GAME_COMMANDS.has(msg.t)) game.send(msg)
   })
   ws.on('close', () => game?.detach(ws))
