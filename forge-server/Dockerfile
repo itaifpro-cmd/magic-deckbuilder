@@ -4,7 +4,8 @@
 # merges the current master into it, so new cards and rule fixes arrive with every build.
 # FORGE_MERGE_MASTER=false builds the branch as it is.
 
-FROM maven:3.9-eclipse-temurin-21 AS forge
+# Base images come through Google's Docker Hub mirror: Docker Hub itself refuses anonymous pulls at times.
+FROM mirror.gcr.io/library/maven:3.9-eclipse-temurin-21 AS forge
 ARG FORGE_REPO=https://github.com/Card-Forge/forge
 ARG FORGE_WEB_BRANCH=forge-gui-web
 ARG FORGE_MERGE_MASTER=true
@@ -34,9 +35,9 @@ RUN --mount=type=cache,target=/root/.m2 \
  && rm -rf /out/res/adventure /out/res/music /out/res/sound \
  && cp /forge-build.txt /out/
 
-FROM eclipse-temurin:21-jre AS jre
+FROM mirror.gcr.io/library/eclipse-temurin:21-jre AS jre
 
-FROM node:22-bookworm-slim
+FROM mirror.gcr.io/library/node:22-bookworm-slim
 ENV JAVA_HOME=/opt/java/openjdk PATH=/opt/java/openjdk/bin:$PATH \
     FORGE_HOME=/opt/forge FORGE_JAR=/opt/forge/forge-gui-web.jar PORT=8080 NODE_ENV=production
 COPY --from=jre /opt/java/openjdk /opt/java/openjdk
