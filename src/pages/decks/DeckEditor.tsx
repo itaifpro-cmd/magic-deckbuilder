@@ -26,6 +26,7 @@ import { DeckStats } from '@/components/deck/DeckStats'
 import { SampleHand } from '@/components/deck/SampleHand'
 import { DeckDetails } from '@/components/deck/DeckDetails'
 import { BracketChip, BracketSheet } from '@/components/deck/BracketPanel'
+import { PlaystylePanel } from '@/components/deck/PlaystylePanel'
 import { DeckSuggestions } from '@/components/deck/DeckSuggestions'
 import { useDeckBracket } from '@/lib/bracket'
 import { CardSearch, CARD_DRAG_MIME } from '@/components/search/CardSearch'
@@ -358,6 +359,13 @@ function Editor({ deck }: { deck: Deck }) {
             ))}
           </motion.div>
         )}
+        <PlaystylePanel
+          commanders={deck.commanders}
+          cards={deck.cards}
+          combos={bracket.signals.combosChecked ? bracket.signals.combos.length : undefined}
+          onCard={(c) => jumpTo(c)}
+          className="relative mx-auto mt-4 max-w-[1400px]"
+        />
         <ColorBar colors={ci} className="absolute inset-x-0 bottom-0 opacity-60" />
       </header>
 

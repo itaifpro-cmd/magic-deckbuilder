@@ -20,6 +20,7 @@ import { SetIcon } from '@/components/cards/SetIcon'
 import { ExternalLinks } from '@/components/ExternalLinks'
 import { PreconBoxArt } from '@/components/precons/PreconTile'
 import { groupCards } from '@/components/deck/grouping'
+import { PlaystylePanel } from '@/components/deck/PlaystylePanel'
 import { useAsync } from '@/hooks/useAsync'
 import { getPrecon, resolvePrecon, type PreconDetail as Detail, type PreconSuggestionList } from '@/lib/precons'
 import { franchiseForSet } from '@/lib/franchises'
@@ -170,6 +171,7 @@ export default function PreconDetail() {
             </div>
           </div>
         </div>
+        {r && <PlaystylePanel commanders={r.commanders} cards={r.cards} className="relative mt-6" />}
       </header>
 
       {/* ---------------- section nav */}

@@ -19,6 +19,7 @@ import { GROUP_LABELS, SORT_LABELS, groupCards, sortCards, type GroupMode, type 
 import { DeckStats } from '@/components/deck/DeckStats'
 import { SampleHand } from '@/components/deck/SampleHand'
 import { BracketChip, BracketSheet } from '@/components/deck/BracketPanel'
+import { PlaystylePanel } from '@/components/deck/PlaystylePanel'
 import { useDeckBracket } from '@/lib/bracket'
 import { cardStatusOf, useCardStatus } from '@/lib/cardStatus'
 import { deckColorIdentity, deckCount, deckPrice, type Board, type Deck, type DeckCard } from '@/store/decks'
@@ -201,6 +202,13 @@ export function DeckView({
             )}
           </motion.div>
         )}
+        <PlaystylePanel
+          commanders={deck.commanders}
+          cards={deck.cards}
+          combos={bracket.signals.combosChecked ? bracket.signals.combos.length : undefined}
+          onCard={jumpTo}
+          className="relative mx-auto mt-4 max-w-[1400px]"
+        />
         {notice && <div className="relative mx-auto mt-4 max-w-[1400px]">{notice}</div>}
         <ColorBar colors={ci} className="absolute inset-x-0 bottom-0 opacity-60" />
       </header>
