@@ -102,6 +102,7 @@ class Game {
     this.token = ''
     this.home = ''
     this.started = false
+    this.gotState = false
     this.closed = false
     this.waiters = []
     this.graceTimer = null
@@ -207,6 +208,14 @@ class Game {
       }
     }
     if (!this.started || DROPPED.has(msg.t)) return
+    if (!this.gotState) {
+      // until the table shows, nobody can answer Forge: log what it says, take its default answers
+      if (msg.t === 'state') this.gotState = true
+      else {
+        log(`game ${this.id}: before the first state: ${text.slice(0, 600)}`)
+        if (msg.t === 'request' && msg.id != null) this.send({ t: 'reply', id: msg.id, value: msg.default ?? [] })
+      }
+    }
     if (msg.t === 'gameOver') this.over = true
     this.toBrowser(text)
   }
@@ -276,9 +285,14 @@ class Game {
     if (!table?.canStart) throw new Error(`Forge kann nicht starten: ${(table?.problems ?? []).join('; ') || 'unbekannter Grund'}`)
     this.progress('Partie startet …')
     const firstState = this.waitFor((m) => m.t === 'state', 120_000, 'Partie')
+    // Forge refuses some starts with a message instead of a table
+    const refused = this.waitFor((m) => m.t === 'error' || (m.t === 'notice' && m.error), 120_000, 'Ablehnung').then(
+      (m) => { throw new Error(`Forge: ${m.message ?? m.title ?? 'Start abgelehnt'}`) },
+      () => new Promise(() => {}),
+    )
     this.started = true
     this.send({ t: 'start', spectate: false })
-    await firstState
+    await Promise.race([firstState, refused])
   }
 
   attach(ws) {
