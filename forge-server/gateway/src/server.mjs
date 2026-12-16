@@ -86,6 +86,8 @@ const GAME_COMMANDS = new Set([
   'dev', 'setStops',
 ])
 
+const DEV_ACTIONS = new Set(['dumpGameState', 'setupGameState'])
+
 /** Forge messages the app has no use for. */
 const DROPPED = new Set(['sound', 'pictureReady', 'presence', 'formats', 'decks', 'chat', 'addresses', 'cardSets', 'netDecks'])
 
@@ -449,6 +451,8 @@ function handleBrowser(ws) {
       game = null
       return
     }
+    // of Forge's developer tools only reading and setting the game state, as text (no files, no other cheats)
+    if (msg.t === 'dev' && !(DEV_ACTIONS.has(msg.action) && (msg.text === undefined || typeof msg.text === 'string'))) return
     if (game?.started && GAME_COMMANDS.has(msg.t)) game.send(msg)
   })
   ws.on('close', () => game?.detach(ws))
