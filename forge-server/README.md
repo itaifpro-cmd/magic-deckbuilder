@@ -76,8 +76,8 @@ bills while a game is connected and scales to zero otherwise; the monthly free t
 - Then set the repository variable `FORGE_CLOUD_RUN=true`. `.github/workflows/forge-server.yml` builds the
   image with the latest Forge every night (and on changes to `forge-server/`), waits until no game is
   running and deploys. Its summary shows the address for the app.
-- Set that address as the repository variable `VITE_FORGE_URL` (`wss://forge-….run.app/play`); the next
-  Firebase deploy of `main` uses it.
+- The app uses that address (`src/forge/config.ts`, currently `wss://forge-47r4c6egoa-ew.a.run.app/play`);
+  the repository variable `VITE_FORGE_URL` overrides it at build time.
 
 Cloud Run ends a connection after 60 minutes at the latest; the app then reattaches to its game on its
 own (`ForgeSession` reconnects with growing pauses and sends `gw.resume`). The service has at most one
