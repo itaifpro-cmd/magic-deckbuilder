@@ -102,6 +102,7 @@ class Game {
     this.token = ''
     this.home = ''
     this.started = false
+    this.gotState = false
     this.closed = false
     this.waiters = []
     this.graceTimer = null
@@ -155,7 +156,17 @@ class Game {
       this.proc.on('exit', () => fail(new Error('Forge wurde beim Start beendet.')))
     })
     // keep draining the pipes so Forge never blocks on a full buffer
-    const sink = process.env.DEBUG_FORGE ? (d) => process.stdout.write(`[forge ${this.id.slice(0, 8)}] ${d}`) : () => {}
+    // Forge's errors always reach the log (one line each; missing translations are noise)
+    let pending = ''
+    const errors = (d) => {
+      const lines = (pending + d.toString()).split('\n')
+      pending = lines.pop() ?? ''
+      for (const l of lines) {
+        if (/MissingResourceException|INVALID PROPERTY/.test(l)) continue
+        if (/(Exception|Error)\b|^Caused by|SEVERE|\[ERROR/.test(l) && !/^\s+at /.test(l)) log(`game ${this.id}: forge: ${l.trim().slice(0, 400)}`)
+      }
+    }
+    const sink = process.env.DEBUG_FORGE ? (d) => process.stdout.write(`[forge ${this.id.slice(0, 8)}] ${d}`) : errors
     this.proc.stdout.on('data', sink)
     this.proc.stderr.on('data', sink)
   }
@@ -197,6 +208,14 @@ class Game {
       }
     }
     if (!this.started || DROPPED.has(msg.t)) return
+    if (!this.gotState) {
+      // until the table shows, nobody can answer Forge: log what it says, take its default answers
+      if (msg.t === 'state') this.gotState = true
+      else {
+        log(`game ${this.id}: before the first state: ${text.slice(0, 600)}`)
+        if (msg.t === 'request' && msg.id != null) this.send({ t: 'reply', id: msg.id, value: msg.default ?? [] })
+      }
+    }
     if (msg.t === 'gameOver') this.over = true
     this.toBrowser(text)
   }
@@ -220,6 +239,7 @@ class Game {
   }
 
   progress(label) {
+    log(`game ${this.id}: ${label} (+${((Date.now() - this.created) / 1000).toFixed(1)} s)`)
     this.toBrowser(JSON.stringify({ t: 'gw.progress', label }))
   }
 
@@ -265,9 +285,14 @@ class Game {
     if (!table?.canStart) throw new Error(`Forge kann nicht starten: ${(table?.problems ?? []).join('; ') || 'unbekannter Grund'}`)
     this.progress('Partie startet …')
     const firstState = this.waitFor((m) => m.t === 'state', 120_000, 'Partie')
+    // Forge refuses some starts with a message instead of a table
+    const refused = this.waitFor((m) => m.t === 'error' || (m.t === 'notice' && m.error), 120_000, 'Ablehnung').then(
+      (m) => { throw new Error(`Forge: ${m.message ?? m.title ?? 'Start abgelehnt'}`) },
+      () => new Promise(() => {}),
+    )
     this.started = true
     this.send({ t: 'start', spectate: false })
-    await firstState
+    await Promise.race([firstState, refused])
   }
 
   attach(ws) {
@@ -343,6 +368,9 @@ function validSeats(seats) {
 function handleBrowser(ws) {
   let uid = null
   let game = null
+  // keeps proxies and mobile networks from dropping a quiet connection
+  const ping = setInterval(() => ws.readyState === WebSocket.OPEN && ws.ping(), 25_000)
+  ws.on('close', () => clearInterval(ping))
   const fail = (message) => ws.send(JSON.stringify({ t: 'gw.error', message }))
   ws.on('message', async (data) => {
     let msg

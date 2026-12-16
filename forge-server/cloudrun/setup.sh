@@ -54,8 +54,8 @@ for sa in forge-runtime forge-deployer; do
 done
 DEPLOYER="forge-deployer@$PROJECT.iam.gserviceaccount.com"
 RUNTIME="forge-runtime@$PROJECT.iam.gserviceaccount.com"
-# the server itself gets no rights in the project; the deployer may only deploy and push images
-for role in roles/run.admin roles/artifactregistry.writer; do
+# the server itself gets no rights in the project; the deployer may deploy, push images and read logs
+for role in roles/run.admin roles/artifactregistry.writer roles/logging.viewer; do
   gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:$DEPLOYER" --role "$role" --condition None >/dev/null
 done
 gcloud iam service-accounts add-iam-policy-binding "$RUNTIME" --member "serviceAccount:$DEPLOYER" \
