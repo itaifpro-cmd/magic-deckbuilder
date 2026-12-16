@@ -14,7 +14,12 @@ BUDGET=${BUDGET:-5}
 
 say() { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
 gcloud config set project "$PROJECT" >/dev/null 2>&1
-NUMBER=$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')
+if ! NUMBER=$(gcloud projects describe "$PROJECT" --format='value(projectNumber)' 2>/dev/null); then
+  echo "Das Google-Konto $(gcloud config get-value account 2>/dev/null) hat keinen Zugriff auf das Projekt $PROJECT."
+  echo "Öffne die Cloud Shell mit dem Google-Konto, dem das Firebase-Projekt gehört (Kontowechsel oben rechts),"
+  echo "oder melde dich hier mit ihm an:  gcloud auth login"
+  exit 1
+fi
 
 say "Abrechnung prüfen"
 if [ "$(gcloud billing projects describe "$PROJECT" --format='value(billingEnabled)')" != "True" ]; then
