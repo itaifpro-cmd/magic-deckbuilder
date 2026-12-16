@@ -84,4 +84,8 @@ else
     || echo "Konnte das Budget nicht anlegen – bitte von Hand: https://console.cloud.google.com/billing/$ACCOUNT/budgets"
 fi
 
+say "Prüfung"
+gcloud iam workload-identity-pools providers describe github --location global --workload-identity-pool github --format 'value(name,state)'
+echo "Projektnummer: $NUMBER"
+
 say "Fertig. Sag Claude Bescheid – den Rest (Bauen, Hochladen, App anbinden) erledigt GitHub."
