@@ -31,7 +31,7 @@ jobs:
       - name: Logs (last 6 hours, oldest first)
         run: |
           gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.service_name="forge"' \
-            --project "$PROJECT_ID" --freshness 12h --limit 600 --order desc \
+            --project "$PROJECT_ID" --freshness 1h --limit 600 --order desc \
             --format 'value(timestamp,severity,resource.labels.revision_name,textPayload,jsonPayload.message,httpRequest.status,httpRequest.latency,httpRequest.requestUrl)' | tac
       - name: Same image, same size (2 CPU, 6 GB) on this runner – one game
         if: always()
