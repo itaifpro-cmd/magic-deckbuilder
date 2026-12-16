@@ -38,10 +38,12 @@ jobs:
         run: |
           IMAGE=$(gcloud run services describe forge --region "$REGION" --format 'value(spec.template.spec.containers[0].image)')
           gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
-          docker run -d --name forge --cpus 2 --memory 6g -p 8080:8080 "$IMAGE"
+          docker run -d --name forge -e DEBUG_FORGE=1 --cpus 2 --memory 6g -p 8080:8080 "$IMAGE"
           sleep 3
           (cd forge-server/gateway && npm ci --omit=dev --silent)
           cp forge-server/cloudrun/smoke.mjs forge-server/gateway/
           node forge-server/gateway/smoke.mjs ws://127.0.0.1:8080/play || true
+          echo "=== decks with the cards whose scripts changed on master"
+          node forge-server/gateway/smoke.mjs ws://127.0.0.1:8080/play forge-server/cloudrun/decks-test.json || true
           docker stats --no-stream forge
-          docker logs forge 2>&1 | tail -40
+          docker logs forge 2>&1 | grep -v 'forge> \\|lobby' | grep -iE -B2 -A12 'exception|error|game ' | head -150

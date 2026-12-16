@@ -1,8 +1,10 @@
 // Starts one 4-player Forge game against a gateway (auth off) and prints how long each step takes.
 // Usage: node smoke.mjs ws://127.0.0.1:8080/play
+import { readFileSync } from 'node:fs'
 import { WebSocket } from 'ws'
 const url = process.argv[2] ?? 'ws://127.0.0.1:8080/play'
 const deck = (cmd) => `Commander\n1 ${cmd}\nDeck\n40 Forest\n30 Plains\n29 Mountain\n`
+const custom = process.argv[3] ? JSON.parse(readFileSync(process.argv[3], 'utf8')) : null
 const t0 = Date.now()
 const at = () => `${((Date.now() - t0) / 1000).toFixed(1)}s`
 const ws = new WebSocket(url, { headers: { Origin: 'https://commandzone.web.app' } })
@@ -12,12 +14,7 @@ ws.on('open', () => {
   ws.send(JSON.stringify({ t: 'gw.auth', idToken: '' }))
   ws.send(JSON.stringify({
     t: 'gw.create',
-    seats: [
-      { name: 'Tester', ai: false, deck: deck('Rin and Seri, Inseparable') },
-      { name: 'KI 1', ai: true, deck: deck('Rin and Seri, Inseparable') },
-      { name: 'KI 2', ai: true, deck: deck('Rin and Seri, Inseparable') },
-      { name: 'KI 3', ai: true, deck: deck('Rin and Seri, Inseparable') },
-    ],
+    seats: (custom ?? [0, 1, 2, 3].map(() => deck('Rin and Seri, Inseparable'))).map((d, i) => ({ name: i ? `KI ${i}` : 'Tester', ai: i > 0, deck: d })),
   }))
 })
 ws.on('message', (d) => {
