@@ -207,6 +207,18 @@ class Game {
         w.ok(msg)
       }
     }
+    if (msg.t === 'hostChoice') {
+      // Forge asks the host before it starts with a deck that breaks the format's rules (too many cards,
+      // a second copy …). Our table plays such decks, like the built-in engine; the player hears why.
+      const ignore = (msg.options ?? []).findIndex((o) => /^(ignore|ignorieren)$/i.test(String(o)))
+      log(`game ${this.id}: host choice "${msg.title ?? ''}": ${String(msg.message ?? '').replace(/\s+/g, ' ').slice(0, 300)} -> ${ignore >= 0 ? 'ignore' : 'decline'}`)
+      this.send({ t: 'hostChoice', id: msg.id, value: ignore >= 0 ? [ignore] : [] })
+      if (ignore >= 0 && msg.message) {
+        const text = String(msg.message).replace(/^.*?:\s*/s, '').replace(/\s+/g, ' ').trim()
+        this.toBrowser(JSON.stringify({ t: 'gw.warning', message: `Nicht regelkonform, wird trotzdem gespielt – ${text}` }))
+      }
+      return
+    }
     if (!this.started || DROPPED.has(msg.t)) return
     if (!this.gotState) {
       // until the table shows, nobody can answer Forge: log what it says, take its default answers

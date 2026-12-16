@@ -239,6 +239,9 @@ export class ForgeSession {
         }
         for (const w of this.waiters.splice(0)) w.reject(new Error(this.error))
         break
+      case 'gw.warning':
+        this.infos.push(String(msg.message ?? ''))
+        break
       case 'gw.closed':
         this.intentionalClose = true
         if (this.status !== 'over') {
