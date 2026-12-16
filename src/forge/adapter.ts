@@ -55,7 +55,12 @@ const ZONE: Record<string, ZoneName> = {
   Stack: 'stack',
 }
 
-const COUNTER: Record<string, string> = { P1P1: '+1/+1', M1M1: '-1/-1', LOYALTY: 'loyalty', POISON: 'poison', ENERGY: 'energy', EXPERIENCE: 'experience' }
+/** Forge names counters differently by build (POISON, POISN, Poison …): our names, by lowercase Forge name */
+const COUNTER: Record<string, string> = {
+  p1p1: '+1/+1', m1m1: '-1/-1', loyalty: 'loyalty', loyal: 'loyalty', poison: 'poison', poisn: 'poison',
+  energy: 'energy', enrgy: 'energy', experience: 'experience', exp: 'experience', charg: 'charge',
+}
+const counterName = (k: string) => COUNTER[k.toLowerCase()] ?? k.toLowerCase()
 
 /** Forge colour bits → mana symbols */
 const MANA_BITS: [number, keyof ManaPool][] = [[1, 'W'], [2, 'U'], [4, 'B'], [8, 'R'], [16, 'G'], [32, 'C']]
@@ -66,7 +71,7 @@ const TYPES = new Set(['Artifact', 'Battle', 'Creature', 'Enchantment', 'Instant
 
 export const cardKey = (ref: number): CardId => String(ref)
 
-function refs(list: (Ref | null)[] | null | undefined): number[] {
+export function refs(list: (Ref | null)[] | null | undefined): number[] {
   return (list ?? []).filter((r): r is Ref => !!r && typeof r.ref === 'number').map((r) => r.ref)
 }
 
@@ -185,7 +190,7 @@ export function buildState(s: ForgeSession, ctx: BuildContext, prev: GameState |
       }
     }
     const counters: Record<string, number> = {}
-    for (const [k, v] of Object.entries(o.Counters ?? {})) if (v) counters[COUNTER[k] ?? k.toLowerCase()] = v
+    for (const [k, v] of Object.entries(o.Counters ?? {})) if (v) counters[counterName(k)] = v
     const attached = o.EntityAttachedTo?.ref
     const c: CardInstance = {
       id,
@@ -234,7 +239,7 @@ export function buildState(s: ForgeSession, ctx: BuildContext, prev: GameState |
       avatar: m?.avatar,
       deckName: m?.deckName,
       life: Number(p.Life ?? 0),
-      poison: Number(p.Counters?.POISON ?? 0),
+      poison: Number(Object.entries(p.Counters ?? {}).find(([k]) => counterName(k) === 'poison')?.[1] ?? 0),
       commanderDamage,
       library: zone(p.Library, 'library'),
       hand: zone(p.Hand, 'hand'),

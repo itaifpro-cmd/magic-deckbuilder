@@ -16,6 +16,8 @@ import { buildState, eventsFrom, replyFor, type Built } from './adapter'
 import { loadForgeDefs } from './defs'
 import { forgeMeta } from './store'
 import { ForgeSession, getSession, registerSession } from './session'
+import { GameDump } from './dump'
+import { MANUAL_ACTIONS, ManualError, applyManual } from './manual'
 import { idToken } from './start'
 
 export interface RemoteControls {
@@ -24,6 +26,8 @@ export interface RemoteControls {
   endTurn: () => void
   /** click on a card, player or stack item */
   select: (ref: TargetRef) => void
+  /** play a card or use its ability (saves the board first, for undo) */
+  play: (cardId: string) => void
 }
 
 export function useForgeController(id: string): GameController & { remote: RemoteControls | null } {
@@ -135,6 +139,8 @@ export function useForgeController(id: string): GameController & { remote: Remot
   // pass on our own while there is nothing to play – Forge's stops would otherwise ask at every one
   const autoPassOn = meta?.autoPass ?? useSettings.getState().autoPass
   const passedAt = useRef(-1)
+  /** set while a manual change or undo waits for its turn – no passing on our own meanwhile */
+  const holding = useRef(0)
   useEffect(() => {
     if (!session || !autoPassOn || !state || state.finished) return
     const p = session.prompt
@@ -147,16 +153,18 @@ export function useForgeController(id: string): GameController & { remote: Remot
     if (passedAt.current === v) return
     const t = window.setTimeout(() => {
       // still the same question?
-      if (session.version !== v || session.prompt !== p) return
+      if (session.version !== v || session.prompt !== p || holding.current) return
       passedAt.current = v
       session.ok()
     }, 350)
     return () => window.clearTimeout(t)
   }, [session, state, autoPassOn])
 
+  const playRef = useRef<(cardId: string) => void>(() => undefined)
   const remote = useMemo<RemoteControls | null>(() => {
     if (!session) return null
     return {
+      play: (cardId) => playRef.current(cardId),
       ok: session.ok,
       cancel: session.cancel,
       endTurn: session.endTurn,
@@ -171,11 +179,123 @@ export function useForgeController(id: string): GameController & { remote: Remot
     }
   }, [session])
 
+  // ---------------------------------------------------------------- manual changes and undo
+  // Both go through Forge's game-state text: read it, change it (or take an older one), hand it back.
+  const undoStack = useRef<string[]>([])
+  const redoStack = useRef<string[]>([])
+  const [history, setHistory] = useState({ undo: 0, redo: 0 })
+  const queue = useRef<Promise<unknown>>(Promise.resolve())
+  const syncHistory = () => setHistory({ undo: undoStack.current.length, redo: redoStack.current.length })
+  /** runs board changes one after another */
+  const serial = useCallback(<T,>(fn: () => Promise<T>): Promise<T> => {
+    const next = queue.current.then(fn, fn)
+    queue.current = next.catch(() => undefined)
+    return next
+  }, [])
+  const stackEmpty = () => (builtRef.current?.state.stack.length ?? 0) === 0
+  const remember = (text: string) => {
+    if (undoStack.current[undoStack.current.length - 1] === text) return
+    undoStack.current.push(text)
+    if (undoStack.current.length > 40) undoStack.current.shift()
+    redoStack.current = []
+    syncHistory()
+  }
+  /**
+   * Forge may only rebuild the board while the game waits for us: otherwise the AI is in the middle of
+   * its own move. Waits (up to half a minute) until we hold priority; we don't pass meanwhile.
+   */
+  const whenOurs = async <T,>(s: ForgeSession, fn: () => Promise<T>): Promise<T | undefined> => {
+    holding.current++
+    try {
+      for (let i = 0; i < 150 && !(s.prompt?.priority && s.status === 'running'); i++) await new Promise((r) => setTimeout(r, 200))
+      if (!s.prompt?.priority) {
+        toast.info('Forge ist gerade beschäftigt – versuch es gleich noch einmal.')
+        return undefined
+      }
+      const out = await fn()
+      // give the rebuilt board a moment to arrive before passing on our own again
+      await new Promise((r) => setTimeout(r, 600))
+      return out
+    } finally {
+      holding.current--
+    }
+  }
+  /** a snapshot before one of our own moves, so it can be taken back */
+  const snapshot = useCallback(async () => {
+    // only while the game waits for us (not during the mulligan or someone else's move)
+    if (!session || !stackEmpty() || !session.prompt?.priority) return
+    try {
+      remember(await session.dumpState())
+    } catch {
+      /* no undo for this move */
+    }
+  }, [session])
+
+  const runManual = useCallback(
+    (action: GameAction) =>
+      serial(async () => {
+        const s = session
+        const b = builtRef.current
+        if (!s || !b) return
+        await whenOurs(s, async () => {
+          if (!stackEmpty()) {
+            toast.info('Von Hand ändern geht in Forge-Partien, sobald der Stapel leer ist.')
+            return
+          }
+          try {
+            const before = await s.dumpState()
+            const d = new GameDump(before)
+            applyManual(d, s, builtRef.current ?? b, action)
+            remember(before)
+            s.restoreState(d.toString())
+          } catch (e) {
+            toast.error(e instanceof ManualError || e instanceof Error ? e.message : 'Änderung fehlgeschlagen.')
+          }
+        })
+      }),
+    [session, serial],
+  )
+
+  const travel = useCallback(
+    (from: { current: string[] }, to: { current: string[] }) =>
+      serial(async () => {
+        const s = session
+        if (!s || !from.current.length) return
+        await whenOurs(s, async () => {
+          if (!stackEmpty()) {
+            toast.info('Rückgängig geht in Forge-Partien, sobald der Stapel leer ist.')
+            return
+          }
+          try {
+            const now = await s.dumpState()
+            const target = from.current.pop()!
+            to.current.push(now)
+            syncHistory()
+            s.restoreState(target)
+          } catch (e) {
+            toast.error(e instanceof Error ? e.message : 'Rückgängig fehlgeschlagen.')
+          }
+        })
+      }),
+    [session, serial],
+  )
+  const undo = useCallback(() => void travel(undoStack, redoStack), [travel])
+  playRef.current = (cardId: string) =>
+    void serial(async () => {
+      await snapshot()
+      session?.selectCard(Number(cardId))
+    })
+  const redo = useCallback(() => void travel(redoStack, undoStack), [travel])
+
   const dispatch = useCallback(
     (action: GameAction, opts: { undoable?: boolean; silent?: boolean } = {}) => {
       const s = session
       const b = builtRef.current
       if (!s || !b) return false
+      if (MANUAL_ACTIONS.has(action.type)) {
+        void runManual(action)
+        return true
+      }
       switch (action.type) {
         case 'answer': {
           if (action.decisionId.startsWith('forge-keep')) {
@@ -198,6 +318,11 @@ export function useForgeController(id: string): GameController & { remote: Remot
         case 'playLand':
         case 'cast':
         case 'activate':
+          void serial(async () => {
+            await snapshot()
+            s.selectCard(Number(action.cardId))
+          })
+          return true
         case 'tapForMana':
           s.selectCard(Number(action.cardId))
           return true
@@ -205,18 +330,18 @@ export function useForgeController(id: string): GameController & { remote: Remot
           s.concede()
           return true
         default:
-          if (!opts.silent) toast.info('In Forge-Partien setzt Forge die Regeln um – Karten lassen sich nicht von Hand verschieben.')
+          if (!opts.silent) toast.info('Diese Aktion gibt es in Forge-Partien nicht.')
           return false
       }
     },
-    [session],
+    [session, runManual, serial, snapshot],
   )
 
   // dev-only handle for end-to-end tests / debugging in the console
   useEffect(() => {
     if (!import.meta.env.DEV) return
-    ;(window as unknown as { __mf?: unknown }).__mf = { state, dispatch, session }
-  }, [state, dispatch, session])
+    ;(window as unknown as { __mf?: unknown }).__mf = { state, dispatch, session, remote }
+  }, [state, dispatch, session, remote])
 
   const humanActing = state && !state.finished && (state.pending?.playerId === state.players.find((p) => p.isHuman)?.id || state.remote?.prompt) ? state.players.find((p) => p.isHuman)?.id ?? null : null
 
@@ -225,11 +350,11 @@ export function useForgeController(id: string): GameController & { remote: Remot
     error,
     humanActing,
     dispatch,
-    // Forge owns the game: no local history and no pause
-    undo: () => undefined,
-    redo: () => undefined,
-    canUndo: false,
-    canRedo: false,
+    // undo and redo restore Forge's board from saved game states; Forge owns the pace: no pause
+    undo,
+    redo,
+    canUndo: history.undo > 0,
+    canRedo: history.redo > 0,
     paused: false,
     setPaused: () => undefined,
     eventTick: eventsBox.tick,

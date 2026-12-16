@@ -82,6 +82,8 @@ const GAME_COMMANDS = new Set([
   'selectCard', 'selectPlayer', 'selectStackItem', 'detail', 'playerDetail', 'stackMenu',
   'reply', 'useMana', 'stackYield', 'autoYieldTop', 'autoDecision', 'toggleStop', 'toggleMarker',
   'drawOffer', 'nextGame', 'say',
+  // manual changes and undo (Forge's developer tools, only for the player's own game)
+  'dev', 'setStops',
 ])
 
 /** Forge messages the app has no use for. */
@@ -121,6 +123,7 @@ class Game {
       `UI_LANGUAGE=${CONFIG.language}`,
       'UI_ENABLE_SOUNDS=false',
       'UI_ENABLE_MUSIC=false',
+      'DEV_MODE_ENABLED=true',
     ].join('\n') + '\n')
     const args = [
       ...CONFIG.javaOpts,

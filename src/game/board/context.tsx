@@ -272,7 +272,7 @@ export function BoardProvider({
       setMenu(null)
       if (remote) {
         // Forge asks for modes, targets, X and costs itself
-        remote.select({ kind: 'card', id: cardId })
+        remote.play(cardId)
         return
       }
       if (option.kind === 'land') {
@@ -389,7 +389,7 @@ export function BoardProvider({
         }
         if (hasPriority && playable[cardId]?.length) {
           if (touchHand) setSelected((s) => (s === cardId ? null : cardId))
-          else remote.select(ref)
+          else remote.play(cardId)
           return true
         }
         if (card.zone === 'battlefield' && e && e.pointerType && e.pointerType !== 'mouse') {

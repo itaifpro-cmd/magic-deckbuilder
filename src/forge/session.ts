@@ -192,6 +192,21 @@ export class ForgeSession {
 
   // ---------------------------------------------------------------- commands
 
+  /** Forge's whole game as text (its developer tools); manual changes and undo edit it. */
+  async dumpState(): Promise<string> {
+    const answer = this.waitFor((m) => m.t === 'devDump' || (m.t === 'notice' && !!m.title), 15_000)
+    this.send({ t: 'dev', action: 'dumpGameState' })
+    const m = await answer
+    const r = m as unknown as { t: string; text?: string; message?: string; title?: string }
+    if (r.t !== 'devDump') throw new Error(String(r.message ?? r.title ?? 'Forge gibt den Spielstand nicht heraus.'))
+    return String(r.text ?? '')
+  }
+
+  /** Rebuilds the board from such a text. */
+  restoreState(text: string) {
+    this.send({ t: 'dev', action: 'setupGameState', text })
+  }
+
   ok = () => this.send({ t: 'ok' })
   cancel = () => this.send({ t: 'cancel' })
   endTurn = () => this.send({ t: 'endTurn' })
