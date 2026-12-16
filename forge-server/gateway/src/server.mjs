@@ -385,6 +385,8 @@ function validSeats(seats) {
 function handleBrowser(ws) {
   let uid = null
   let game = null
+  /** the token check under way, if any */
+  let authing = null
   // keeps proxies and mobile networks from dropping a quiet connection
   const ping = setInterval(() => ws.readyState === WebSocket.OPEN && ws.ping(), 25_000)
   ws.on('close', () => clearInterval(ping))
@@ -397,15 +399,21 @@ function handleBrowser(ws) {
       return
     }
     if (msg.t === 'gw.auth') {
-      try {
-        uid = await verifyToken(String(msg.idToken ?? ''))
-        ws.send(JSON.stringify({ t: 'gw.ready', uid }))
-      } catch {
-        fail('Anmeldung fehlgeschlagen.')
-        ws.close()
-      }
+      authing = verifyToken(String(msg.idToken ?? '')).then(
+        (u) => {
+          uid = u
+          ws.send(JSON.stringify({ t: 'gw.ready', uid }))
+        },
+        () => {
+          fail('Anmeldung fehlgeschlagen.')
+          ws.close()
+        },
+      )
+      await authing
       return
     }
+    // the app sends its next message (resume, create) right after the token: wait for the check
+    if (!uid && authing) await authing
     if (!uid) {
       if (jwks) return fail('Bitte zuerst anmelden.')
       uid = 'dev'
