@@ -65,9 +65,10 @@ Gedacht für einen kleinen Linux-Server mit Docker, z. B. Oracle Cloud „Always
 
 ## Hosting on Cloud Run (Google Cloud, same project as Firebase)
 
-The server runs as the Cloud Run service `forge` (europe-west1) in the Firebase project. Cloud Run only
-bills while a game is connected and scales to zero otherwise; the monthly free tier covers roughly
-15–25 hours of play with the chosen size (2 vCPU, 6 GiB, up to 4 games at a time).
+The server runs as the Cloud Run service `forge` (europe-west1) in the Firebase project. The instance keeps its
+CPU while it runs (Forge works on while no browser is connected) and stops about 15 minutes after the
+last game; the monthly free tier covers roughly 20 hours of running time with the chosen size (2 vCPU,
+6 GiB, up to 4 games at a time), beyond that it costs about 0.17 USD an hour.
 
 - One-time setup (project on the Blaze plan): run `cloudrun/setup.sh` in Google Cloud Shell. It enables
   the APIs, creates the image repository (keeps the 3 newest images), a deploy account for GitHub

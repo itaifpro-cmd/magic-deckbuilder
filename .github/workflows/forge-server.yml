@@ -66,11 +66,13 @@ jobs:
         run: |
           ORIGINS="https://commandzone.web.app,https://$PROJECT_ID.web.app,https://$PROJECT_ID.firebaseapp.com"
           # one instance: every game lives in it, so a dropped connection always finds its game again;
-          # 60-minute connections (Cloud Run's limit) are resumed by the app on its own
+          # 60-minute connections (Cloud Run's limit) are resumed by the app on its own.
+          # CPU stays on while the instance runs: Forge keeps working when no browser is connected
+          # (start-up, AI turns, a phone that reconnects); the instance stops ~15 minutes after the last game
           gcloud run deploy "$SERVICE" --image "$IMAGE" --region "$REGION" --quiet \
             --service-account "forge-runtime@$PROJECT_ID.iam.gserviceaccount.com" \
             --allow-unauthenticated --execution-environment gen2 \
-            --cpu 2 --memory 6Gi --cpu-boost --timeout 3600 --concurrency 40 \
+            --cpu 2 --memory 6Gi --cpu-boost --no-cpu-throttling --timeout 3600 --concurrency 40 \
             --min-instances 0 --max-instances 1 --session-affinity \
             --set-env-vars "^@^FIREBASE_PROJECT_ID=$PROJECT_ID@ALLOWED_ORIGINS=$ORIGINS@MAX_GAMES=4@MAX_GAMES_PER_USER=1@GRACE_MINUTES=15"
 

@@ -155,7 +155,17 @@ class Game {
       this.proc.on('exit', () => fail(new Error('Forge wurde beim Start beendet.')))
     })
     // keep draining the pipes so Forge never blocks on a full buffer
-    const sink = process.env.DEBUG_FORGE ? (d) => process.stdout.write(`[forge ${this.id.slice(0, 8)}] ${d}`) : () => {}
+    // Forge's errors always reach the log (one line each; missing translations are noise)
+    let pending = ''
+    const errors = (d) => {
+      const lines = (pending + d.toString()).split('\n')
+      pending = lines.pop() ?? ''
+      for (const l of lines) {
+        if (/MissingResourceException|INVALID PROPERTY/.test(l)) continue
+        if (/(Exception|Error)\b|^Caused by|SEVERE|\[ERROR/.test(l) && !/^\s+at /.test(l)) log(`game ${this.id}: forge: ${l.trim().slice(0, 400)}`)
+      }
+    }
+    const sink = process.env.DEBUG_FORGE ? (d) => process.stdout.write(`[forge ${this.id.slice(0, 8)}] ${d}`) : errors
     this.proc.stdout.on('data', sink)
     this.proc.stderr.on('data', sink)
   }
@@ -220,6 +230,7 @@ class Game {
   }
 
   progress(label) {
+    log(`game ${this.id}: ${label} (+${((Date.now() - this.created) / 1000).toFixed(1)} s)`)
     this.toBrowser(JSON.stringify({ t: 'gw.progress', label }))
   }
 
@@ -343,6 +354,9 @@ function validSeats(seats) {
 function handleBrowser(ws) {
   let uid = null
   let game = null
+  // keeps proxies and mobile networks from dropping a quiet connection
+  const ping = setInterval(() => ws.readyState === WebSocket.OPEN && ws.ping(), 25_000)
+  ws.on('close', () => clearInterval(ping))
   const fail = (message) => ws.send(JSON.stringify({ t: 'gw.error', message }))
   ws.on('message', async (data) => {
     let msg
