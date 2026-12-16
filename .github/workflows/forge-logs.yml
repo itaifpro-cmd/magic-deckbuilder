@@ -1,0 +1,34 @@
+# Diagnostics: prints the Forge server's recent Cloud Run logs and configuration into the job log.
+# Needs roles/logging.viewer for forge-deployer (forge-server/cloudrun/setup.sh grants it).
+name: Forge server logs
+
+on:
+  push:
+    branches: [claude/forge-logs]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  PROJECT_ID: magic-deckbuilder-b4dfe
+  PROJECT_NUMBER: '668202552837'
+  REGION: europe-west1
+
+jobs:
+  logs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: projects/${{ env.PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github/providers/github
+          service_account: forge-deployer@${{ env.PROJECT_ID }}.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Service
+        run: gcloud run services describe forge --region "$REGION" --format 'yaml(spec.template.spec.containers[0].resources,spec.template.metadata.annotations,status.url,status.latestReadyRevisionName)'
+      - name: Logs (last 6 hours, oldest first)
+        run: |
+          gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.service_name="forge"' \
+            --project "$PROJECT_ID" --freshness 6h --limit 400 --order desc \
+            --format 'value(timestamp,severity,resource.labels.revision_name,textPayload,jsonPayload.message,httpRequest.status,httpRequest.latency,httpRequest.requestUrl)' | tac
