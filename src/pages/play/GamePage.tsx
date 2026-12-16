@@ -1,7 +1,9 @@
 import { useEffect } from 'react'
 import { useParams, Link } from 'react-router'
 import { ArrowLeft } from 'lucide-react'
-import { useGameController } from '@/game/useGameController'
+import { useGameController, type GameController } from '@/game/useGameController'
+import { useForgeController } from '@/forge/useForgeController'
+import { isForgeGame } from '@/forge/store'
 import { Board } from '@/game/board/Board'
 import { ResultScreen } from '@/game/ResultScreen'
 import { GameErrorBoundary } from '@/game/GameErrorBoundary'
@@ -11,7 +13,6 @@ import '@/game/game.css'
 
 export default function GamePage() {
   const { id = '' } = useParams()
-  const ctrl = useGameController(id)
 
   // no text selection / touch callouts while the game screen is open (Android long-press)
   useEffect(() => {
@@ -19,6 +20,18 @@ export default function GamePage() {
     return () => document.body.classList.remove('mf-game')
   }, [])
 
+  return isForgeGame(id) ? <ForgeGame key={id} id={id} /> : <LocalGame key={id} id={id} />
+}
+
+function LocalGame({ id }: { id: string }) {
+  return <GameView ctrl={useGameController(id)} />
+}
+
+function ForgeGame({ id }: { id: string }) {
+  return <GameView ctrl={useForgeController(id)} loading="Verbinde mit Forge…" />
+}
+
+function GameView({ ctrl, loading = 'Lade Partie…' }: { ctrl: GameController; loading?: string }) {
   if (!ctrl.state) {
     return (
       <div className="game-root grid h-dvh select-none place-items-center bg-bg p-6 text-center">
@@ -32,7 +45,7 @@ export default function GamePage() {
         ) : (
           <div className="flex flex-col items-center gap-3 text-sm text-muted">
             <Spinner />
-            Lade Partie…
+            {loading}
           </div>
         )}
       </div>

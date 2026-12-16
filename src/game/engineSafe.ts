@@ -59,6 +59,7 @@ function fallbackView(state: GameState, id: CardId): CardView {
 
 export function viewOf(state: GameState, id: CardId): CardView | null {
   if (!state.cards[id] || !defOf(state, id)) return null
+  if (state.remote) return state.remote.views[id] ?? fallbackView(state, id)
   try {
     return E.getCardView(state, id)
   } catch {
@@ -67,11 +68,26 @@ export function viewOf(state: GameState, id: CardId): CardView | null {
 }
 
 export function playableOf(state: GameState, playerId: PlayerId): PlayableMap {
+  if (state.remote) return remotePlayable(state)
   try {
     return E.getPlayable(state, playerId) ?? {}
   } catch {
     return {}
   }
+}
+
+/** Cards Forge lets the player use now. Forge asks for modes, targets and costs after the click. */
+function remotePlayable(state: GameState): PlayableMap {
+  const out: PlayableMap = {}
+  for (const id of state.remote?.playable ?? []) {
+    const c = state.cards[id]
+    if (!c) continue
+    const isLand = !!defOf(state, id)?.types.includes('Land')
+    if (c.zone === 'battlefield') out[id] = [{ kind: 'activate', abilityIndex: 0, label: isLand ? 'Mana erzeugen / Fähigkeit' : 'Fähigkeit aktivieren' }]
+    else if (isLand && c.zone === 'hand') out[id] = [{ kind: 'land', label: 'Land spielen' }]
+    else out[id] = [{ kind: 'cast', label: c.zone === 'command' ? 'Commander wirken' : 'Wirken' }]
+  }
+  return out
 }
 
 export function attackTargetsOf(state: GameState, attackerId: CardId): TargetRef[] {
@@ -117,6 +133,10 @@ export function stepSafe(state: GameState): { state: GameState; changed: boolean
 }
 
 export function humanToActSafe(state: GameState): PlayerId | null {
+  if (state.remote) {
+    const me = state.players.find((p) => p.isHuman)?.id ?? null
+    return state.pending?.playerId === me || state.remote.prompt ? me : null
+  }
   try {
     return E.humanToAct(state)
   } catch {
@@ -125,6 +145,10 @@ export function humanToActSafe(state: GameState): PlayerId | null {
 }
 
 export function commanderTaxOf(state: GameState, id: CardId): number {
+  if (state.remote) {
+    const owner = state.players.find((p) => p.id === state.cards[id]?.owner)
+    return 2 * (owner?.commanderCasts[id] ?? 0)
+  }
   try {
     return E.commanderTax(state, id)
   } catch {

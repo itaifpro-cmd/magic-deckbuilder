@@ -40,6 +40,35 @@ function usePrimary(): Primary {
     }
   }
 
+  // Forge asks something that is answered on the board (attackers, blockers, targets, costs …)
+  const rp = b.remote ? state.remote?.prompt : null
+  if (rp && !rp.priority && !myDecision) {
+    const remote = b.remote!
+    const ok = rp.ok.enabled ? { label: rp.ok.label || 'OK', onClick: remote.ok } : null
+    const cancel = rp.cancel.enabled ? { label: rp.cancel.label || 'Abbrechen', onClick: rp.cancel.endsTurn ? remote.endTurn : remote.cancel } : null
+    // name Forge's plain "OK" after what it does in combat
+    if (ok && /^ok$/i.test(ok.label)) {
+      if (state.step === 'declareAttackers' && myTurn) {
+        const n = state.combat?.attackers.filter((a) => state.cards[a.cardId]?.controller === meId).length ?? 0
+        ok.label = n ? `Angreifen (${n})` : 'Nicht angreifen'
+      } else if (state.step === 'declareBlockers' && !myTurn) {
+        const n = state.combat?.blockers.filter((x) => state.cards[x.blockerId]?.controller === meId).length ?? 0
+        ok.label = n ? `Blocken (${n})` : 'Nicht blocken'
+      }
+    }
+    const primary = ok ?? cancel
+    const combat = state.step === 'declareAttackers' ? 'red' : state.step === 'declareBlockers' ? 'blue' : 'gold'
+    return {
+      label: primary?.label ?? 'Auswählen…',
+      icon: primary && primary === cancel ? <X size={18} /> : state.step === 'declareAttackers' ? <Swords size={18} /> : state.step === 'declareBlockers' ? <Shield size={18} /> : <Check size={18} />,
+      tone: !primary || primary === cancel ? 'muted' : combat,
+      onClick: primary?.onClick,
+      disabled: !primary,
+      secondary: ok && cancel ? [{ label: cancel.label, onClick: cancel.onClick, icon: <X size={14} /> }] : [],
+      hint: rp.message ? rp.message.replace(/\s*\n+\s*/g, ' · ') : undefined,
+    }
+  }
+
   if (myDecision?.kind === 'declareAttackers') {
     const n = b.attackDraft.length
     return {
@@ -138,6 +167,7 @@ export function ActionBar({ className, layout = 'row', compact }: { className?: 
       <div className="relative flex items-stretch gap-1.5">
         <motion.button
           whileTap={{ scale: 0.97 }}
+          data-testid="primary-action"
           disabled={p.disabled || !p.onClick}
           onClick={p.onClick}
           className={clsx(

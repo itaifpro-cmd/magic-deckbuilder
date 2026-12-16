@@ -240,6 +240,8 @@ function TopBarButtons({ ctrl }: { ctrl: GameController }) {
   const kPause = formatCombo(useHotkey('pause'))
   const btn = 'grid h-9 w-9 place-items-center rounded-xl text-ink-2 hover:bg-white/8 hover:text-ink disabled:opacity-30'
   const full = !b.metrics.isMobile // phones: manual mode + pause live in the game menu
+  // Forge runs the game: no pause, no local history, no hand-made changes
+  if (ctrl.remote) return null
   return (
     <>
       {full && <button
@@ -379,23 +381,23 @@ function GameMenu({ open, onClose, onTokens, onLog, onHelp, onKeys, ctrl }: { op
     <Sheet open={open} onClose={onClose} title="Spielmenü">
       <div className="space-y-4">
         <div className="space-y-0.5">
-          {item(<Sparkles size={17} />, 'Token erstellen', () => { onClose(); onTokens() })}
-          {item(<HandIcon size={17} />, 'Karte ziehen', () => { b.dispatch({ type: 'draw', playerId: b.meId, count: 1 }); onClose() })}
-          {item(<Shuffle size={17} />, 'Bibliothek mischen', () => { b.dispatch({ type: 'shuffle', playerId: b.meId }); onClose() })}
-          {item(<RotateCcw size={17} />, 'Alles enttappen', () => { b.dispatch({ type: 'untapAll', playerId: b.meId }); onClose() })}
+          {!b.remote && item(<Sparkles size={17} />, 'Token erstellen', () => { onClose(); onTokens() })}
+          {!b.remote && item(<HandIcon size={17} />, 'Karte ziehen', () => { b.dispatch({ type: 'draw', playerId: b.meId, count: 1 }); onClose() })}
+          {!b.remote && item(<Shuffle size={17} />, 'Bibliothek mischen', () => { b.dispatch({ type: 'shuffle', playerId: b.meId }); onClose() })}
+          {!b.remote && item(<RotateCcw size={17} />, 'Alles enttappen', () => { b.dispatch({ type: 'untapAll', playerId: b.meId }); onClose() })}
           {item(<ListOrdered size={17} />, 'Spielverlauf', () => { onClose(); onLog() })}
-          {!b.state.finished && item(ctrl.paused ? <Play size={17} /> : <Pause size={17} />, ctrl.paused ? 'KI weiterlaufen lassen' : 'KI anhalten', () => { ctrl.setPaused(!ctrl.paused); onClose() })}
+          {!b.remote && !b.state.finished && item(ctrl.paused ? <Play size={17} /> : <Pause size={17} />, ctrl.paused ? 'KI weiterlaufen lassen' : 'KI anhalten', () => { ctrl.setPaused(!ctrl.paused); onClose() })}
           {!b.metrics.isMobile && item(<Keyboard size={17} />, 'Tastenkürzel ansehen & ändern', () => { onClose(); onKeys() })}
           {item(<HelpCircle size={17} />, 'Steuerung & Hilfe', () => { onClose(); onHelp() })}
         </div>
-        <div className="rounded-2xl bg-white/[.03] px-3 py-1 ring-1 ring-line">
+        {!b.remote && <div className="rounded-2xl bg-white/[.03] px-3 py-1 ring-1 ring-line">
           <Toggle
             checked={s.manualMode}
             onChange={(v) => s.set({ manualMode: v })}
             label="Manueller Modus"
             description="Kartenmenü, Ziehen & Ablegen und Tastenkürzel auch für die Karten und Spieler der KI: Marken, tappen, duplizieren, verschieben, Kontrolle wechseln, ziehen lassen …"
           />
-        </div>
+        </div>}
         <div className="rounded-2xl bg-white/[.03] p-3 ring-1 ring-line">
           <div className="mb-2 text-sm font-medium">Tempo der KI</div>
           <Segmented
@@ -442,6 +444,45 @@ function GameMenu({ open, onClose, onTokens, onLog, onHelp, onKeys, ctrl }: { op
         </div>
       </div>
     </Sheet>
+  )
+}
+
+/** Forge's question, when it is answered on the board (choose attackers, targets, pay costs …). */
+function ReconnectBar() {
+  const b = useBoard()
+  if (!b.remote || b.state.remote?.status !== 'reconnecting') return null
+  return (
+    <div className="pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top)+12px)] z-[210] flex justify-center px-3">
+      <div data-testid="forge-reconnect" className="glass flex items-center gap-3 rounded-2xl border border-white/15 px-4 py-2.5 text-sm">
+        <span className="h-3 w-3 shrink-0 animate-spin rounded-full border-2 border-gold border-t-transparent" />
+        Verbindung wird wiederhergestellt …
+      </div>
+    </div>
+  )
+}
+
+function RemotePromptBar() {
+  const b = useBoard()
+  const rp = b.remote ? b.state.remote?.prompt : null
+  if (!rp || rp.priority || b.targeting || b.myDecision || !rp.message.trim()) return null
+  const lines = rp.message.split(/\n+/).map((l) => l.trim()).filter(Boolean)
+  return (
+    <div className="pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top)+56px)] z-[65] flex justify-center px-3">
+      <div data-testid="forge-prompt" className="glass pointer-events-auto flex max-w-xl items-center gap-3 rounded-2xl border border-gold/40 px-4 py-2.5 shadow-[0_10px_40px_-10px_rgb(var(--acc-rgb)/.5)]">
+        <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-gold" />
+        <div className="min-w-0 text-sm">
+          <div className="font-medium">{lines[0]}</div>
+          {lines.slice(1).map((l, i) => (
+            <div key={i} className="text-xs text-muted">{l}</div>
+          ))}
+        </div>
+        {rp.cancel.enabled && rp.ok.enabled && (
+          <button onClick={rp.cancel.endsTurn ? b.remote!.endTurn : b.remote!.cancel} className="shrink-0 rounded-lg px-2 py-1 text-xs text-ink-2 hover:bg-white/10">
+            {rp.cancel.label || 'Abbrechen'}
+          </button>
+        )}
+      </div>
+    </div>
   )
 }
 
@@ -503,6 +544,13 @@ function BoardInner({ ctrl }: { ctrl: GameController }) {
       if (!card) return m
       const opts = b.playable[card.id] ?? []
       const d = b.myDecision
+      const rp = b.remote ? state.remote?.prompt : null
+      if (rp && !rp.priority && rp.selectable.includes(`card:${card.id}`)) {
+        // combat in Forge: drag an attacker onto a player / planeswalker, a blocker onto an attacker
+        if (state.step === 'declareAttackers') rp.selectable.filter((x) => !x.startsWith('card:') || state.cards[x.slice(5)]?.controller !== meId).forEach((x) => m.set(x, 'play'))
+        if (state.step === 'declareBlockers') (state.combat?.attackers ?? []).forEach((a) => m.set(`card:${a.cardId}`, 'play'))
+        return m
+      }
       if (d?.kind === 'declareAttackers' && d.candidates.includes(card.id)) {
         attackTargetsOf(state, card.id).forEach((t) => m.set(refId(t), 'play'))
         return m
@@ -540,6 +588,28 @@ function BoardInner({ ctrl }: { ctrl: GameController }) {
       const opts = b.playable[card.id] ?? []
       const d = b.myDecision
       const [kind, zone, zonePlayer] = target.split(':')
+      const rp = b.remote ? state.remote?.prompt : null
+      if (b.remote && rp && !rp.priority && rp.selectable.includes(`card:${card.id}`) && (kind === 'player' || kind === 'card')) {
+        const ref = refFromId(target)
+        if (!ref) return
+        // Forge's combat prompts: name the defender (attack) or the attacker (block) first, then click the own creature
+        if (!rp.highlighted.includes(target)) b.remote.select(ref)
+        b.remote.select({ kind: 'card', id: card.id })
+        return
+      }
+      if (b.remote && kind === 'zone' && zone === 'battlefield' && card.zone !== 'battlefield') {
+        if (opts.length) b.startPlay(card.id, opts[0])
+        else toast.info(`${cardName(state, card.id)} kann gerade nicht gespielt werden.`)
+        return
+      }
+      if (b.remote && kind === 'zone') return
+      if (b.remote) {
+        const ref = refFromId(target)
+        if (ref && opts.length) {
+          b.startPlay(card.id, opts[0])
+        }
+        return
+      }
       if (d?.kind === 'declareAttackers' && d.candidates.includes(card.id) && (kind === 'player' || kind === 'card')) {
         const ref = refFromId(target)
         if (ref) b.toggleAttack(card.id, ref)
@@ -598,6 +668,8 @@ function BoardInner({ ctrl }: { ctrl: GameController }) {
       <FloatingNumbers events={ctrl.events} tick={ctrl.eventTick} />
       <TurnBanner />
       <TargetingBar />
+      <RemotePromptBar />
+      <ReconnectBar />
       <BoardMenu />
       <ZoneViewer />
       <DecisionLayer />
@@ -757,7 +829,7 @@ function BoardInner({ ctrl }: { ctrl: GameController }) {
 export function Board({ ctrl }: { ctrl: GameController & { state: GameState } }) {
   const metrics = useMetrics()
   return (
-    <BoardProvider state={ctrl.state} dispatch={ctrl.dispatch} metrics={metrics}>
+    <BoardProvider state={ctrl.state} dispatch={ctrl.dispatch} metrics={metrics} remote={ctrl.remote ?? null}>
       <LayoutGroup>
         <BoardInner ctrl={ctrl} />
       </LayoutGroup>

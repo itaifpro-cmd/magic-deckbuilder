@@ -1,0 +1,19 @@
+{
+  "name": "commandzone-forge-gateway",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Starts one Forge process per game and relays its WebSocket protocol to the Command Zone app.",
+  "type": "module",
+  "main": "src/server.mjs",
+  "scripts": {
+    "start": "node src/server.mjs",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "jose": "^5.9.6",
+    "ws": "^8.18.0"
+  }
+}

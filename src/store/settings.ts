@@ -35,6 +35,8 @@ export interface Settings {
   slideshowSeconds: number
   /** Card search: which parts of a card the free text looks at (name, rules text, type …) */
   searchFields: SearchField[]
+  /** Who runs the rules in a game: Forge's full rules engine (server) or the built-in engine (offline) */
+  rulesEngine: 'forge' | 'local'
   /** Game: manual mode – menus, drag & drop and shortcuts work on the AI players' cards too */
   manualMode: boolean
   /** Game: own key bindings (action id → key, e.g. "U" or "Shift+U"); missing ids use the defaults */
@@ -65,6 +67,7 @@ export const useSettings = create<SettingsState>()(
       artStyle: 'standard',
       artSlideshow: false,
       slideshowSeconds: 6,
+      rulesEngine: 'forge',
       manualMode: true,
       hotkeys: {},
       set: (patch) => set(patch),

@@ -6,6 +6,8 @@ import { usePlayers } from '@/store/players'
 import { useSettings } from '@/store/settings'
 import { saveGameState, useGames } from '@/store/games'
 import { buildMeta } from './meta'
+import { forgeAvailable } from '@/forge/config'
+import { toast } from '@/components/ui/toast'
 import { useSetups, type LobbySetup } from './setups'
 
 export interface StartProgress {
@@ -16,6 +18,20 @@ export interface StartProgress {
 
 /** Load all card data, create the game, persist it. Returns the new game id. */
 export async function startGame(setup: LobbySetup, onProgress?: (p: StartProgress) => void): Promise<string> {
+  if (useSettings.getState().rulesEngine !== 'local' && forgeAvailable()) {
+    const { startForgeGame } = await import('@/forge/start')
+    try {
+      return await startForgeGame(setup, onProgress)
+    } catch (e) {
+      // Forge server down → the built-in engine still works
+      if (!(e instanceof Error && /nicht erreichbar|getrennt/.test(e.message))) throw e
+      toast.info('Der Forge-Server ist nicht erreichbar – die Partie läuft mit der eingebauten Regel-Engine.')
+    }
+  }
+  return startLocalGame(setup, onProgress)
+}
+
+async function startLocalGame(setup: LobbySetup, onProgress?: (p: StartProgress) => void): Promise<string> {
   const decks = useDecks.getState().decks
   const { me, players: roster } = usePlayers.getState()
   const settings = useSettings.getState()

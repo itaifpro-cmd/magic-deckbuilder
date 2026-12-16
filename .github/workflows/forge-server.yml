@@ -1,0 +1,81 @@
+# Builds the Forge server (forge-server/Dockerfile) and deploys it to Cloud Run. Runs nightly so new
+# cards and rule fixes from Forge arrive on their own; a running game is never cut off: the deploy
+# waits until no game is running.
+# One-time setup: forge-server/cloudrun/setup.sh in Google Cloud Shell (done for the default project).
+# Repository variable FORGE_CLOUD_RUN=false switches the workflow off.
+name: Forge server (Cloud Run)
+
+on:
+  push:
+    branches: [main, claude/forge-engine]
+    paths: ['forge-server/**', '.github/workflows/forge-server.yml']
+  schedule:
+    - cron: '23 1 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: forge-server
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  PROJECT_ID: ${{ vars.GCP_PROJECT_ID || 'magic-deckbuilder-b4dfe' }}
+  PROJECT_NUMBER: ${{ vars.GCP_PROJECT_NUMBER || '668202552837' }}
+  REGION: europe-west1
+  SERVICE: forge
+
+jobs:
+  deploy:
+    if: vars.FORGE_CLOUD_RUN != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v7
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: projects/${{ env.PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github/providers/github
+          service_account: forge-deployer@${{ env.PROJECT_ID }}.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@v3
+
+      - name: Build and push the image (latest Forge)
+        run: |
+          IMAGE="$REGION-docker.pkg.dev/$PROJECT_ID/forge/server:$(date -u +%Y%m%d-%H%M)-${GITHUB_SHA::7}"
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+          docker build --pull -t "$IMAGE" forge-server
+          docker run --rm --entrypoint cat "$IMAGE" /opt/forge/forge-build.txt | tee -a "$GITHUB_STEP_SUMMARY"
+          docker push -q "$IMAGE"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+
+      - name: Wait until no game is running
+        run: |
+          URL=$(gcloud run services describe "$SERVICE" --region "$REGION" --format 'value(status.url)' 2>/dev/null || true)
+          [ -n "$URL" ] || exit 0
+          for _ in $(seq 1 48); do
+            games=$(curl -fsS --max-time 90 "$URL/health" | jq -r '.games // 0' 2>/dev/null || echo 0)
+            [ "${games:-0}" = 0 ] && exit 0
+            echo "$games game(s) running – waiting 5 minutes"
+            sleep 300
+          done
+          echo "::warning::Games kept running for 4 hours – deploy postponed to the next run."
+          exit 1
+
+      - name: Deploy to Cloud Run
+        run: |
+          ORIGINS="https://commandzone.web.app,https://$PROJECT_ID.web.app,https://$PROJECT_ID.firebaseapp.com"
+          # one instance: every game lives in it, so a dropped connection always finds its game again;
+          # 60-minute connections (Cloud Run's limit) are resumed by the app on its own
+          gcloud run deploy "$SERVICE" --image "$IMAGE" --region "$REGION" --quiet \
+            --service-account "forge-runtime@$PROJECT_ID.iam.gserviceaccount.com" \
+            --allow-unauthenticated --execution-environment gen2 \
+            --cpu 2 --memory 6Gi --cpu-boost --timeout 3600 --concurrency 40 \
+            --min-instances 0 --max-instances 1 --session-affinity \
+            --set-env-vars "^@^FIREBASE_PROJECT_ID=$PROJECT_ID@ALLOWED_ORIGINS=$ORIGINS@MAX_GAMES=4@MAX_GAMES_PER_USER=1@GRACE_MINUTES=15"
+
+      - name: Check
+        run: |
+          URL=$(gcloud run services describe "$SERVICE" --region "$REGION" --format 'value(status.url)')
+          curl -fsS --retry 5 --retry-delay 10 --retry-all-errors --max-time 120 "$URL/health"
+          echo "App setting VITE_FORGE_URL: ${URL/https:/wss:}/play" | tee -a "$GITHUB_STEP_SUMMARY"

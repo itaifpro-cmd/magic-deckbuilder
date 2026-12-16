@@ -142,18 +142,20 @@ function ChooseCardsDialog({ d, title, count }: { d: Decision & { cardIds?: Card
   const purpose = (d as { purpose?: keyof typeof PURPOSE }).purpose
   const p = purpose ? PURPOSE[purpose] : undefined
   const label = d.kind === 'discard' ? 'Abwerfen' : d.kind === 'mulliganBottom' ? 'Unter die Bibliothek' : p?.button ?? 'Auswählen'
+  // only shown, nothing to pick (revealed cards)
+  const showOnly = max === 0
   return (
     <Shell
       wide
       eyebrow={d.kind === 'discard' ? 'Abwerfen' : p?.heading}
       title={title ?? d.prompt}
       sourceCardId={d.sourceCardId}
-      sub={min === max ? `Wähle genau ${min}.` : `Wähle ${min > 0 ? `${min} bis ${max}` : `bis zu ${max}`}.`}
+      sub={showOnly ? undefined : min === max ? `Wähle genau ${min}.` : `Wähle ${min > 0 ? `${min} bis ${max}` : `bis zu ${max}`}.`}
       footer={
         <>
-          <span className="mr-auto text-sm text-muted">{sel.length} gewählt</span>
+          {!showOnly && <span className="mr-auto text-sm text-muted">{sel.length} gewählt</span>}
           <Button variant="primary" disabled={sel.length < min || sel.length > max} onClick={() => answer({ kind: 'cards', cardIds: sel })}>
-            {sel.length === 0 && min === 0 ? 'Nichts wählen' : label}
+            {showOnly ? 'OK' : sel.length === 0 && min === 0 ? 'Nichts wählen' : label}
           </Button>
         </>
       }
@@ -161,7 +163,7 @@ function ChooseCardsDialog({ d, title, count }: { d: Decision & { cardIds?: Card
       {ids.length > 10 && <SearchInput value={q} onChange={(e) => setQ(e.target.value)} onClear={() => setQ('')} placeholder="Suchen…" wrapperClassName="mb-3" />}
       <div className="grid grid-cols-[repeat(auto-fill,minmax(92px,1fr))] gap-2.5 md:grid-cols-[repeat(auto-fill,minmax(118px,1fr))]">
         {shown.map((id) => (
-          <PickCard key={id} id={id} selected={sel.includes(id)} onClick={() => toggle(id)} />
+          <PickCard key={id} id={id} selected={sel.includes(id)} onClick={showOnly ? undefined : () => toggle(id)} />
         ))}
       </div>
       {!ids.length && <div className="py-8 text-center text-sm text-muted">Keine passenden Karten.</div>}
@@ -346,6 +348,61 @@ function ColorDialog({ d }: { d: Extract<Decision, { kind: 'chooseColor' }> }) {
   )
 }
 
+/** Cards a remote engine (Forge) offers that are not on the board: library searches, graveyards, exile. */
+function remotePickIds(b: ReturnType<typeof useBoard>): CardId[] {
+  const rp = b.remote ? b.state.remote?.prompt : null
+  if (!rp) return []
+  return rp.selectable
+    .filter((x) => x.startsWith('card:'))
+    .map((x) => x.slice(5))
+    .filter((id) => {
+      const z = b.state.cards[id]?.zone
+      return z === 'library' || z === 'graveyard' || z === 'exile'
+    })
+}
+
+function RemotePickDialog({ ids }: { ids: CardId[] }) {
+  const b = useBoard()
+  const rp = b.state.remote!.prompt!
+  const lines = rp.message.split(/\n+/).map((l) => l.trim()).filter(Boolean)
+  const [q, setQ] = useState('')
+  const shown = useMemo(() => {
+    if (!q.trim()) return ids
+    const s = q.toLowerCase()
+    return ids.filter((id) => cardName(b.state, id).toLowerCase().includes(s) || defOf(b.state, id)?.typeLine.toLowerCase().includes(s))
+  }, [ids, q, b.state])
+  return (
+    <Shell
+      wide
+      eyebrow="Karte wählen"
+      title={lines[lines.length - 1] ?? 'Karte wählen'}
+      sub={lines.length > 1 ? lines.slice(0, -1).join(' · ') : undefined}
+      sourceCardId={rp.cardId}
+      footer={
+        <>
+          {rp.cancel.enabled && (
+            <Button variant="secondary" onClick={rp.cancel.endsTurn ? b.remote!.endTurn : b.remote!.cancel}>
+              {rp.cancel.label || 'Abbrechen'}
+            </Button>
+          )}
+          {rp.ok.enabled && (
+            <Button variant="primary" icon={<Check size={16} />} onClick={b.remote!.ok}>
+              {rp.ok.label || 'OK'}
+            </Button>
+          )}
+        </>
+      }
+    >
+      {ids.length > 10 && <SearchInput value={q} onChange={(e) => setQ(e.target.value)} onClear={() => setQ('')} placeholder="Suchen…" wrapperClassName="mb-3" />}
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(92px,1fr))] gap-2.5 md:grid-cols-[repeat(auto-fill,minmax(118px,1fr))]">
+        {shown.map((id) => (
+          <PickCard key={id} id={id} selected={rp.highlighted.includes(`card:${id}`)} onClick={() => b.remote!.select({ kind: 'card', id })} />
+        ))}
+      </div>
+    </Shell>
+  )
+}
+
 export function DecisionLayer() {
   const b = useBoard()
   const d = b.myDecision
@@ -391,10 +448,12 @@ export function DecisionLayer() {
         content = null
     }
   }
+  const remotePicks = !d && !hidden ? remotePickIds(b) : []
+  if (remotePicks.length) content = <RemotePickDialog ids={remotePicks} />
   const peekable = d && d.kind !== 'priority' && d.kind !== 'chooseTargets' && d.kind !== 'declareAttackers' && d.kind !== 'declareBlockers'
   return (
     <>
-      <AnimatePresence>{content && <motion.div key={d!.id}>{content}</motion.div>}</AnimatePresence>
+      <AnimatePresence>{content && <motion.div key={d?.id ?? 'remote-pick'}>{content}</motion.div>}</AnimatePresence>
       {peekable && (
         <button
           onClick={() => setHidden((h) => !h)}

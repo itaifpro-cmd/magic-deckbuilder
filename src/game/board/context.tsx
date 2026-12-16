@@ -9,6 +9,7 @@ import type {
 import { toast } from '@/components/ui/toast'
 import type { CombatPreview } from '@/engine'
 import { blockOptionsOf, attackTargetsOf, cardName, combatPreviewOf, playableOf, refId } from '../engineSafe'
+import type { RemoteControls } from '@/forge/useForgeController'
 
 export interface Targeting {
   source:
@@ -45,6 +46,8 @@ interface BoardCtxValue {
   myDecision: Decision | null
   playable: PlayableMap
   dispatch: (a: GameAction, opts?: { undoable?: boolean; silent?: boolean }) => boolean
+  /** remote rules engine (Forge): clicks go straight to it */
+  remote: RemoteControls | null
   metrics: BoardMetrics
   // targeting
   targeting: Targeting | null
@@ -96,11 +99,13 @@ export function BoardProvider({
   state,
   dispatch,
   metrics,
+  remote = null,
   children,
 }: {
   state: GameState
   dispatch: BoardCtxValue['dispatch']
   metrics: BoardMetrics
+  remote?: RemoteControls | null
   children: ReactNode
 }) {
   const me = state.players.find((p) => p.isHuman) ?? state.players[0]
@@ -145,6 +150,7 @@ export function BoardProvider({
     if (!hasPriority && targeting && targeting.source.type !== 'decision') setTargeting(null)
   }, [hasPriority, targeting])
 
+  const remotePrompt = remote ? state.remote?.prompt ?? null : null
   const combatPreview = useMemo(
     () =>
       combatPreviewOf(
@@ -157,11 +163,14 @@ export function BoardProvider({
   )
 
   const legalTargetIds = useMemo(() => {
-    if (!targeting) return new Set<string>()
+    if (!targeting) return new Set<string>(remotePrompt?.selectable ?? [])
     const req = targeting.requirements[targeting.index]
     return new Set((req?.legal ?? []).map(refId))
-  }, [targeting])
-  const chosenTargetIds = useMemo(() => new Set((targeting?.chosen ?? []).flat().map(refId)), [targeting])
+  }, [targeting, remotePrompt])
+  const chosenTargetIds = useMemo(
+    () => (targeting ? new Set(targeting.chosen.flat().map(refId)) : new Set<string>(remotePrompt?.highlighted ?? [])),
+    [targeting, remotePrompt],
+  )
 
   const finalize = useCallback(
     (t: Targeting) => {
@@ -198,7 +207,10 @@ export function BoardProvider({
 
   const chooseTarget = useCallback(
     (ref: TargetRef) => {
-      if (!targeting) return
+      if (!targeting) {
+        if (remote && legalTargetIds.has(refId(ref))) remote.select(ref)
+        return
+      }
       const key = refId(ref)
       const req = targeting.requirements[targeting.index]
       if (!req || !req.legal.some((l) => refId(l) === key)) return
@@ -210,7 +222,7 @@ export function BoardProvider({
       if (!has && nextCur.length >= req.max) setTargeting(advance(next))
       else setTargeting(next)
     },
-    [targeting, advance],
+    [targeting, advance, remote, legalTargetIds],
   )
 
   const confirmTargets = useCallback(() => {
@@ -258,6 +270,11 @@ export function BoardProvider({
     (cardId: CardId, option: PlayOption, preTarget?: TargetRef) => {
       setSelected(null)
       setMenu(null)
+      if (remote) {
+        // Forge asks for modes, targets, X and costs itself
+        remote.select({ kind: 'card', id: cardId })
+        return
+      }
       if (option.kind === 'land') {
         dispatch({ type: 'playLand', playerId: meId, cardId, face: option.face })
         return
@@ -275,7 +292,7 @@ export function BoardProvider({
       }
       runPlay(cardId, option, preTarget, undefined)
     },
-    [dispatch, meId, runPlay, state],
+    [dispatch, meId, runPlay, state, remote],
   )
 
   const resolveX = useCallback(
@@ -359,6 +376,28 @@ export function BoardProvider({
       const card = state.cards[cardId]
       if (!card) return false
       const ref: TargetRef = { kind: 'card', id: cardId }
+      if (remote) {
+        const touchHand = e?.pointerType && e.pointerType !== 'mouse' && card.zone === 'hand'
+        if (legalTargetIds.has(refId(ref))) {
+          remote.select(ref)
+          return true
+        }
+        // paying a cost: tap own permanents for mana by clicking them
+        if (remotePrompt?.paying && card.zone === 'battlefield' && card.controller === meId && !card.tapped) {
+          remote.select(ref)
+          return true
+        }
+        if (hasPriority && playable[cardId]?.length) {
+          if (touchHand) setSelected((s) => (s === cardId ? null : cardId))
+          else remote.select(ref)
+          return true
+        }
+        if (card.zone === 'battlefield' && e && e.pointerType && e.pointerType !== 'mouse') {
+          setMenu({ cardId, x: e.clientX, y: e.clientY })
+          return true
+        }
+        return false
+      }
       if (targeting) {
         if (legalTargetIds.has(refId(ref))) {
           chooseTarget(ref)
@@ -422,7 +461,7 @@ export function BoardProvider({
       }
       return false
     },
-    [state, targeting, legalTargetIds, chooseTarget, myDecision, toggleAttack, attackDraft, blockDraft, toggleBlock, blockSelect, playable, meId, startPlay],
+    [state, targeting, legalTargetIds, chooseTarget, myDecision, toggleAttack, attackDraft, blockDraft, toggleBlock, blockSelect, playable, meId, startPlay, remote, remotePrompt, hasPriority],
   )
 
   const value: BoardCtxValue = {
@@ -434,6 +473,7 @@ export function BoardProvider({
     myDecision,
     playable,
     dispatch,
+    remote,
     metrics,
     targeting,
     legalTargetIds,

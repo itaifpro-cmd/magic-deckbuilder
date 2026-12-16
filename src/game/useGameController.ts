@@ -14,6 +14,7 @@ import { SPEED_FACTOR, useSettings } from '@/store/settings'
 import { toast } from '@/components/ui/toast'
 import { applySafe, humanToActSafe, stepSafe } from './engineSafe'
 import { buildMatchRecord, buildMeta } from './meta'
+import type { RemoteControls } from '@/forge/useForgeController'
 import { deriveSpotlights, useSpotlight, type Spotlight } from './spotlight'
 
 const MAX_UNDO = 100
@@ -34,6 +35,8 @@ export interface GameController {
   /** monotonically increasing counter, bumps whenever new events arrive */
   eventTick: number
   events: GameEvent[]
+  /** Set when a remote engine (Forge) runs the game: the board's clicks go to it directly. */
+  remote?: RemoteControls | null
 }
 
 export function useGameController(id: string): GameController {
