@@ -25,6 +25,7 @@ jobs:
           workload_identity_provider: projects/${{ env.PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github/providers/github
           service_account: forge-deployer@${{ env.PROJECT_ID }}.iam.gserviceaccount.com
       - uses: google-github-actions/setup-gcloud@v3
+      - uses: actions/checkout@v7
       - name: Service
         run: gcloud run services describe forge --region "$REGION" --format 'yaml(spec.template.spec.containers[0].resources,spec.template.metadata.annotations,status.url,status.latestReadyRevisionName)'
       - name: Logs (last 6 hours, oldest first)
@@ -32,3 +33,15 @@ jobs:
           gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.service_name="forge"' \
             --project "$PROJECT_ID" --freshness 6h --limit 400 --order desc \
             --format 'value(timestamp,severity,resource.labels.revision_name,textPayload,jsonPayload.message,httpRequest.status,httpRequest.latency,httpRequest.requestUrl)' | tac
+      - name: Same image, same size (2 CPU, 6 GB) on this runner – one game
+        if: always()
+        run: |
+          IMAGE=$(gcloud run services describe forge --region "$REGION" --format 'value(spec.template.spec.containers[0].image)')
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+          docker run -d --name forge --cpus 2 --memory 6g -p 8080:8080 "$IMAGE"
+          sleep 3
+          (cd forge-server/gateway && npm ci --omit=dev --silent)
+          cp forge-server/cloudrun/smoke.mjs forge-server/gateway/
+          node forge-server/gateway/smoke.mjs ws://127.0.0.1:8080/play || true
+          docker stats --no-stream forge
+          docker logs forge 2>&1 | tail -40
