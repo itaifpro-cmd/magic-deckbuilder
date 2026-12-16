@@ -18,6 +18,9 @@ export async function idToken(): Promise<string | null> {
   if (!firebaseConfigured) return null
   try {
     const fb = await firebase()
+    // right after a reload Firebase is still restoring the sign-in: wait for it, or a resumed game
+    // would knock on the server without a token and be turned away as signed out
+    await fb.auth.authStateReady()
     return (await fb.auth.currentUser?.getIdToken()) ?? null
   } catch {
     return null
