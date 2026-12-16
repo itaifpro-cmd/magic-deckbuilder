@@ -35,6 +35,8 @@ export interface PrintOptions {
   includeCommanders: boolean
   includeSide: boolean
   includeMaybe: boolean
+  /** tokens of the deck (automatic and own) */
+  includeTokens: boolean
   quality: Quality
 }
 
@@ -49,6 +51,7 @@ export const DEFAULT_PRINT_OPTIONS: PrintOptions = {
   includeCommanders: true,
   includeSide: false,
   includeMaybe: false,
+  includeTokens: true,
   quality: 'png',
 }
 
@@ -142,7 +145,7 @@ export interface PrintEntry {
   /** stable key: board + print id */
   key: string
   card: DeckCard
-  board: 'commander' | 'main' | 'side' | 'maybe'
+  board: 'commander' | 'main' | 'side' | 'maybe' | 'tokens'
   /** copies from the deck */
   deckQty: number
 }
@@ -158,7 +161,7 @@ export interface PrintItem {
   collector?: string
 }
 
-export function printEntries(deck: Deck, o: Pick<PrintOptions, 'includeCommanders' | 'includeSide' | 'includeMaybe' | 'includeBasics'>): PrintEntry[] {
+export function printEntries(deck: Deck, o: Pick<PrintOptions, 'includeCommanders' | 'includeSide' | 'includeMaybe' | 'includeBasics'> & Partial<Pick<PrintOptions, 'includeTokens'>>): PrintEntry[] {
   const out: PrintEntry[] = []
   const add = (list: DeckCard[] | undefined, board: PrintEntry['board']) => {
     for (const card of list ?? []) {
@@ -171,6 +174,7 @@ export function printEntries(deck: Deck, o: Pick<PrintOptions, 'includeCommander
   add(main, 'main')
   if (o.includeSide) add(deck.side, 'side')
   if (o.includeMaybe) add(deck.maybe, 'maybe')
+  if (o.includeTokens) add([...(deck.tokens ?? [])].sort((a, b) => a.name.localeCompare(b.name)), 'tokens')
   return out
 }
 

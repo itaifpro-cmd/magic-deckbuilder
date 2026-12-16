@@ -19,7 +19,7 @@ import { commanderFranchise } from '@/lib/franchiseDeck'
 import { useAsync } from '@/hooks/useAsync'
 import { printsByQuery, printsInFranchise } from '@/lib/prints'
 import { cardImage, getCardsByIdentifiers, priceEur, type ScryfallCard } from '@/lib/scryfall'
-import { useDecks, type Board, type Deck, type DeckCard } from '@/store/decks'
+import { isTokenLike, useDecks, type Board, type Deck, type DeckCard } from '@/store/decks'
 import { usePrints, useFavPrintIds } from '@/store/prints'
 import { useCardHover } from '@/components/cards/CardPreview'
 import { ensureArtCounts, resumeWalk, usePrintPicker, useWalkProgress, walkItems } from './printPickerStore'
@@ -65,6 +65,12 @@ const TOOLS: Tool[] = [
   { id: 'cheapest', label: 'Günstigste Drucke', desc: 'Für echte Karten: die jeweils billigste Version laut Cardmarket-Preis.', icon: Coins, keep: false, skipBasics: true, query: 'game:paper', sort: (a, b) => (priceEur(a) ?? 1e9) - (priceEur(b) ?? 1e9), done: 'auf günstigste Drucke umgestellt' },
 ]
 
+/** Favourite prints of a deck entry – for a token only those of the very same token (names repeat). */
+function favsOf(c: DeckCard) {
+  const all = usePrints.getState().favoritesFor(c.name)
+  return isTokenLike(c) ? all.filter((f) => f.oracleId === c.oracleId) : all
+}
+
 function preferredIndex(list: ScryfallCard[], isFav: (id: string) => boolean): number {
   const fav = list.findIndex((c) => isFav(c.id))
   if (fav >= 0) return fav
@@ -102,7 +108,9 @@ export function DeckTools({ open, onClose, deck }: { open: boolean; onClose: () 
       const entries: { board: Board; card: DeckCard }[] = [
         ...deck.commanders.map((card) => ({ board: 'commander' as Board, card })),
         ...deck.cards.map((card) => ({ board: 'main' as Board, card })),
-      ].filter((e) => !(t.skipBasics && isBasic(e.card)) && (t.id !== 'favorites' || prints.favoritesFor(e.card.name).length > 0))
+        // tokens get the same treatment (favourites, franchise, frames …)
+        ...(deck.tokens ?? []).map((card) => ({ board: 'tokens' as Board, card })),
+      ].filter((e) => !(t.skipBasics && isBasic(e.card)) && (t.id !== 'favorites' || favsOf(e.card).length > 0))
       // older entries may lack the oracle id → resolve via print id
       const missing = entries.filter((e) => !e.card.oracleId)
       const oracleOf = new Map<string, string>()
@@ -115,11 +123,11 @@ export function DeckTools({ open, onClose, deck }: { open: boolean; onClose: () 
       let map: Map<string, ScryfallCard[]>
       if (t.id === 'favorites') {
         // favourites in their stored order (first = preferred)
-        const favIds = [...new Set(entries.flatMap((e) => prints.favoritesFor(e.card.name).map((f) => f.id)))]
+        const favIds = [...new Set(entries.flatMap((e) => favsOf(e.card).map((f) => f.id)))]
         const res = await getCardsByIdentifiers(favIds.map((id) => ({ id })), onP)
         const byId = new Map(res.cards.filter((c): c is ScryfallCard => !!c).map((c) => [c.id, c]))
         map = new Map()
-        for (const e of entries) map.set(oid(e.card) || e.card.name, prints.favoritesFor(e.card.name).map((f) => byId.get(f.id)).filter((c): c is ScryfallCard => !!c))
+        for (const e of entries) map.set(oid(e.card) || e.card.name, favsOf(e.card).map((f) => byId.get(f.id)).filter((c): c is ScryfallCard => !!c))
       } else if (t.id === 'franchise' && f) {
         map = await printsInFranchise(entries.map((e) => oid(e.card)), f, onP)
       } else {
@@ -149,7 +157,7 @@ export function DeckTools({ open, onClose, deck }: { open: boolean; onClose: () 
 
   const apply = () => {
     if (!changes.length) return
-    const snapshot = structuredClone({ commanders: deck.commanders, cards: deck.cards, coverArt: deck.coverArt })
+    const snapshot = structuredClone({ commanders: deck.commanders, cards: deck.cards, tokens: deck.tokens, coverArt: deck.coverArt })
     useDecks.getState().applyPrintSwaps(
       deck.id,
       changes.map((r) => ({ fromId: r.from.id, board: r.board, card: r.options[r.pick] })),
@@ -471,7 +479,7 @@ function SaveFavorites({ deck, onDone }: { deck: Deck; onDone: () => void }) {
   const [preferred, setPreferred] = useState(true)
   const cards = useMemo(() => {
     const seen = new Set<string>()
-    return [...deck.commanders, ...deck.cards].filter((c) => (basics || !isBasic(c)) && !seen.has(c.id) && !!seen.add(c.id))
+    return [...deck.commanders, ...deck.cards, ...(deck.tokens ?? [])].filter((c) => (basics || !isBasic(c)) && !seen.has(c.id) && !!seen.add(c.id))
   }, [deck, basics])
   const fresh = cards.filter((c) => !favIds.has(c.id))
   const save = () => {

@@ -3,6 +3,9 @@ import { deckToSpec } from './deckOps'
 import { usePrints } from '@/store/prints'
 import { useSettings } from '@/store/settings'
 import { createGame } from '@/engine'
+import { tokenDefFromText } from '@/engine/tokens'
+import { createTokens } from '@/engine/core'
+import { produce } from 'immer'
 import { ALL_DEFS } from '@/engine/testkit'
 import type { Deck, DeckCard } from '@/store/decks'
 
@@ -48,5 +51,24 @@ describe('deckToSpec', () => {
     expect(forestIds.filter((i) => i === 'forest-a')).toHaveLength(2)
     expect(forestIds.filter((i) => i === 'forest-b')).toHaveLength(3)
     expect(Object.values(s.cards).filter((c) => c.owner === 'p2').every((c) => !c.print)).toBe(true)
+  })
+
+  it('tokens a player creates use the token printings of the deck', () => {
+    useSettings.setState({ favArtEverywhere: false })
+    const tok = (id: string, power: string) => ({ ...dc('Soldier', id), typeLine: 'Token Creature — Soldier', power, toughness: power })
+    const spec = deckToSpec({ ...deck, tokens: [tok('soldier-11', '1'), tok('soldier-22', '2')] } as Deck)
+    expect(spec.tokenPrints?.map((t) => t.print.id)).toEqual(['soldier-11', 'soldier-22'])
+    const s = createGame({ seed: 1, startingPlayer: 0, players: [
+      { id: 'p1', name: 'A', isHuman: true, color: '#f00', deck: spec },
+      { id: 'p2', name: 'B', isHuman: true, color: '#00f', deck: { name: 'B', commanders: [], cards: [{ name: 'Island', qty: 30 }] } },
+    ] }, ALL_DEFS)
+    const def = (power: string) => tokenDefFromText(`w_${power}_${power}_soldier`, null)
+    const ids: string[] = []
+    const g = produce(s, (d) => {
+      ids.push(...createTokens(d, 'p1', def('2'), 1, { noReplacement: true }))
+      ids.push(...createTokens(d, 'p1', def('1'), 1, { noReplacement: true }))
+      ids.push(...createTokens(d, 'p2', def('1'), 1, { noReplacement: true }))
+    })
+    expect(ids.map((id) => g.cards[id].print?.id)).toEqual(['soldier-22', 'soldier-11', undefined])
   })
 })

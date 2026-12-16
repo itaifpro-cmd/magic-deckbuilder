@@ -93,3 +93,10 @@ describe('bare foil marker after set + number', () => {
     expect(l[3]).toMatchObject({ name: 'フェイタリズム', set: 'rfin', collector: 'J2' })
   })
 })
+
+describe('tokens section', () => {
+  it('puts a Tokens block on the tokens board', () => {
+    const lines = parseDeckText('Commander\n1 Prosper, Tome-Bound\n\nDeck\n1 Sol Ring\n\nTokens\n2 Treasure (TFDN) 23')
+    expect(lines.map((l) => [l.name, l.section])).toEqual([['Prosper, Tome-Bound', 'commander'], ['Sol Ring', 'main'], ['Treasure', 'tokens']])
+  })
+})

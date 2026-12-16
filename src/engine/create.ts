@@ -103,6 +103,7 @@ export function createGame(setup: GameSetup, defs: Record<string, CardDef>): Gam
       mulligans: 0,
       hasKept: false,
       eliminated: false,
+      ...(ps.deck.tokenPrints?.length ? { tokenPrints: ps.deck.tokenPrints } : {}),
     }
     s.players.push(p)
     s.stats[p.id] = { damageDealt: 0, cardsDrawn: 0, spellsCast: 0, creaturesKilled: 0, lifeHistory: [] }

@@ -53,6 +53,11 @@ export interface CardSearchProps {
   syncUrl?: boolean
   /** Extra content on the right of the toolbar */
   toolbarExtra?: ReactNode
+  /**
+   * Search only within this Scryfall query (e.g. tokens: `(t:token or t:emblem)`) – also without
+   * any filter, then sorted by name instead of the most-played commander cards.
+   */
+  scope?: { query: string; label: string; placeholder?: string }
   className?: string
 }
 
@@ -81,7 +86,7 @@ function readSize(compact: boolean) {
 }
 
 export function CardSearch({
-  onAdd, onCardClick, dragSource, compact = false, initialQuery, initialFilters, colorIdentity, isInDeck, syncUrl, toolbarExtra, className,
+  onAdd, onCardClick, dragSource, compact = false, initialQuery, initialFilters, colorIdentity, isInDeck, syncUrl, toolbarExtra, className, scope,
 }: CardSearchProps) {
   const [params, setParams] = useSearchParams()
   const [filters, setFilters] = useState<SearchFilters>(() => {
@@ -105,9 +110,11 @@ export function CardSearch({
   const searchFields = useSettings((s) => s.searchFields)
   const built = buildQuery(effective, searchFields)
   const isDefault = !built
-  const query = built || `legal:commander game:paper${effective.identity ? ` id<=${effective.identity.join('').toLowerCase() || 'c'}` : ''}`
+  const query = scope
+    ? `${built || 'game:paper'} ${scope.query}`
+    : built || `legal:commander game:paper${effective.identity ? ` id<=${effective.identity.join('').toLowerCase() || 'c'}` : ''}`
   const deckSort = !isDefault && effective.order === 'decks'
-  const order = isDefault ? 'edhrec' : scryfallOrder(effective.order)
+  const order = isDefault ? (scope ? 'name' : 'edhrec') : scryfallOrder(effective.order)
   const { cards, total, hasMore, loading, stale, error, loadMore, retry } = useScryfallSearch(query, { order, dir: deckSort ? 'auto' : effective.dir, unique: effective.unique })
   const sentinel = useInfiniteScroll(loadMore, hasMore && !loading && !deckSort)
 
@@ -165,7 +172,7 @@ export function CardSearch({
             value={filters.text}
             onChange={(e) => patch({ text: e.target.value })}
             onClear={() => patch({ text: '' })}
-            placeholder={scopePlaceholder(searchFields, compact ? 'Karten suchen…' : 'Name, Effekt, Typ, Schlüsselwort …')}
+            placeholder={scope?.placeholder ?? scopePlaceholder(searchFields, compact ? 'Karten suchen…' : 'Name, Effekt, Typ, Schlüsselwort …')}
             aria-label="Karten suchen"
           />
           <SearchScope small={compact} />
@@ -196,7 +203,7 @@ export function CardSearch({
         <div className="mb-3 flex items-center gap-2 text-sm text-muted">
           {isDefault ? (
             <span className="flex items-center gap-1.5">
-              <Sparkles size={14} className="text-gold" /> Beliebteste Commander-Karten{effective.identity ? ' in deinen Farben' : ''}
+              <Sparkles size={14} className="text-gold" /> {scope ? scope.label : `Beliebteste Commander-Karten${effective.identity ? ' in deinen Farben' : ''}`}
             </span>
           ) : stale ? (
             <span>Suche läuft…</span>
@@ -211,7 +218,7 @@ export function CardSearch({
           {loading && <Spinner className="h-4 w-4" />}
         </div>
 
-        {isDefault && !compact && (
+        {isDefault && !compact && !scope && (
           <div className="no-scrollbar -mx-4 mb-4 flex gap-2 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
             {EXAMPLES.map((ex) => (
               <Chip key={ex.label} onClick={() => setFilters((f) => ({ ...f, ...(ex.patch ?? {}), text: ex.text ?? f.text }))}>

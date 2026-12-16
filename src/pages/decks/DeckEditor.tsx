@@ -27,6 +27,8 @@ import { SampleHand } from '@/components/deck/SampleHand'
 import { DeckDetails } from '@/components/deck/DeckDetails'
 import { BracketChip, BracketSheet } from '@/components/deck/BracketPanel'
 import { DeckSuggestions } from '@/components/deck/DeckSuggestions'
+import { TokenBoard, TOKEN_SEARCH_SCOPE } from '@/components/deck/TokenBoard'
+import { useDeckTokens } from '@/components/deck/useDeckTokens'
 import { useDeckBracket } from '@/lib/bracket'
 import { CardSearch, CARD_DRAG_MIME } from '@/components/search/CardSearch'
 import { useDecks, deckColorIdentity, deckCount, deckPrice, boardList, deckVisibility, type Board, type Deck, type DeckCard } from '@/store/decks'
@@ -121,6 +123,8 @@ function Editor({ deck }: { deck: Deck }) {
   const statusAt = useCardStatus((s) => s.updatedAt)
   const warnings = useMemo(() => deckWarnings(deck), [deck, statusAt])
   const bracket = useDeckBracket(deck)
+  // tokens the cards make – kept in sync with the deck automatically
+  const tokenInfo = useDeckTokens(deck, true)
   const gcCards = useMemo(() => {
     const out: { card: DeckCard; board: Board }[] = []
     for (const [b, l] of [['commander', deck.commanders], ['main', deck.cards]] as [Board, DeckCard[]][])
@@ -129,7 +133,7 @@ function Editor({ deck }: { deck: Deck }) {
   }, [deck.commanders, deck.cards, statusAt])
   /** Scroll (animated) to a card in the deck and flash it. */
   const jumpTo = (c: DeckCard, b?: Board) => {
-    const target = b ?? (deck.commanders.some((x) => x.id === c.id) ? 'commander' : (['main', 'side', 'maybe'] as Board[]).find((x) => boardList(deck, x).some((y) => y.id === c.id)) ?? 'main')
+    const target = b ?? (deck.commanders.some((x) => x.id === c.id) ? 'commander' : (['main', 'side', 'maybe', 'tokens'] as Board[]).find((x) => boardList(deck, x).some((y) => y.id === c.id)) ?? 'main')
     if (target !== 'commander' && target !== board) setBoard(target)
     setTimeout(() => {
       const el = document.querySelector<HTMLElement>(`[data-deck-card="${target}:${c.id}"]`)
@@ -143,6 +147,11 @@ function Editor({ deck }: { deck: Deck }) {
   }
   const list = boardList(deck, board)
   const groups = useMemo(() => groupCards(sortCards(list, view.sort, currency, view.dir), view.group), [list, view.sort, view.group, view.dir, currency])
+  const tokenQty = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const c of deck.tokens ?? []) if (c.oracleId) m.set(c.oracleId, (m.get(c.oracleId) ?? 0) + c.qty)
+    return m
+  }, [deck.tokens])
   const inDeckQty = useMemo(() => {
     const m = new Map<string, number>()
     for (const c of [...deck.commanders, ...deck.cards]) m.set(c.name, (m.get(c.name) ?? 0) + c.qty)
@@ -180,10 +189,22 @@ function Editor({ deck }: { deck: Deck }) {
     { value: 'main', label: `Deck · ${count}` },
     ...(deck.side?.length ? [{ value: 'side' as Board, label: `Sideboard · ${deck.side.reduce((s, c) => s + c.qty, 0)}` }] : []),
     { value: 'maybe', label: `Vielleicht · ${deck.maybe.reduce((s, c) => s + c.qty, 0)}` },
+    { value: 'tokens', label: `Token · ${(deck.tokens ?? []).reduce((s, c) => s + c.qty, 0)}` },
   ]
 
-  const searchPanel = (
+  const searchPanel = board === 'tokens' ? (
     <CardSearch
+      key="tokens"
+      compact
+      dragSource
+      scope={TOKEN_SEARCH_SCOPE}
+      initialFilters={{ order: 'name' }}
+      onAdd={onAdd}
+      isInDeck={(c) => (c.oracle_id ? tokenQty.get(c.oracle_id) ?? 0 : 0)}
+    />
+  ) : (
+    <CardSearch
+      key="cards"
       compact
       dragSource
       colorIdentity={ci.length ? ci : undefined}
@@ -426,7 +447,9 @@ function Editor({ deck }: { deck: Deck }) {
           }}
           onDrop={onDrop}
         >
-          {list.length === 0 ? (
+          {board === 'tokens' ? (
+            <TokenBoard deck={deck} info={tokenInfo} size={view.size} onSearch={() => (window.matchMedia('(min-width: 1024px)').matches ? setSearch(true) : setSearchSheet(true))} />
+          ) : list.length === 0 ? (
             <EmptyState
               icon={<Plus size={26} />}
               title={board === 'main' ? 'Noch keine Karten im Deck' : 'Hier ist noch nichts'}
@@ -467,7 +490,7 @@ function Editor({ deck }: { deck: Deck }) {
         {search && (
           <aside className="sticky top-32 hidden h-[calc(100dvh-9rem)] w-[min(460px,38vw)] shrink-0 flex-col overflow-hidden rounded-2xl bg-surface/60 ring-1 ring-line lg:flex">
             <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
-              <span className="text-sm font-semibold">Karten hinzufügen</span>
+              <span className="text-sm font-semibold">{board === 'tokens' ? 'Token hinzufügen' : 'Karten hinzufügen'}</span>
               <span className="text-xs text-muted">Klick auf + oder ins Deck ziehen</span>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto p-3">{searchPanel}</div>
@@ -515,7 +538,7 @@ function Editor({ deck }: { deck: Deck }) {
         </div>
       </Sheet>
 
-      <Sheet open={searchSheet} onClose={() => setSearchSheet(false)} title="Karten hinzufügen" wide>
+      <Sheet open={searchSheet} onClose={() => setSearchSheet(false)} title={board === 'tokens' ? 'Token hinzufügen' : 'Karten hinzufügen'} wide>
         {searchPanel}
       </Sheet>
 

@@ -72,7 +72,7 @@ export async function resolveDeckEntries(entries: BuildEntry[], opts: BuildOptio
   // 1) favourites for entries without explicit print (or always when preferFavorites)
   const need: number[] = []
   entries.forEach((e, i) => {
-    const fav = !e.set || opts.preferFavorites ? prints.preferred(e.name) : undefined
+    const fav = (!e.set || opts.preferFavorites) && e.board !== 'tokens' ? prints.preferred(e.name) : undefined
     // not marked as chosen: nobody has looked at the versions of this card in the app yet
     if (fav) resolved[i] = { ...fav, qty: e.qty, foil: e.foil, category: e.category, chosen: undefined, printSeen: undefined }
     else need.push(i)
@@ -128,7 +128,7 @@ export async function resolveDeckEntries(entries: BuildEntry[], opts: BuildOptio
     }
   }
 
-  const boards: Record<Board, DeckCard[]> = { commander: [], main: [], side: [], maybe: [] }
+  const boards: Record<Board, DeckCard[]> = { commander: [], main: [], side: [], maybe: [], tokens: [] }
   const notFound: string[] = []
   entries.forEach((e, i) => {
     const found = resolved[i]
@@ -149,6 +149,8 @@ export async function resolveDeckEntries(entries: BuildEntry[], opts: BuildOptio
     cards: boards.main,
     side: boards.side,
     maybe: boards.maybe,
+    // imported tokens are the player's own (kept); the ones the cards make are added in the editor
+    ...(boards.tokens.length ? { tokens: boards.tokens } : {}),
     source: opts.source,
     sourceUrl: opts.sourceUrl,
     description: opts.description,
@@ -241,7 +243,7 @@ export async function importDeckFromText(text: string, nameOrOpts?: string | Imp
       usedAsCommander.add(n)
       entries.push(entryFromLine({ ...l, qty: 1 }, 'commander'))
       if (l.qty > 1) entries.push(entryFromLine({ ...l, qty: l.qty - 1 }, 'main'))
-    } else entries.push(entryFromLine(l, l.section === 'side' ? 'side' : l.section === 'maybe' ? 'maybe' : 'main'))
+    } else entries.push(entryFromLine(l, l.section))
   }
   const first = entries.find((e) => e.board === 'commander')
   return buildDeckFromEntries(entries, {
@@ -271,7 +273,7 @@ function printOf(c: Pick<DeckCard, 'id' | 'image' | 'art' | 'backImage'>): CardP
  * "Lieblings-Artworks überall" is on – as everywhere else in the app), else the print in the deck.
  */
 export function playPrint(c: DeckCard): CardPrint | undefined {
-  const fav = useSettings.getState().favArtEverywhere ? usePrints.getState().preferred(c.name) : undefined
+  const fav = useSettings.getState().favArtEverywhere ? usePrints.getState().preferredFor(c) : undefined
   return printOf(fav ?? c)
 }
 
@@ -290,5 +292,9 @@ export function deckToSpec(deck: Deck): DeckSpec {
     commanders: deck.commanders.map((c) => c.name),
     commanderPrints: deck.commanders.map(playPrint),
     cards: [...merged.values()],
+    tokenPrints: (deck.tokens ?? []).flatMap((t) => {
+      const print = playPrint(t)
+      return print ? [{ name: t.name, power: t.power, toughness: t.toughness, print }] : []
+    }),
   }
 }

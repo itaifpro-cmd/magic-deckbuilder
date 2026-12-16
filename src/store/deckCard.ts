@@ -42,9 +42,19 @@ export interface DeckCard {
   chosen?: boolean
   /** the user looked at the versions of this card (opened the picker, a bulk print tool checked it) */
   printSeen?: boolean
+  /** tokens only: power / toughness (tells apart same-named tokens in a game) */
+  power?: string
+  toughness?: string
+  /** tokens board: added automatically because a card in the deck makes this token (removed again when no card needs it) */
+  auto?: boolean
 }
 
-export type Board = 'commander' | 'main' | 'side' | 'maybe'
+export type Board = 'commander' | 'main' | 'side' | 'maybe' | 'tokens'
+
+/** Tokens, emblems and helper cards (Monarch, Initiative, dungeons …) – not part of the 100 cards. */
+export function isTokenLike(c: { typeLine?: string; layout?: string }): boolean {
+  return /^(token|double_faced_token|emblem)$/.test(c.layout ?? '') || /^(Token\b|Emblem\b|Dungeon\b)/.test(c.typeLine ?? '')
+}
 
 export function toDeckCard(c: ScryfallCard, qty = 1, extra: Partial<DeckCard> = {}): DeckCard {
   const back = c.card_faces?.[1]?.image_uris ? cardImage(c, 'normal', 1) : undefined
@@ -71,6 +81,7 @@ export function toDeckCard(c: ScryfallCard, qty = 1, extra: Partial<DeckCard> = 
     gameChanger: c.game_changer,
     legal: c.legalities?.commander,
     layout: c.layout,
+    ...(isTokenLike({ typeLine: c.type_line, layout: c.layout }) && c.power !== undefined ? { power: c.power, toughness: c.toughness } : {}),
     ...extra,
   }
 }

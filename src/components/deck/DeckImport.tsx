@@ -55,6 +55,7 @@ export function DeckImport({ compact = false, onDone, className }: { compact?: b
       exact: parsed.filter((l) => l.set).length,
       side: parsed.filter((l) => l.section === 'side').reduce((s, l) => s + l.qty, 0),
       maybe: parsed.filter((l) => l.section === 'maybe').reduce((s, l) => s + l.qty, 0),
+      tokens: parsed.filter((l) => l.section === 'tokens').reduce((s, l) => s + l.qty, 0),
       lines: parsed.length,
     }
   }, [parsed])
@@ -232,6 +233,7 @@ export function DeckImport({ compact = false, onDone, className }: { compact?: b
           </span>
           {summary.side > 0 && <span className="text-muted">Sideboard {summary.side}</span>}
           {summary.maybe > 0 && <span className="text-muted">Vielleicht {summary.maybe}</span>}
+          {summary.tokens > 0 && <span className="text-muted">Token {summary.tokens}</span>}
         </motion.div>
       )}
 

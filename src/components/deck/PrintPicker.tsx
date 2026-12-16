@@ -102,7 +102,12 @@ function PickerBody({ target, walk, onClose }: { target: PrintPickerTarget; walk
   const [sortFavIds] = useState(() => new Set(favIds))
   const toggleFav = usePrints((s) => s.toggle)
   const browse = !!target.browse || !deck
-  const variants = useMemo(() => (deck && !target.browse ? variantsOf(deck, target.name, target.board) : []), [deck, target.name, target.board, target.browse])
+  // tokens: different tokens share a name ("Soldier") – only the entries of this very token
+  const [tokenOracle] = useState(() => (target.board === 'tokens' ? target.oracleId ?? deck?.tokens?.find((c) => c.id === target.printId)?.oracleId : undefined))
+  const variants = useMemo(
+    () => (deck && !target.browse ? variantsOf(deck, target.name, target.board).filter((v) => !tokenOracle || v.oracleId === tokenOracle) : []),
+    [deck, target.name, target.board, target.browse, tokenOracle],
+  )
   const [selected, setSelected] = useState<string | 'new'>(target.addMode ? 'new' : target.printId ?? variants[0]?.id ?? 'new')
   const selectedVariant = variants.find((v) => v.id === selected)
   // if the selected variant disappeared (merged/removed) fall back to the first one
@@ -110,7 +115,7 @@ function PickerBody({ target, walk, onClose }: { target: PrintPickerTarget; walk
     if (selected !== 'new' && !variants.some((v) => v.id === selected)) setSelected(variants[0]?.id ?? 'new')
   }, [variants, selected])
 
-  const ref = variants[0] ?? ({ name: target.name, oracleId: target.oracleId } as DeckCard)
+  const ref = variants[0] ?? ({ name: target.name, oracleId: target.oracleId ?? tokenOracle } as DeckCard)
   const [prints, setPrints] = useState<ScryfallCard[] | null>(null)
   const [error, setError] = useState<Error>()
   const [tick, setTick] = useState(0)

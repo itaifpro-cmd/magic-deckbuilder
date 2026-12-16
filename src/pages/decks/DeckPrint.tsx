@@ -19,6 +19,7 @@ import {
 import { buildPdf, buildZip, downloadBlob, type ExportProgress } from '@/components/print/exporters'
 import { exportDeck } from '@/lib/deckText'
 import { useCustomArtUrl } from '@/store/customArts'
+import { TokenSync } from '@/components/deck/useDeckTokens'
 import { useDecks } from '@/store/decks'
 
 const OPT_KEY = 'mf-print-options'
@@ -95,6 +96,7 @@ export default function DeckPrint() {
 
   return (
     <Page>
+      <TokenSync deck={deck} />
       <div className="mb-5 flex flex-wrap items-end gap-3">
         <div className="min-w-[260px] flex-1">
           <Link to={`/decks/${deck.id}`} className="mb-2 inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink">
@@ -221,6 +223,7 @@ function PrintSettings({ o, set, layout }: { o: PrintOptions; set: <K extends ke
         <Toggle checked={o.includeCommanders} onChange={(v) => set('includeCommanders', v)} label="Commander drucken" />
         <Toggle checked={o.includeSide} onChange={(v) => set('includeSide', v)} label="Sideboard drucken" />
         <Toggle checked={o.includeMaybe} onChange={(v) => set('includeMaybe', v)} label="„Vielleicht“ drucken" />
+        <Toggle checked={o.includeTokens} onChange={(v) => set('includeTokens', v)} label="Token drucken" description="Alle Token des Decks, mit gewählter Version bzw. eigenem Artwork." />
       </div>
     </div>
   )
@@ -344,7 +347,7 @@ function QuantityList({ entries, qty, setQty }: { entries: PrintEntry[]; qty: Re
       else next[e.key] = Math.max(0, n)
       return next
     })
-  const label: Record<PrintEntry['board'], string> = { commander: 'Commander', main: 'Deck', side: 'Sideboard', maybe: 'Vielleicht' }
+  const label: Record<PrintEntry['board'], string> = { commander: 'Commander', main: 'Deck', side: 'Sideboard', maybe: 'Vielleicht', tokens: 'Token' }
   return (
     <div className="space-y-1">
       <div className="mb-3 flex flex-wrap gap-2 text-xs">

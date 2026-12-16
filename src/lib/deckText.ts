@@ -14,7 +14,7 @@ export interface ParsedLine {
   name: string
   set?: string
   collector?: string
-  section: 'commander' | 'main' | 'side' | 'maybe'
+  section: 'commander' | 'main' | 'side' | 'maybe' | 'tokens'
   /** Category header the line appeared under (Archidekt/Moxfield groups) */
   category?: string
   /** Index of the blank-line separated block the line is in */
@@ -29,7 +29,8 @@ const SECTION_RE: [RegExp, ParsedLine['section'] | 'ignore'][] = [
   [/^(commander|commanders|befehlshaber|commandant|comandante)s?$/, 'commander'],
   [/^(deck|main|mainboard|maindeck|main deck|library|bibliothek|companion|begleiter)$/, 'main'],
   [/^(sideboard|side|sb)$/, 'side'],
-  [/^(maybeboard|maybe|considering|vielleicht|tokens?)$/, 'maybe'],
+  [/^(maybeboard|maybe|considering|vielleicht)$/, 'maybe'],
+  [/^(tokens?|token board|tokenboard|spielsteine)$/, 'tokens'],
   [/^(about|name|description)$/, 'ignore'],
 ]
 
@@ -92,6 +93,7 @@ export function parseDeckText(text: string): ParsedLine[] {
     if (/\*CMDR\*|\[[^\]]*commander[^\]]*\]/i.test(line)) lineSection = 'commander'
     if (/\[[^\]]*maybeboard[^\]]*\]/i.test(line)) lineSection = 'maybe'
     if (/\[[^\]]*sideboard[^\]]*\]/i.test(line)) lineSection = 'side'
+    if (/\[[^\]]*tokens?\b[^\]]*\]/i.test(line)) lineSection = 'tokens'
     if (/^SB:/i.test(line)) lineSection = 'side'
     const bracket = line.match(/\[([^\]{]+)(?:\{[^}]*\})?\]/)
     const lineCategory = bracket && !/commander|maybeboard|sideboard/i.test(bracket[1]) ? bracket[1].split(',')[0].trim() : category

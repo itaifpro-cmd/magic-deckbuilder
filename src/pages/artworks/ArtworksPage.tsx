@@ -36,7 +36,7 @@ export default function ArtworksPage() {
   const usage = useMemo(() => {
     const m = new Map<string, Set<string>>()
     for (const d of decks)
-      for (const c of [...d.commanders, ...d.cards, ...(d.side ?? []), ...d.maybe])
+      for (const c of [...d.commanders, ...d.cards, ...(d.side ?? []), ...d.maybe, ...(d.tokens ?? [])])
         if (c.custom) {
           if (!m.has(c.custom)) m.set(c.custom, new Set())
           m.get(c.custom)!.add(d.name)

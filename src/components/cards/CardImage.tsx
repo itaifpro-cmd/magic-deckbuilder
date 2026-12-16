@@ -23,6 +23,8 @@ export interface CardLike {
   scryfall?: ScryfallCard
   /** own artwork id (Eigene Artworks) shown instead of the official image */
   custom?: string
+  /** oracle id (tells apart tokens with the same name for favourite prints) */
+  oracleId?: string
 }
 
 export function cardLikeFromScryfall(c: ScryfallCard): CardLike {
@@ -88,7 +90,7 @@ export const CardImage = memo(function CardImage({
   const frameRef = useRef<HTMLElement>(null)
   const swap = favArt && !card.custom
   const franchise = useFranchisePrint(card.name, card.id, card.scryfall, swap, frameRef)
-  const favPrint = useFavArt(card.name, card.id, swap && franchise === undefined)
+  const favPrint = useFavArt(card.name, card.id, swap && franchise === undefined, card.oracleId ?? card.scryfall?.oracle_id)
   const alt = useAltArt(card.name, card.id, swap && franchise === undefined && !favPrint, frameRef)
   const fav = typeof franchise === 'object' ? franchise : (favPrint ?? alt)
   if (fav) {

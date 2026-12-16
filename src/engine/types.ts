@@ -414,6 +414,8 @@ export interface PlayerState {
   landsPlayedThisTurn: number
   maxLandsPerTurn: number
   commanderIds: CardId[]
+  /** token printings from the deck (see DeckSpec.tokenPrints) */
+  tokenPrints?: TokenPrint[]
   /** how often each commander was cast from the command zone (commander tax = 2 × casts) */
   commanderCasts: Record<CardId, number>
   counters: Record<string, number>
@@ -489,6 +491,16 @@ export interface DeckSpec {
   /** Printing per commander (same order as `commanders`). */
   commanderPrints?: (CardPrint | undefined)[]
   cards: { name: string; qty: number; print?: CardPrint }[]
+  /** Printings of the deck's tokens – tokens this player creates are shown in them. */
+  tokenPrints?: TokenPrint[]
+}
+
+/** A token printing from the deck (matched by name, then power/toughness). */
+export interface TokenPrint {
+  name: string
+  power?: string
+  toughness?: string
+  print: CardPrint
 }
 
 export interface PlayerSetup {

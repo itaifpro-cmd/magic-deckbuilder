@@ -26,6 +26,7 @@ import { useSettings } from '@/store/settings'
 import { isChosenPrint, useFavPrintIds } from '@/store/prints'
 import { useStyledArt } from '@/components/cards/artDisplay'
 import { ArtModeMenu } from '@/components/search/ArtModeMenu'
+import { useDeckTokens } from './useDeckTokens'
 
 // same view settings as the editor, so both look alike
 const SIZE_KEY = 'mf-deck-card-size'
@@ -93,12 +94,16 @@ export function DeckView({
     return out
   }, [deck.commanders, deck.cards, statusAt])
 
-  const list = board === 'main' ? deck.cards : board === 'side' ? deck.side ?? [] : deck.maybe
+  // tokens: the deck's own list, or (EDHREC decks, older shares) the ones its cards make
+  const tokenInfo = useDeckTokens(deck, false)
+  const tokens = deck.tokens ?? tokenInfo.needed ?? []
+  const list = board === 'main' ? deck.cards : board === 'side' ? deck.side ?? [] : board === 'tokens' ? tokens : deck.maybe
   const groups = useMemo(() => groupCards(sortCards(list, view.sort, currency, view.dir), view.group), [list, view.sort, view.group, view.dir, currency])
   const boards: { value: Board; label: string }[] = [
     { value: 'main', label: `Deck · ${count}` },
     ...(deck.side?.length ? [{ value: 'side' as Board, label: `Sideboard · ${deck.side.reduce((s, c) => s + c.qty, 0)}` }] : []),
     ...(deck.maybe.length ? [{ value: 'maybe' as Board, label: `Vielleicht · ${deck.maybe.reduce((s, c) => s + c.qty, 0)}` }] : []),
+    ...(tokens.length ? [{ value: 'tokens' as Board, label: `Token · ${tokens.reduce((s, c) => s + c.qty, 0)}` }] : []),
   ]
 
   /** Scroll to a card and flash it. */

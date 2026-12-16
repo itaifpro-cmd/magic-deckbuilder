@@ -96,9 +96,11 @@ export function walkItems(deck: Deck, opts: WalkOptions = {}): WalkItem[] {
   const entries = [
     ...deck.commanders.map((card) => ({ board: 'commander' as Board, card })),
     ...[...deck.cards].sort((a, b) => a.name.localeCompare(b.name)).map((card) => ({ board: 'main' as Board, card })),
+    ...[...(deck.tokens ?? [])].sort((a, b) => a.name.localeCompare(b.name)).map((card) => ({ board: 'tokens' as Board, card })),
   ]
   for (const { board, card } of entries) {
-    const k = `${board}:${card.name.toLowerCase()}`
+    // tokens: one stop per token (several different tokens share a name)
+    const k = `${board}:${board === 'tokens' ? card.oracleId ?? card.id : card.name.toLowerCase()}`
     if (seen.has(k)) continue
     seen.add(k)
     if (!opts.basics && isBasic(card.typeLine)) continue
@@ -117,7 +119,7 @@ const single = (it: WalkItem) => {
 }
 
 function targetOf(deckId: string, it: WalkItem): PrintPickerTarget {
-  return { deckId, board: it.board, name: it.name, printId: it.printId }
+  return { deckId, board: it.board, name: it.name, printId: it.printId, ...(it.board === 'tokens' ? { oracleId: it.oracleId } : {}) }
 }
 
 /** warm the print cache for the next stops so the walkthrough feels instant */
@@ -200,8 +202,8 @@ export function resumeWalk(deck: Deck) {
 }
 
 function isSeen(deck: Deck, it: WalkItem) {
-  const list = it.board === 'commander' ? deck.commanders : deck.cards
-  return list.some((c) => c.name === it.name && (c.chosen || c.printSeen))
+  const list = it.board === 'commander' ? deck.commanders : it.board === 'tokens' ? deck.tokens ?? [] : deck.cards
+  return list.some((c) => c.name === it.name && (it.board !== 'tokens' || c.oracleId === it.oracleId) && (c.chosen || c.printSeen))
 }
 
 /** Wait (up to `ms`) until the artwork counts of these cards are known, so the walkthrough can skip single-art cards. */

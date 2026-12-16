@@ -103,7 +103,7 @@ export const DeckCardTile = memo(function DeckCardTile({
     >
       <CardImage
         favArt={styled}
-        card={{ name: card.name, image: card.image, backImage: card.backImage, id: card.id, typeLine: card.typeLine, custom: card.custom }}
+        card={{ name: card.name, image: card.image, backImage: card.backImage, id: card.id, typeLine: card.typeLine, custom: card.custom, oracleId: card.oracleId }}
         onClick={() => openPicker({ deckId, board, name: card.name, printId: card.id })}
         showName={showName}
         menu={{ deck: { deckId, board, printId: card.id }, card: { name: card.name, id: card.id, image: card.image, deckCard: card, typeLine: card.typeLine } }}

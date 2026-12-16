@@ -40,7 +40,7 @@ export const CardTile = memo(function CardTile({
   favArt?: boolean
 }) {
   const openCard = useUi((s) => s.openCard)
-  const fav = useFavArt(card.name, card.id, favArt)
+  const fav = useFavArt(card.name, card.id, favArt, card.oracle_id)
   return (
     <motion.div variants={itemVariants} initial={index < 30 ? 'hidden' : false} animate="show" className={clsx('group/tile relative flex flex-col gap-1.5', className)}>
       <CardImage card={cardLikeFromScryfall(card)} favArt={favArt} onClick={onClick ?? (() => openCard(card))} badge={badge} dim={dim} status={status} />

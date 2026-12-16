@@ -6,7 +6,7 @@ import { toDeckCard, type Board, type DeckCard } from './deckCard'
 import { usePrints } from './prints'
 import { accountStorage } from '@/lib/account/accountData'
 
-export { toDeckCard, isBasicLand, allowsMultiple } from './deckCard'
+export { toDeckCard, isBasicLand, allowsMultiple, isTokenLike } from './deckCard'
 export type { DeckCard, Board } from './deckCard'
 
 export type DeckSource = 'manual' | 'edhrec' | 'import' | 'random'
@@ -20,6 +20,10 @@ export interface Deck {
   /** Sideboard (kept from imports; not counted) */
   side?: DeckCard[]
   maybe: DeckCard[]
+  /** Tokens (not counted): the ones the cards make are kept in sync automatically (`auto`), own ones stay */
+  tokens?: DeckCard[]
+  /** oracle ids of automatic tokens the player removed – not added again */
+  hiddenTokens?: string[]
   createdAt: number
   updatedAt: number
   source: DeckSource
@@ -51,15 +55,17 @@ export function boardList(d: Deck, board: Board): DeckCard[] {
   if (board === 'commander') return d.commanders
   if (board === 'main') return d.cards
   if (board === 'side') return d.side ?? []
+  if (board === 'tokens') return d.tokens ?? []
   return d.maybe
 }
 
-const BOARDS: Board[] = ['commander', 'main', 'side', 'maybe']
+const BOARDS: Board[] = ['commander', 'main', 'side', 'maybe', 'tokens']
 
 function boardPatch(board: Board, list: DeckCard[]): Partial<Deck> {
   if (board === 'commander') return { commanders: list }
   if (board === 'main') return { cards: list }
   if (board === 'side') return { side: list }
+  if (board === 'tokens') return { tokens: list }
   return { maybe: list }
 }
 
@@ -85,7 +91,7 @@ export function variantsOf(d: Deck, name: string, board: Board = 'main'): DeckCa
 
 /** Which board holds this print id (first match). */
 export function findEntry(d: Deck, printId: string): { board: Board; card: DeckCard } | undefined {
-  for (const b of ['commander', 'main', 'side', 'maybe'] as Board[]) {
+  for (const b of BOARDS) {
     const card = boardList(d, b).find((c) => c.id === printId)
     if (card) return { board: b, card }
   }
@@ -150,6 +156,30 @@ interface DecksState {
   setCustomArtEverywhere: (match: { oracleId?: string; name: string }, artId: string) => number
   /** Forget an artwork everywhere (after deleting it). */
   clearCustomArt: (artId: string) => void
+  /**
+   * Bring the automatic tokens in line with the cards: `needed` = one entry per token the cards make
+   * (oracle id set). Keeps the printing / artwork of tokens already there, adds missing ones, removes
+   * automatic ones no card makes any more. Own tokens (not `auto`) are never touched.
+   */
+  syncTokens: (deckId: string, needed: DeckCard[]) => void
+  /** Show automatic tokens again that the player removed. */
+  unhideTokens: (deckId: string) => void
+}
+
+/** An automatic token: the favourite print of exactly this token if there is one, else the given print. */
+function snapshotToken(t: DeckCard): DeckCard {
+  const fav = usePrints.getState().preferredFor(t)
+  return fav ? { ...fav, qty: 1, auto: true, chosen: true, category: undefined, foil: undefined } : { ...t, qty: 1, auto: true }
+}
+
+/** Removing an automatic token by hand: remember it, so the sync doesn't bring it back. */
+function hideRemovedToken(d: Deck, board: Board, printId: string): Partial<Deck> {
+  if (board !== 'tokens') return {}
+  const t = d.tokens?.find((c) => c.id === printId)
+  if (!t?.auto || !t.oracleId) return {}
+  // another entry of the same token still there → nothing to hide
+  if (d.tokens!.some((c) => c.id !== printId && c.oracleId === t.oracleId)) return {}
+  return { hiddenTokens: [...new Set([...(d.hiddenTokens ?? []), t.oracleId])] }
 }
 
 export const useDecks = create<DecksState>()(
@@ -164,7 +194,7 @@ export const useDecks = create<DecksState>()(
       const snapshot = (card: ScryfallCard | DeckCard, qty: number, explicit: boolean): DeckCard => {
         const base = isDeckCard(card) ? { ...card, qty } : toDeckCard(card, qty)
         if (explicit) return isDeckCard(card) ? base : { ...base, chosen: true }
-        const fav = usePrints.getState().preferred(base.name)
+        const fav = usePrints.getState().preferredFor(base)
         return fav ? { ...fav, qty, category: base.category, foil: base.foil, chosen: true } : base
       }
       return {
@@ -232,13 +262,14 @@ export const useDecks = create<DecksState>()(
         removeCard: (deckId, printId, board) =>
           withDeck(deckId, (d) => {
             const b = board ?? findEntry(d, printId)?.board ?? 'main'
-            return boardPatch(b, boardList(d, b).filter((c) => c.id !== printId))
+            return { ...boardPatch(b, boardList(d, b).filter((c) => c.id !== printId)), ...hideRemovedToken(d, b, printId) }
           }),
         setQty: (deckId, printId, qty, board) =>
           withDeck(deckId, (d) => {
             const b = board ?? findEntry(d, printId)?.board ?? 'main'
             const list = boardList(d, b)
-            return boardPatch(b, qty <= 0 ? list.filter((c) => c.id !== printId) : list.map((c) => (c.id === printId ? { ...c, qty } : c)))
+            if (qty <= 0) return { ...boardPatch(b, list.filter((c) => c.id !== printId)), ...hideRemovedToken(d, b, printId) }
+            return boardPatch(b, list.map((c) => (c.id === printId ? { ...c, qty } : c)))
           }),
         setCommander: (deckId, card, slot = 0) =>
           withDeck(deckId, (d) => {
@@ -271,7 +302,8 @@ export const useDecks = create<DecksState>()(
             const list = boardList(d, b)
             const old = list.find((c) => c.id === oldId)
             if (!old) return null
-            const next = isDeckCard(card) ? { ...card, qty: old.qty, category: old.category, foil: old.foil, chosen: true } : toDeckCard(card, old.qty, { category: old.category, foil: old.foil, chosen: true })
+            const keep = { category: old.category, foil: old.foil, chosen: true, ...(old.auto ? { auto: true } : {}) }
+            const next = isDeckCard(card) ? { ...card, qty: old.qty, ...keep } : toDeckCard(card, old.qty, keep)
             if (next.id === oldId) return null
             const without = list.filter((c) => c.id !== oldId)
             const idx = list.findIndex((c) => c.id === oldId)
@@ -331,6 +363,21 @@ export const useDecks = create<DecksState>()(
           }))
           return n
         },
+        syncTokens: (deckId, needed) =>
+          withDeck(deckId, (d) => {
+            const current = d.tokens ?? []
+            const hidden = new Set(d.hiddenTokens ?? [])
+            const want = new Map(needed.filter((t) => t.oracleId && !hidden.has(t.oracleId)).map((t) => [t.oracleId!, t]))
+            const covered = new Set(current.map((t) => t.oracleId).filter(Boolean))
+            // automatic ones no card makes any more go; own tokens and everything still needed stay as they are
+            const kept = current.filter((t) => !t.auto || (t.oracleId && want.has(t.oracleId)))
+            const added = [...want.values()].filter((t) => !covered.has(t.oracleId)).map((t) => snapshotToken(t))
+            if (!added.length && kept.length === current.length) return null
+            // hidden ids of tokens no card makes any more are forgotten (adding such a card later brings the token back)
+            const hiddenTokens = (d.hiddenTokens ?? []).filter((id) => needed.some((t) => t.oracleId === id))
+            return { tokens: [...kept, ...added], ...(hiddenTokens.length !== (d.hiddenTokens ?? []).length ? { hiddenTokens } : {}) }
+          }),
+        unhideTokens: (deckId) => withDeck(deckId, (d) => (d.hiddenTokens?.length ? { hiddenTokens: [] } : null)),
         clearCustomArt: (artId) =>
           set((s) => ({
             decks: s.decks.map((d) => {

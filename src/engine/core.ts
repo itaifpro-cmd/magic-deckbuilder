@@ -2,7 +2,7 @@
  * Core state mutations: zone changes, drawing, damage, life, counters, tokens, elimination.
  * All functions operate on an immer draft.
  */
-import type { CardDef, CardId, CardInstance, GameState, PlayerId, TargetRef, ZoneName } from './types'
+import type { CardDef, CardId, CardInstance, CardPrint, GameState, PlayerId, TargetRef, ZoneName } from './types'
 import { card, cardName, defOf, detach, emitUi, internal, log, nextId, player, playerName, shuffleInPlace, warnUnsupported } from './util'
 import { characteristics, faceData, hasKeyword, isCreature } from './views'
 import { fireEvent } from './triggers'
@@ -368,11 +368,22 @@ export function tokenMultiplier(s: GameState, controller: PlayerId): number {
   return mult
 }
 
+/** The deck's printing of a token (same name; with several, the one with the same power/toughness). */
+function tokenPrintFor(s: GameState, pid: PlayerId, def: CardDef): CardPrint | undefined {
+  const list = s.players.find((p) => p.id === pid)?.tokenPrints
+  if (!list?.length) return undefined
+  const name = def.name.toLowerCase()
+  const same = list.filter((t) => t.name.toLowerCase() === name)
+  if (!same.length) return undefined
+  return (same.find((t) => (t.power ?? '') === (def.power ?? '') && (t.toughness ?? '') === (def.toughness ?? '')) ?? same[0]).print
+}
+
 /** Create `count` tokens from a definition. Returns ids. */
 export function createTokens(s: GameState, controller: PlayerId, def: CardDef, count: number, opts: { tapped?: boolean; noReplacement?: boolean } = {}): CardId[] {
   const ids: CardId[] = []
   const total = count * (opts.noReplacement ? 1 : tokenMultiplier(s, controller))
   if (!s.defs[def.key] && !def.key.startsWith('copy:')) s.defs[def.key] = def
+  const print = def.key.startsWith('copy:') ? undefined : tokenPrintFor(s, controller, def)
   for (let i = 0; i < Math.min(total, 200); i++) {
     const id = nextId(s, 't')
     const inst: CardInstance = {
@@ -388,6 +399,7 @@ export function createTokens(s: GameState, controller: PlayerId, def: CardDef, c
       modifiers: [],
       isToken: true,
       tokenDef: s.defs[def.key] ? undefined : def,
+      ...(print ? { print } : {}),
     }
     s.cards[id] = inst
     enterBattlefield(s, inst, controller, !!opts.tapped)

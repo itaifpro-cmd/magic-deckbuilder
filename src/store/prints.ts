@@ -6,7 +6,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { ScryfallCard } from '@/lib/scryfall'
-import { toDeckCard, type DeckCard } from './deckCard'
+import { isTokenLike, toDeckCard, type DeckCard } from './deckCard'
 import { useSettings } from './settings'
 import { accountStorage } from '@/lib/account/accountData'
 import { NEEDS_ACCOUNT, requireAccount } from '@/lib/account/gate'
@@ -24,6 +24,11 @@ interface PrintsState {
   makePreferred: (name: string, printId: string) => void
   remove: (name: string, printId: string) => void
   preferred: (name: string) => FavPrint | undefined
+  /**
+   * Like `preferred`, but safe for tokens: many different tokens share a name ("Soldier", "Spirit"),
+   * so a token only takes a favourite of the very same token (oracle id).
+   */
+  preferredFor: (c: { name: string; oracleId?: string; typeLine?: string; layout?: string }) => FavPrint | undefined
   favoritesFor: (name: string) => FavPrint[]
 }
 
@@ -66,6 +71,11 @@ export const usePrints = create<PrintsState>()(
           return { favs }
         }),
       preferred: (name) => get().favs[key(name)]?.[0] ?? get().favs[key(name.split(' // ')[0])]?.[0],
+      preferredFor: (c) => {
+        if (!isTokenLike(c)) return get().preferred(c.name)
+        if (!c.oracleId) return undefined
+        return (get().favs[key(c.name)] ?? []).find((f) => f.oracleId === c.oracleId)
+      },
       favoritesFor: (name) => get().favs[key(name)] ?? [],
     }),
     { name: 'mf-print-favs', storage: accountStorage, version: 1 },
@@ -107,9 +117,10 @@ export function favImageLike(fav: Pick<FavPrint, 'id' | 'image' | 'art' | 'backI
  * The favourite print to show instead of the card's own image ("Lieblings-Artworks überall"),
  * or undefined when the setting is off, the card has no favourite or it already is that print.
  */
-export function useFavArt(name: string | undefined, printId: string | undefined, enabled = true): FavPrint | undefined {
+export function useFavArt(name: string | undefined, printId: string | undefined, enabled = true, oracleId?: string): FavPrint | undefined {
   const on = useSettings((s) => s.favArtEverywhere) && enabled && !!name
-  const fav = usePrints((s) => (on && name ? (s.favs[key(name)]?.[0] ?? s.favs[key(name.split(' // ')[0])]?.[0]) : undefined))
+  // tokens share names ("Soldier") – a token favourite only stands in for the very same token
+  const fav = usePrints((s) => (on && name ? (s.favs[key(name)] ?? s.favs[key(name.split(' // ')[0])])?.find((f) => !isTokenLike(f) || (!!oracleId && f.oracleId === oracleId)) : undefined))
   if (!fav || (printId && fav.id === printId)) return undefined
   return fav
 }
