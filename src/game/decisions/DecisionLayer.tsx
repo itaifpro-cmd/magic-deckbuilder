@@ -249,6 +249,63 @@ function OrderDialog({ d }: { d: Extract<Decision, { kind: 'orderCards' }> }) {
   )
 }
 
+function ItemThumb({ id }: { id: CardId }) {
+  const { state } = useBoard()
+  const img = cardImageOf(state, id, 'small')
+  const hover = useCardHover({ name: cardName(state, id), image: cardImageOf(state, id, 'large') })
+  return img ? <img {...hover} src={img} alt="" className="h-14 w-10 shrink-0 rounded-[4px] object-cover ring-1 ring-black/40" draggable={false} /> : null
+}
+
+/** Simultaneous triggers and the like: bring them into order with the arrows (first = top of the list). */
+function OrderItemsDialog({ d }: { d: Extract<Decision, { kind: 'orderItems' }> }) {
+  const answer = useAnswer(d)
+  const { state } = useBoard()
+  const [order, setOrder] = useState(() => d.items.map((_, i) => i))
+  const move = (pos: number, by: number) =>
+    setOrder((o) => {
+      const to = pos + by
+      if (to < 0 || to >= o.length) return o
+      const next = [...o]
+      ;[next[pos], next[to]] = [next[to], next[pos]]
+      return next
+    })
+  return (
+    <Shell
+      wide
+      title={d.prompt || 'Reihenfolge festlegen'}
+      sourceCardId={d.sourceCardId}
+      sub="Bring die Effekte mit den Pfeilen in die gewünschte Reihenfolge."
+      footer={<Button variant="primary" onClick={() => answer({ kind: 'modes', indices: order })}>Fertig</Button>}
+    >
+      {d.firstLabel && <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted">{d.firstLabel}</div>}
+      <div className="space-y-2">
+        {order.map((idx, pos) => {
+          const it = d.items[idx]
+          return (
+            <div key={idx} className="flex items-center gap-3 rounded-2xl bg-surface-2 p-2.5 ring-1 ring-line">
+              <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-black/40 text-xs font-bold">{pos + 1}</span>
+              {it.cardId && <ItemThumb id={it.cardId} />}
+              <div className="min-w-0 flex-1 text-sm leading-snug">
+                {it.cardId && <div className="truncate text-xs font-semibold text-ink-2">{cardName(state, it.cardId)}</div>}
+                <div className="line-clamp-3">{it.label}</div>
+              </div>
+              <div className="flex shrink-0 flex-col gap-1">
+                <button type="button" aria-label="Nach oben" disabled={pos === 0} onClick={() => move(pos, -1)} className="grid h-8 w-8 place-items-center rounded-lg bg-white/5 hover:bg-white/10 disabled:opacity-30">
+                  <ArrowUp size={16} />
+                </button>
+                <button type="button" aria-label="Nach unten" disabled={pos === order.length - 1} onClick={() => move(pos, 1)} className="grid h-8 w-8 place-items-center rounded-lg bg-white/5 hover:bg-white/10 disabled:opacity-30">
+                  <ArrowDown size={16} />
+                </button>
+              </div>
+            </div>
+          )
+        })}
+      </div>
+      {d.lastLabel && <div className="mt-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted">{d.lastLabel}</div>}
+    </Shell>
+  )
+}
+
 function ModeDialog({ d }: { d: Extract<Decision, { kind: 'chooseMode' }> }) {
   const answer = useAnswer(d)
   const [sel, setSel] = useState<number[]>([])
@@ -428,6 +485,9 @@ export function DecisionLayer() {
         break
       case 'orderCards':
         content = <OrderDialog d={d} />
+        break
+      case 'orderItems':
+        content = <OrderItemsDialog d={d} />
         break
       case 'chooseMode':
         content = <ModeDialog d={d} />

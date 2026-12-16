@@ -90,6 +90,45 @@ function remotePlayable(state: GameState): PlayableMap {
   return out
 }
 
+/**
+ * Where a card may sensibly be dropped in a Forge game (Forge names the legal targets only after the click):
+ * what its Aura enchants, creatures for Equipment, and what "target …" in its text points at.
+ */
+export function remoteDropTargets(state: GameState, cardId: CardId): string[] {
+  const c = state.cards[cardId]
+  const def = defOf(state, cardId)
+  if (!c || !def) return []
+  const text = (def.oracleText ?? '').toLowerCase()
+  const typeLine = (def.typeLine ?? '').toLowerCase()
+  const typesOf = (id: CardId) => (state.remote?.views[id]?.types ?? defOf(state, id)?.types ?? []).join(' ').toLowerCase()
+  const onField = state.battlefield.filter((id) => state.cards[id] && id !== cardId)
+  const live = state.players.filter((p) => !p.eliminated)
+  const out = new Set<string>()
+  const addKind = (k: string) => {
+    if (k === 'player' || k === 'opponent') {
+      for (const p of live) if (k === 'player' || p.id !== c.controller) out.add(`player:${p.id}`)
+      return
+    }
+    for (const id of onField) if (k === 'permanent' || typesOf(id).includes(k)) out.add(`card:${id}`)
+  }
+  const KINDS = ['creature', 'artifact', 'enchantment', 'land', 'planeswalker', 'permanent', 'player', 'opponent']
+  if (typeLine.includes('aura')) {
+    const m = /enchant (creature|artifact|enchantment|land|planeswalker|permanent|player|opponent)/.exec(text)
+    addKind(m?.[1] ?? 'creature')
+    return [...out]
+  }
+  if (typeLine.includes('equipment') && c.zone === 'battlefield') {
+    for (const id of onField) if (state.cards[id].controller === c.controller && typesOf(id).includes('creature')) out.add(`card:${id}`)
+    return [...out]
+  }
+  if (text.includes('any target')) ['creature', 'planeswalker', 'player'].forEach(addKind)
+  for (const m of text.matchAll(/target (?:[a-z]+ )?(creature|artifact|enchantment|land|planeswalker|permanent|player|opponent|spell)/g)) {
+    if (m[1] === 'spell') state.stack.forEach((it) => out.add(`stack:${it.id}`))
+    else if (KINDS.includes(m[1])) addKind(m[1])
+  }
+  return [...out]
+}
+
 export function attackTargetsOf(state: GameState, attackerId: CardId): TargetRef[] {
   try {
     const r = E.attackTargets(state, attackerId)

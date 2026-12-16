@@ -35,6 +35,8 @@ export class ForgeSession {
   prompt: FPrompt | null = null
   readonly requests = new Map<number, FRequest>()
   playable: number[] = []
+  /** set by a rebuilt board until Forge sends a new prompt */
+  playableStale = false
   log: LogLine[] = []
   /** events of the latest state packets, until the UI took them */
   events: FEvent[] = []
@@ -204,6 +206,8 @@ export class ForgeSession {
 
   /** Rebuilds the board from such a text. */
   restoreState(text: string) {
+    // Forge names playable cards only when it asks again: until then the list is out of date
+    this.playableStale = true
     this.send({ t: 'dev', action: 'setupGameState', text })
   }
 
@@ -287,6 +291,7 @@ export class ForgeSession {
       }
       case 'playable':
         this.playable = ((msg.cards as { ref: number }[]) ?? []).map((r) => r.ref)
+        this.playableStale = false
         break
       case 'log': {
         const entries = (msg.entries as { entry: { type: string; message: string } }[]) ?? []

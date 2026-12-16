@@ -300,6 +300,8 @@ export type Decision =
   | (DecisionBase & { kind: 'yesNo'; yesLabel?: string; noLabel?: string })
   | (DecisionBase & { kind: 'scry'; cardIds: CardId[] })
   | (DecisionBase & { kind: 'orderCards'; cardIds: CardId[] })
+  /** order things that need not be cards (simultaneous triggers): answered with `modes`, the indices in the chosen order */
+  | (DecisionBase & { kind: 'orderItems'; items: { label: string; cardId?: CardId }[]; firstLabel?: string; lastLabel?: string })
   | (DecisionBase & { kind: 'discard'; count: number })
 
 export type DecisionKind = Decision['kind']
