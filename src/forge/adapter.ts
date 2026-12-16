@@ -25,6 +25,8 @@ export interface ForgeGameMeta {
   players: { id: PlayerId; name: string; isHuman: boolean; color: string; avatar?: string; deckName?: string; ai?: PlayerState['ai'] }[]
   /** every card name in the decks, for card data and images */
   names: string[]
+  /** pass priority on our own when there is nothing to play (missing in older games: the setting) */
+  autoPass?: boolean
 }
 
 const PHASE: Record<FPhase, Step> = {

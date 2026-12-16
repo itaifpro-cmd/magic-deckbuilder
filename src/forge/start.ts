@@ -89,6 +89,7 @@ export async function startForgeGame(setup: LobbySetup, onProgress?: (p: StartPr
       avatar: s.profile.avatar ?? s.deck.commanders[0]?.art,
       deckName: s.deck.name,
     })),
+    autoPass: setup.autoPass,
     names: [...new Set(ordered.flatMap((s) => [...s.spec.commanders, ...s.spec.cards.map((c) => c.name)]))],
   }
   saveForgeMeta(meta)

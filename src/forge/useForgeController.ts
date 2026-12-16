@@ -132,6 +132,28 @@ export function useForgeController(id: string): GameController & { remote: Remot
     useGames.getState().upsertMeta(buildMeta(state))
   }, [state])
 
+  // pass on our own while there is nothing to play – Forge's stops would otherwise ask at every one
+  const autoPassOn = meta?.autoPass ?? useSettings.getState().autoPass
+  const passedAt = useRef(-1)
+  useEffect(() => {
+    if (!session || !autoPassOn || !state || state.finished) return
+    const p = session.prompt
+    if (!p?.priority || !p.ok.enabled || p.paying || session.requests.size || session.status !== 'running') return
+    const me = state.players.find((pl) => pl.isHuman)?.id
+    const top = state.stack[state.stack.length - 1]
+    const nothingToDo = session.playable.length === 0 || (!!top && top.controller === me)
+    if (!nothingToDo) return
+    const v = session.version
+    if (passedAt.current === v) return
+    const t = window.setTimeout(() => {
+      // still the same question?
+      if (session.version !== v || session.prompt !== p) return
+      passedAt.current = v
+      session.ok()
+    }, 350)
+    return () => window.clearTimeout(t)
+  }, [session, state, autoPassOn])
+
   const remote = useMemo<RemoteControls | null>(() => {
     if (!session) return null
     return {
