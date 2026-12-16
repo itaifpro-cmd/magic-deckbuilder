@@ -11,7 +11,7 @@ import type {
 } from '@/engine/types'
 import type { Color } from '@/lib/scryfall'
 import type { FEvent, FPhase, FPrompt, FProps, FRequest, Ref } from './protocol'
-import type { ForgeSession } from './session'
+import type { ForgeSession, LogLine } from './session'
 
 /** What we know about a Forge game besides Forge's own state. Stored locally. */
 export interface ForgeGameMeta {
@@ -166,6 +166,8 @@ export function buildState(s: ForgeSession, ctx: BuildContext, prev: GameState |
   const views: Record<CardId, CardView> = {}
 
   const seen = (key: number) => s.visible.has(key)
+  /** card → the name Forge's log calls it by */
+  const logNames = new Map<CardId, string>()
 
   const addCard = (key: number, zoneOverride?: ZoneName): CardId => {
     const id = cardKey(key)
@@ -176,6 +178,9 @@ export function buildState(s: ForgeSession, ctx: BuildContext, prev: GameState |
     const st = o.CurrentState ? s.objs.get(o.CurrentState.ref) : undefined
     const faceDown = !!o.Facedown || !visible
     const name = faceDown ? '' : String(st?.OracleName ?? st?.Name ?? o.OracleName ?? o.Name ?? '')
+    // Forge's log uses the translated name: remember it to find the card in the log again
+    const shown = faceDown ? '' : String(st?.Name ?? o.Name ?? '')
+    if (shown) logNames.set(id, shown)
     const token = !!o.Token
     let defKey = HIDDEN_DEF.key
     let tokenDef: CardDef | undefined
@@ -366,7 +371,7 @@ export function buildState(s: ForgeSession, ctx: BuildContext, prev: GameState |
   const stats: Record<PlayerId, PlayerStats> = {}
   for (const p of players) stats[p.id] = prev?.stats[p.id] ?? { damageDealt: 0, cardsDrawn: 0, spellsCast: 0, creaturesKilled: 0, lifeHistory: [] }
 
-  const log: LogEntry[] = s.log.map((l) => ({ id: l.id, turn: l.turn, kind: LOG_KIND[l.type] ?? 'info', text: l.text }))
+  const log = readableLog(s.log, cards, logNames, players, (id) => defs[cards[id]?.defKey]?.name ?? cards[id]?.tokenDef?.name)
 
   const state: GameState = {
     version: 1,
@@ -397,13 +402,80 @@ export function buildState(s: ForgeSession, ctx: BuildContext, prev: GameState |
     remote: {
       engine: 'forge',
       prompt: remotePrompt,
-      playable: myPriority ? s.playable.map(cardKey).filter((id) => cards[id]) : [],
+      // after a rebuilt board Forge's list is out of date: offer the own hand and command zone (Forge refuses the rest)
+      playable: !myPriority
+        ? []
+        : s.playableStale
+          ? [...(players.find((p) => p.id === meId)?.hand ?? []), ...(players.find((p) => p.id === meId)?.command ?? [])]
+          : s.playable.map(cardKey).filter((id) => cards[id]),
       views,
       status: s.status,
       error: s.error,
     },
   }
   return { state, playerOf, keyOfPlayer: (id) => keyById.get(id) }
+}
+
+/** Forge's log lines, made like our own: our card names with a picture, the player's colour, plain German. */
+const logCache = new WeakMap<object, Map<number, LogEntry>>()
+function readableLog(
+  lines: LogLine[],
+  cards: Record<CardId, CardInstance>,
+  logNames: Map<CardId, string>,
+  players: PlayerState[],
+  nameOf: (id: CardId) => string | undefined,
+): LogEntry[] {
+  let cache = logCache.get(lines)
+  if (!cache) logCache.set(lines, (cache = new Map()))
+  // translated name → card, longer names first so "Llanowar Elves" wins over "Elves"
+  const byName = new Map<string, CardId>()
+  for (const [id, n] of logNames) {
+    const prior = byName.get(n)
+    // prefer what is in play or on the stack (what the log most likely talks about)
+    if (!prior || (cards[id].zone === 'stack' || cards[id].zone === 'battlefield')) byName.set(n, id)
+  }
+  const names = [...byName.keys()].filter((n) => n.length >= 3).sort((a, b) => b.length - a.length)
+  const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return lines.map((l) => {
+    const hit = cache!.get(l.id)
+    if (hit) return hit
+    let text = l.text
+    const ids: CardId[] = []
+    // "Kloster-Flinkspeer (143)": the number names the card
+    text = text.replace(/([^,.;:()]*?)\s*\((\d+)\)/g, (all: string, before: string, num: string) => {
+      const id = cardKey(Number(num))
+      const shown = logNames.get(id)
+      // only when the number names a card we know by that name (the name search below finds the others)
+      if (!cards[id] || !shown || !before.endsWith(shown)) return cards[id] ? before : all
+      ids.push(id)
+      const ours = nameOf(id) ?? shown
+      return `${before.slice(0, before.length - shown.length)}${ours}`
+    })
+    for (const n of names) {
+      if (!text.includes(n)) continue
+      const id = byName.get(n)!
+      // a card the number already named
+      if (!ids.some((x) => logNames.get(x) === n) && !ids.includes(id)) ids.push(id)
+      const ours = nameOf(id)
+      if (ours && ours !== n) text = text.replace(new RegExp(esc(n), 'g'), ours)
+    }
+    const life = /^Life: (.+?) (-?\d+) > (-?\d+)$/.exec(text)
+    if (life) text = `${life[1]}: ${life[2]} → ${life[3]} Leben`
+    if (l.type === 'STACK_RESOLVE' && ids[0]) {
+      const n = nameOf(ids[0]) ?? ''
+      const rest = text.startsWith(n) ? text.slice(n.length).replace(/^\s*-\s*/, '') : text
+      // a permanent's type line says nothing: "Grizzly Bears löst auf"
+      text = /^(Kreatur|Artefakt|Verzauberung|Planeswalker|Creature|Artifact|Enchantment)\b/.test(rest) || !rest ? `${n} löst auf` : `${n} löst auf: ${rest}`
+    }
+    if (l.type === 'TURN') text = text.replace(/^Zug (\d+) (.+)$/, 'Zug $1 · $2')
+    const who = players
+      .filter((p) => text.includes(p.name))
+      .sort((a, b) => text.indexOf(a.name) - text.indexOf(b.name))[0]
+    const entry: LogEntry = { id: l.id, turn: l.turn, kind: LOG_KIND[l.type] ?? 'info', text, ...(ids.length ? { cardIds: ids } : {}), ...(who ? { playerId: who.id } : {}) }
+    // keep it once its cards were found (a later state may no longer show them)
+    if (ids.length) cache!.set(l.id, entry)
+    return entry
+  })
 }
 
 const LOG_KIND: Record<string, LogEntry['kind']> = {
@@ -414,7 +486,8 @@ const LOG_KIND: Record<string, LogEntry['kind']> = {
   LIFE: 'life',
   ZONE_CHANGE: 'zone',
   TURN: 'turn',
-  PHASE: 'turn',
+  PHASE: 'info',
+  LAND: 'zone',
   GAME_OUTCOME: 'system',
   MULLIGAN: 'info',
 }
@@ -456,6 +529,7 @@ type ReqShape =
   | { as: 'modes'; labels: string[]; min: number; max: number }
   | { as: 'number'; min: number; max: number }
   | { as: 'order'; cards: CardId[] }
+  | { as: 'orderItems'; items: { label: string; cardId?: CardId }[]; first?: string; last?: string }
 
 function optionCard(o: { card?: Ref }, cards: Record<CardId, CardInstance>): CardId | null {
   if (!o.card) return null
@@ -493,9 +567,20 @@ export function shapeOf(r: FRequest, cards: Record<CardId, CardInstance>): ReqSh
       return { as: 'modes', labels: r.options.map((o) => o.label), min: Math.max(0, r.min), max }
     }
     case 'order': {
+      // only a full ordering (triggers, cards put back): choosing a part as well keeps Forge's proposal
+      if (r.max < r.options.length || r.min < r.options.length) return { as: 'option', labels: ['Reihenfolge von Forge übernehmen'], values: [r.default] }
       const ids = r.options.map((o) => optionCard(o, cards))
-      if (ids.every(Boolean)) return { as: 'order', cards: ids as CardId[] }
-      return { as: 'option', labels: ['Reihenfolge von Forge übernehmen'], values: [r.default] }
+      if (ids.every(Boolean) && new Set(ids).size === ids.length) return { as: 'order', cards: ids as CardId[] }
+      // triggers and abilities: their text, with the card they come from
+      return {
+        as: 'orderItems',
+        items: r.options.map((o) => {
+          const id = optionCard(o, cards) ?? (o.source && cards[cardKey(o.source.ref)] ? cardKey(o.source.ref) : undefined)
+          return { label: o.label || o.name || '?', ...(id ? { cardId: id } : {}) }
+        }),
+        first: r.top,
+        last: r.bottom,
+      }
     }
     default:
       return { as: 'option', labels: ['Vorschlag von Forge übernehmen'], values: ['default' in r ? r.default : null] }
@@ -522,6 +607,8 @@ function decisionFor(r: FRequest, playerId: PlayerId, cards: Record<CardId, Card
       return { ...base, kind: 'chooseMode', options: sh.labels, min: sh.min, max: sh.max }
     case 'order':
       return { ...base, kind: 'orderCards', cardIds: sh.cards }
+    case 'orderItems':
+      return { ...base, kind: 'orderItems', items: sh.items, firstLabel: sh.first, lastLabel: sh.last }
   }
 }
 
@@ -540,6 +627,8 @@ export function replyFor(r: FRequest, answer: DecisionAnswer, cards: Record<Card
       return answer.kind === 'modes' ? answer.indices : undefined
     case 'order':
       return answer.kind === 'cards' ? { indices: answer.cardIds.map((id) => sh.cards.indexOf(id)).filter((i) => i >= 0), remember: false } : undefined
+    case 'orderItems':
+      return answer.kind === 'modes' && answer.indices.length === sh.items.length ? { indices: answer.indices, remember: false } : undefined
   }
 }
 
@@ -596,6 +685,38 @@ export function eventsFrom(evs: FEvent[], b: Built): GameEvent[] {
     }
   }
   return out
+}
+
+/**
+ * What Forge's events leave out, read off the change between two states: spells cast and resolved
+ * (they drive the cast / resolve animations), new tokens, cards drawn, a new turn or step.
+ * Order matters for the announcements: what a resolving item did follows it, until the next cast.
+ */
+export function withStateEvents(prev: GameState | null, next: GameState, evs: GameEvent[]): GameEvent[] {
+  if (!prev) return evs
+  const head: GameEvent[] = []
+  const tail: GameEvent[] = []
+  if (next.turn !== prev.turn) head.push({ kind: 'turn', playerId: next.activePlayerId, turn: next.turn })
+  if (next.step !== prev.step) head.push({ kind: 'step', step: next.step })
+  const nowIds = new Set(next.stack.map((x) => x.id))
+  const thenIds = new Set(prev.stack.map((x) => x.id))
+  for (const it of prev.stack) {
+    if (nowIds.has(it.id) || !it.sourceId) continue
+    // a permanent spell that went anywhere but the battlefield was countered
+    const c = next.cards[it.sourceId]
+    const permanent = /\b(Creature|Artifact|Enchantment|Planeswalker|Battle)\b/.test(next.remote?.views[it.sourceId]?.types.join(' ') ?? '')
+    if (it.kind === 'spell' && permanent && c && c.zone !== 'battlefield' && c.zone !== 'stack') head.push({ kind: 'counter', stackId: it.id })
+    else head.push({ kind: 'resolve', stackId: it.id, sourceId: it.sourceId })
+  }
+  for (const id of next.battlefield) if (next.cards[id]?.isToken && !prev.cards[id]) tail.push({ kind: 'token', cardId: id })
+  const drawn = new Map<PlayerId, number>()
+  for (const e of evs) if (e.kind === 'zone' && e.from === 'library' && e.to === 'hand') drawn.set(next.cards[e.cardId]?.owner ?? '', (drawn.get(next.cards[e.cardId]?.owner ?? '') ?? 0) + 1)
+  for (const [playerId, count] of drawn) if (playerId) tail.push({ kind: 'draw', playerId, count })
+  for (const it of next.stack) {
+    if (thenIds.has(it.id) || it.kind !== 'spell' || !it.sourceId) continue
+    tail.push({ kind: 'cast', playerId: it.controller, cardId: it.sourceId })
+  }
+  return [...head, ...evs, ...tail]
 }
 
 /** The prompt's text without Forge's line breaks for the hint bar. */

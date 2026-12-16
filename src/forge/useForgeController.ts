@@ -6,13 +6,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CardDef, GameAction, GameEvent, GameState, TargetRef } from '@/engine/types'
 import { toast } from '@/components/ui/toast'
+import { cardName } from '@/game/engineSafe'
 import { useGames } from '@/store/games'
 import { usePlayers } from '@/store/players'
 import { useSettings } from '@/store/settings'
 import type { GameController } from '@/game/useGameController'
 import { buildMatchRecord, buildMeta } from '@/game/meta'
 import { deriveSpotlights, useSpotlight } from '@/game/spotlight'
-import { buildState, eventsFrom, replyFor, type Built } from './adapter'
+import { buildState, eventsFrom, replyFor, withStateEvents, type Built } from './adapter'
 import { loadForgeDefs } from './defs'
 import { forgeMeta } from './store'
 import { ForgeSession, getSession, registerSession } from './session'
@@ -26,8 +27,8 @@ export interface RemoteControls {
   endTurn: () => void
   /** click on a card, player or stack item */
   select: (ref: TargetRef) => void
-  /** play a card or use its ability (saves the board first, for undo) */
-  play: (cardId: string) => void
+  /** play a card or use its ability (saves the board first, for undo); `target` is picked when Forge asks for one */
+  play: (cardId: string, target?: TargetRef) => void
 }
 
 export function useForgeController(id: string): GameController & { remote: RemoteControls | null } {
@@ -42,6 +43,8 @@ export function useForgeController(id: string): GameController & { remote: Remot
   const metaTimer = useRef<number | undefined>(undefined)
   const spotOn = useSettings((s) => (s.eventSpotlight ?? 'full') !== 'off')
   const stackCache = useRef(new Map())
+  /** until when state changes are a rebuilt board (manual change, undo) rather than play */
+  const quiet = useRef(0)
 
   // reattach after a reload: the game keeps running on the server for a while
   useEffect(() => {
@@ -87,7 +90,24 @@ export function useForgeController(id: string): GameController & { remote: Remot
       }
       builtRef.current = next
       setBuilt(next)
-      const evs = eventsFrom(session.takeEvents(), next)
+      // dropped onto a target: answer Forge's target question with it
+      const dt = dropTarget.current
+      const rp = next.state.remote?.prompt
+      if (dt && (Date.now() > dt.until || session.status !== 'running')) dropTarget.current = null
+      else if (dt && rp && !rp.priority) {
+        const want = dt.ref.kind === 'player' ? `player:${dt.ref.id}` : `card:${dt.ref.id}`
+        if (rp.selectable.includes(want) && !rp.highlighted.includes(want)) {
+          dropTarget.current = null
+          if (dt.ref.kind === 'card') session.selectCard(Number(dt.ref.id))
+          else {
+            const key = next.keyOfPlayer(dt.ref.id)
+            if (key != null) session.selectPlayer(key)
+          }
+        }
+      }
+      const forgeEvs = eventsFrom(session.takeEvents(), next)
+      // a board rebuilt by hand or undo is no game event: no animations for it
+      const evs = quiet.current > Date.now() ? [] : withStateEvents(prev?.state ?? null, next.state, forgeEvs)
       next.state.events = evs
       if (evs.length) {
         setEventsBox((b) => ({ tick: b.tick + 1, events: evs }))
@@ -147,7 +167,7 @@ export function useForgeController(id: string): GameController & { remote: Remot
     if (!p?.priority || !p.ok.enabled || p.paying || session.requests.size || session.status !== 'running') return
     const me = state.players.find((pl) => pl.isHuman)?.id
     const top = state.stack[state.stack.length - 1]
-    const nothingToDo = session.playable.length === 0 || (!!top && top.controller === me)
+    const nothingToDo = (!session.playableStale && session.playable.length === 0) || (!!top && top.controller === me)
     if (!nothingToDo) return
     const v = session.version
     if (passedAt.current === v) return
@@ -160,11 +180,42 @@ export function useForgeController(id: string): GameController & { remote: Remot
     return () => window.clearTimeout(t)
   }, [session, state, autoPassOn])
 
-  const playRef = useRef<(cardId: string) => void>(() => undefined)
+  // pay mana on our own: Forge's "Auto" button while it asks for mana
+  const autoPay = useSettings((x) => x.autoPayMana ?? true)
+  useEffect(() => {
+    if (!session || !state || state.finished) return
+    const p = session.prompt
+    if (manualPay.current === 'armed' && p?.paying) manualPay.current = 'paying'
+    if (manualPay.current === 'paying' && !p?.paying) manualPay.current = null
+    if (!autoPay || manualPay.current || !p?.paying || !p.ok.enabled || session.requests.size) return
+    const v = session.version
+    if (paidAt.current === v) return
+    const t = window.setTimeout(() => {
+      if (session.version !== v || session.prompt !== p) return
+      paidAt.current = v
+      session.ok()
+      const lp = lastPlay.current
+      if (lp && !lp.announced) {
+        lp.announced = true
+        const name = builtRef.current?.state ? cardName(builtRef.current.state, lp.cardId) : 'Karte'
+        if (lp.undoable) toast.info(`Mana für ${name} automatisch bezahlt`, { label: 'Mana neu wählen', onClick: () => repayRef.current() })
+      }
+    }, 200)
+    return () => window.clearTimeout(t)
+  }, [session, state, autoPay])
+
+  const playRef = useRef<(cardId: string, target?: TargetRef) => void>(() => undefined)
+  const lastPlay = useRef<{ cardId: string; target?: TargetRef; undoable: boolean; announced: boolean } | null>(null)
+  /** 'armed': the next payment is by hand; 'paying': it is under way */
+  const manualPay = useRef<'armed' | 'paying' | null>(null)
+  const repayRef = useRef<() => void>(() => undefined)
+  const paidAt = useRef(-1)
+  /** the card or player a card was dropped on: chosen as soon as Forge asks for a target */
+  const dropTarget = useRef<{ ref: TargetRef; until: number } | null>(null)
   const remote = useMemo<RemoteControls | null>(() => {
     if (!session) return null
     return {
-      play: (cardId) => playRef.current(cardId),
+      play: (cardId, target) => playRef.current(cardId, target),
       ok: session.ok,
       cancel: session.cancel,
       endTurn: session.endTurn,
@@ -220,14 +271,15 @@ export function useForgeController(id: string): GameController & { remote: Remot
       holding.current--
     }
   }
-  /** a snapshot before one of our own moves, so it can be taken back */
+  /** a snapshot before one of our own moves, so it can be taken back; whether there is one */
   const snapshot = useCallback(async () => {
     // only while the game waits for us (not during the mulligan or someone else's move)
-    if (!session || !stackEmpty() || !session.prompt?.priority) return
+    if (!session || !stackEmpty() || !session.prompt?.priority) return false
     try {
       remember(await session.dumpState())
+      return true
     } catch {
-      /* no undo for this move */
+      return false /* no undo for this move */
     }
   }, [session])
 
@@ -247,6 +299,7 @@ export function useForgeController(id: string): GameController & { remote: Remot
             const d = new GameDump(before)
             applyManual(d, s, builtRef.current ?? b, action)
             remember(before)
+            quiet.current = Date.now() + 2500
             s.restoreState(d.toString())
           } catch (e) {
             toast.error(e instanceof ManualError || e instanceof Error ? e.message : 'Änderung fehlgeschlagen.')
@@ -271,6 +324,8 @@ export function useForgeController(id: string): GameController & { remote: Remot
             const target = from.current.pop()!
             to.current.push(now)
             syncHistory()
+            quiet.current = Date.now() + 2500
+            useSpotlight.getState().clear()
             s.restoreState(target)
           } catch (e) {
             toast.error(e instanceof Error ? e.message : 'Rückgängig fehlgeschlagen.')
@@ -280,11 +335,39 @@ export function useForgeController(id: string): GameController & { remote: Remot
     [session, serial],
   )
   const undo = useCallback(() => void travel(undoStack, redoStack), [travel])
-  playRef.current = (cardId: string) =>
+  playRef.current = (cardId: string, target?: TargetRef) =>
     void serial(async () => {
-      await snapshot()
+      const undoable = await snapshot()
+      lastPlay.current = { cardId, target, undoable, announced: false }
+      dropTarget.current = target ? { ref: target, until: Date.now() + 20_000 } : null
       session?.selectCard(Number(cardId))
     })
+  /** take the last play back and play it again, this time choosing the mana by hand */
+  repayRef.current = () => {
+    const lp = lastPlay.current
+    if (!lp?.undoable) return
+    const before = builtRef.current?.state
+    const name = before ? cardName(before, lp.cardId) : ''
+    const zone = before?.cards[lp.cardId]?.zone
+    const targetName = before && lp.target?.kind === 'card' ? cardName(before, lp.target.id) : ''
+    manualPay.current = 'armed'
+    void travel(undoStack, redoStack).then(async () => {
+      redoStack.current = []
+      syncHistory()
+      // the rebuilt board has new card ids: find the card again by name where it was
+      for (let i = 0; i < 40; i++) {
+        await new Promise((r) => setTimeout(r, 150))
+        const st = builtRef.current?.state
+        const me = st?.players.find((p) => p.isHuman)
+        if (!st || !me || !session?.prompt?.priority || st.cards[lp.cardId]) continue
+        const id = [...(zone === 'command' ? me.command : me.hand), ...st.battlefield].find((x) => cardName(st, x) === name)
+        const tid = targetName ? st.battlefield.find((x) => cardName(st, x) === targetName) : undefined
+        if (id) return playRef.current(id, lp.target?.kind === 'card' ? (tid ? { kind: 'card', id: tid } : undefined) : lp.target)
+      }
+      manualPay.current = null
+      toast.info(`${name} liegt wieder auf der Hand – spiel ihn noch einmal und wähle das Mana selbst.`)
+    })
+  }
   const redo = useCallback(() => void travel(redoStack, undoStack), [travel])
 
   const dispatch = useCallback(

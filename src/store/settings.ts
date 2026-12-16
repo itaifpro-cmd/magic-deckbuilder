@@ -8,6 +8,8 @@ export interface Settings {
   gameSpeed: 'fast' | 'normal' | 'slow'
   /** Human only gets priority when they can respond */
   autoPass: boolean
+  /** Forge games: pay mana costs on their own (Forge picks the lands); "Mana neu wählen" takes it back */
+  autoPayMana: boolean
   /** Return commanders to the command zone automatically */
   autoCommanderReturn: boolean
   /** Show coaching hints on the board */
@@ -52,6 +54,7 @@ export const useSettings = create<SettingsState>()(
     (set) => ({
       gameSpeed: 'normal',
       autoPass: true,
+      autoPayMana: true,
       autoCommanderReturn: true,
       showHints: true,
       haptics: true,

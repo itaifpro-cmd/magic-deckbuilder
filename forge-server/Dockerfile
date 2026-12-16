@@ -33,6 +33,8 @@ RUN --mount=type=cache,target=/root/.m2 \
  && cp -r forge-gui/res /out/res \
  # parts of res that a headless Commander table never reads
  && rm -rf /out/res/adventure /out/res/music /out/res/sound \
+ # card names stay English, as everywhere in the app (the log names cards the way the board does)
+ && rm -f /out/res/languages/cardnames-*.txt \
  && cp /forge-build.txt /out/
 
 FROM mirror.gcr.io/library/eclipse-temurin:21-jre AS jre

@@ -931,6 +931,8 @@ export function aiAnswer(s: GameState, d: Decision, ctx?: { sourceId?: CardId; a
       }
       case 'orderCards':
         return { kind: 'cards', cardIds: d.cardIds }
+      case 'orderItems':
+        return { kind: 'modes', indices: d.items.map((_, i) => i) }
       case 'discard':
         return { kind: 'cards', cardIds: aiDiscard(s, pid, d.count) }
       case 'priority':

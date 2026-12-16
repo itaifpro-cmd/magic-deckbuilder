@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/Button'
 import { toast } from '@/components/ui/toast'
 import { useSettings } from '@/store/settings'
 import { DndProvider, dropClass, useDropState, type DragPayload, type TargetKind } from '../dnd'
-import { attackTargetsOf, blockOptionsOf, cardName, refFromId, refId } from '../engineSafe'
+import { attackTargetsOf, blockOptionsOf, cardName, refFromId, refId, remoteDropTargets } from '../engineSafe'
 import { BoardProvider, useBoard, type BoardMetrics } from './context'
 import { Battlefield } from './Battlefield'
 import { Hand } from './Hand'
@@ -507,7 +507,7 @@ function TargetingBar() {
 }
 
 /** Decisions shown as a modal dialog (the spotlight must not cover them). */
-const DIALOG_DECISIONS = new Set(['mulligan', 'mulliganBottom', 'discard', 'chooseCards', 'scry', 'orderCards', 'chooseMode', 'chooseOption', 'yesNo', 'chooseNumber', 'chooseColor'])
+const DIALOG_DECISIONS = new Set(['mulligan', 'mulliganBottom', 'discard', 'chooseCards', 'scry', 'orderCards', 'orderItems', 'chooseMode', 'chooseOption', 'yesNo', 'chooseNumber', 'chooseColor'])
 
 function MobileStackChip({ onOpen }: { onOpen: () => void }) {
   const { state } = useBoard()
@@ -558,6 +558,8 @@ function BoardInner({ ctrl }: { ctrl: GameController }) {
         return m
       }
       if (card.zone !== 'battlefield' && opts.some((o) => o.kind === 'land' || o.kind === 'cast')) m.set(`zone:battlefield:${meId}`, 'play')
+      // Forge: drop an Aura, Equipment or targeted spell on what it should hit
+      if (b.remote && opts.length) remoteDropTargets(state, card.id).forEach((t) => m.set(t, 'play'))
       for (const o of opts) {
         if ((o.kind === 'cast' || o.kind === 'activate') && o.requirements?.[0]) o.requirements[0].legal.forEach((t) => m.set(refId(t), 'play'))
       }
@@ -598,9 +600,8 @@ function BoardInner({ ctrl }: { ctrl: GameController }) {
       // zones: playing a card goes to Forge, everything else is a manual move (as in our own games)
       if (b.remote && kind !== 'zone') {
         const ref = refFromId(target)
-        if (ref && opts.length) {
-          b.startPlay(card.id, opts[0])
-        }
+        // play it; the card or player it was dropped on is chosen as soon as Forge asks for a target
+        if (ref && opts.length) b.remote.play(card.id, ref)
         return
       }
       if (d?.kind === 'declareAttackers' && d.candidates.includes(card.id) && (kind === 'player' || kind === 'card')) {

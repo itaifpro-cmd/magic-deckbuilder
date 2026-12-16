@@ -552,6 +552,12 @@ function GameSection({ flash }: { flash: string | null }) {
           </div>
         )}
         <Toggle checked={s.autoPass} onChange={(v) => s.set({ autoPass: v })} label="Automatisch passen" description="Priorität nur, wenn du tatsächlich reagieren kannst" />
+        <Toggle
+          checked={s.autoPayMana ?? true}
+          onChange={(v) => s.set({ autoPayMana: v })}
+          label="Mana automatisch bezahlen"
+          description="Forge-Partien: Kosten werden beim Ausspielen selbst bezahlt. Mit „Mana neu wählen“ bezahlst du sie doch von Hand."
+        />
         <Toggle checked={s.autoCommanderReturn} onChange={(v) => s.set({ autoCommanderReturn: v })} label="Commander automatisch zurück in die Kommandozone" />
         <Toggle checked={s.showHints} onChange={(v) => s.set({ showHints: v })} label="Hinweise anzeigen" description="Tipps zu Zügen und Regeln auf dem Spielfeld" />
         <Toggle checked={s.haptics} onChange={(v) => s.set({ haptics: v })} label="Vibration" description="Kurzes Feedback auf dem Handy" />
