@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { analyzePlaystyle, playstyleCard, type PlaystyleCard } from './playstyle'
+import { analyzePlaystyle, meterLevel, playstyleCard, summarizePlaystyle, PLAYSTYLE_VERSION, type PlaystyleCard } from './playstyle'
 import type { ScryfallCard } from './scryfall'
 
 let n = 0
@@ -96,5 +96,35 @@ describe('analyzePlaystyle', () => {
       ...lands(38),
     ]
     expect(analyzePlaystyle(deck).themes.map((t) => t.id)).not.toContain('aristocrats')
+  })
+})
+
+describe('summarizePlaystyle', () => {
+  it('keeps archetype, theme ids/labels and meters in percent', () => {
+    const deck = [
+      card({ name: 'Counter Queen', type_line: 'Legendary Creature — Elf Druid', oracle_text: 'At the beginning of your end step, put a +1/+1 counter on each creature you control.' }, 1, true),
+      ...many(14, { oracle_text: 'This creature enters with two +1/+1 counters on it.' }),
+      ...many(46, { oracle_text: '' }),
+      ...lands(38),
+    ]
+    const p = analyzePlaystyle(deck)
+    const s = summarizePlaystyle(p)
+    expect(s.a).toBe(p.archetype.id)
+    expect(s.t[0]).toEqual(['counters', '+1/+1-Marken'])
+    expect(s.s).toBe(Math.round(p.speed.value * 100))
+    expect(meterLevel(s.c / 100)).toBe(meterLevel(p.complexity.value))
+  })
+})
+
+describe('precomputed precon playstyles', () => {
+  it('cover the precons and use known archetypes', async () => {
+    const data = (await import('@/data/preconPlaystyles.json')).default as unknown as { version: number; decks: Record<string, { a: string; t: [string, string][] }> }
+    expect(data.version).toBe(PLAYSTYLE_VERSION)
+    const decks = Object.values(data.decks)
+    expect(decks.length).toBeGreaterThan(100)
+    for (const d of decks) {
+      expect(['aggro', 'midrange', 'control', 'ramp', 'combo']).toContain(d.a)
+      expect(d.t.length).toBeLessThanOrEqual(4)
+    }
   })
 })

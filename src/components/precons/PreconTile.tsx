@@ -11,6 +11,8 @@ import { ColorPips } from '@/components/cards/ColorPips'
 import { CardImage } from '@/components/cards/CardImage'
 import { SetIcon } from '@/components/cards/SetIcon'
 import { commanderArt, commanderImage, type PreconMeta, type PreconSummary } from '@/lib/precons'
+import type { PlaystyleSummary } from '@/lib/playstyle'
+import { PlaystyleChips } from '@/components/deck/PlaystylePanel'
 
 export type PreconView = 'box' | 'cards' | 'list'
 
@@ -34,11 +36,15 @@ export function PreconBoxArt({ precon, className, imgClassName }: { precon: Pick
 interface TileProps {
   precon: PreconSummary
   meta?: PreconMeta
+  /** Spielstil (vorberechnet); undefined = noch unbekannt */
+  playstyle?: PlaystyleSummary
+  /** Spielstil wird gerade ermittelt bzw. geladen */
+  playstyleLoading?: boolean
   view: PreconView
   index?: number
 }
 
-export const PreconTile = memo(function PreconTile({ precon, meta, view, index = 0 }: TileProps) {
+export const PreconTile = memo(function PreconTile({ precon, meta, playstyle, playstyleLoading, view, index = 0 }: TileProps) {
   const navigate = useNavigate()
   const to = `/precons/${precon.slug}`
   const names = precon.commanders.map((c) => c.name.split(',')[0].split(' // ')[0]).join(' & ')
@@ -61,6 +67,7 @@ export const PreconTile = memo(function PreconTile({ precon, meta, view, index =
               <span className="truncate">{precon.product}</span>
               {meta?.year && <span>· {meta.year}</span>}
             </div>
+            {playstyle && <PlaystyleChips summary={playstyle} themes={1} className="mt-1 flex-nowrap overflow-hidden" />}
           </div>
           {meta && <ColorPips colors={meta.colors} size={14} />}
           <ChevronRight size={16} className="shrink-0 text-muted transition group-hover:translate-x-0.5 group-hover:text-ink" />
@@ -91,6 +98,7 @@ export const PreconTile = memo(function PreconTile({ precon, meta, view, index =
             {meta && <ColorPips colors={meta.colors} size={13} />}
           </div>
           <div className="truncate text-[11px] text-muted">{names}</div>
+          {playstyle && <PlaystyleChips summary={playstyle} themes={1} className="mt-1.5" />}
         </Link>
       </motion.div>
     )
@@ -120,6 +128,13 @@ export const PreconTile = memo(function PreconTile({ precon, meta, view, index =
             <div className="absolute left-2.5 top-2.5 rounded-full bg-black/55 px-1.5 py-1 backdrop-blur">
               <ColorPips colors={meta.colors} size={14} />
             </div>
+          )}
+        </div>
+        <div className="flex h-9 items-center overflow-hidden px-2.5">
+          {playstyle ? (
+            <PlaystyleChips summary={playstyle} className="flex-nowrap" />
+          ) : (
+            playstyleLoading && <span className="skeleton h-4 w-32 rounded-full" aria-label="Spielstil wird ermittelt" />
           )}
         </div>
       </Link>

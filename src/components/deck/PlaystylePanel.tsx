@@ -9,7 +9,7 @@ import { clsx } from 'clsx'
 import { AnimatePresence, motion } from 'motion/react'
 import { ChevronDown, Compass, Puzzle, Scale, Shield, Swords, TrendingUp } from 'lucide-react'
 import { getCardsByIdentifiers, type ScryfallCard } from '@/lib/scryfall'
-import { analyzePlaystyle, playstyleCard, type ArchetypeId, type Meter, type Playstyle } from '@/lib/playstyle'
+import { analyzePlaystyle, ARCHETYPES, meterLevel, playstyleCard, type ArchetypeId, type Meter, type Playstyle, type PlaystyleSummary } from '@/lib/playstyle'
 import type { DeckCard } from '@/store/decks'
 import { useUi } from '@/store/ui'
 
@@ -17,7 +17,7 @@ const OPEN_KEY = 'mf-playstyle-open'
 /** ab so vielen Karten (ohne Commander) lohnt sich eine Einschätzung */
 const MIN_CARDS = 25
 
-const ARCHETYPE_ICON: Record<ArchetypeId, typeof Swords> = {
+export const ARCHETYPE_ICON: Record<ArchetypeId, typeof Swords> = {
   aggro: Swords,
   midrange: Scale,
   control: Shield,
@@ -223,6 +223,37 @@ function MeterRow({ name, meter, hint }: { name: string; meter: Meter; hint: str
       <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-3">
         <div className="h-full rounded-full bg-gold/80" style={{ width: `${Math.max(6, Math.round(meter.value * 100))}%` }} />
       </div>
+    </div>
+  )
+}
+
+/**
+ * Kurzform für Kacheln und Listen: Spielweise + die ersten Themen.
+ * `tone="overlay"` für Chips auf Bildern (dunkler Hintergrund).
+ */
+export function PlaystyleChips({ summary: p, themes = 2, tone = 'plain', className }: { summary: PlaystyleSummary; themes?: number; tone?: 'plain' | 'overlay'; className?: string }) {
+  const a = ARCHETYPES[p.a]
+  const Icon = ARCHETYPE_ICON[p.a]
+  const easy = meterLevel(p.c / 100) === 0
+  const title = [
+    `${a.label}${p.b ? ` mit ${ARCHETYPES[p.b].label}-Einschlag` : ''}: ${a.text}`,
+    p.t.length ? `Themen: ${p.t.map((t) => t[1]).join(', ')}` : '',
+    easy ? 'Einsteigerfreundlich: wenige Auslöser und Fähigkeiten.' : '',
+  ]
+    .filter(Boolean)
+    .join('\n')
+  const base = 'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] leading-4'
+  return (
+    <div className={clsx('flex min-w-0 flex-wrap gap-1', className)} title={title}>
+      <span className={clsx(base, 'font-semibold', tone === 'overlay' ? 'bg-black/60 text-gold-2 ring-1 ring-gold/40 backdrop-blur' : 'bg-gold/12 text-gold-2 ring-1 ring-gold/30')}>
+        <Icon size={11} /> {a.label}
+        {p.b && <span className="font-normal opacity-75">+ {ARCHETYPES[p.b].label}</span>}
+      </span>
+      {p.t.slice(0, themes).map(([id, label]) => (
+        <span key={id} className={clsx(base, tone === 'overlay' ? 'bg-black/55 text-white/85 ring-1 ring-white/15 backdrop-blur' : 'bg-white/5 text-ink-2 ring-1 ring-line')}>
+          {label}
+        </span>
+      ))}
     </div>
   )
 }

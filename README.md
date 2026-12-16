@@ -8,7 +8,7 @@ Commander-Decks bauen, Commander entdecken und **gegen KI-Gegner spielen** – a
 - **Karten-Bibliothek** – alle Karten wie im Deck-Editor gruppiert (Typ, Manawert, Farbe, Seltenheit), mit Kategorien Top-Karten, Game Changer, Mana & Ramp, Länder, Combos, Salzigste, Gebannt, Companions, Tags & Themen und Neu. Commander nach Anzahl EDHREC-Decks sortierbar. Kartendetails mit EDHREC-Statistiken (Inklusion, Commander, Combos, ähnliche Karten, Preise).
 - **Kartenbilder** – Lieblingsdrucke überall, sonst wahlweise Standard oder besondere Rahmen (Full Art, randlos, Showcase, Extended Art) und eine Dia-Show durch die Artworks. In Franchise-Suchen gilt das alles nur für Drucke aus dem Franchise (auch deine Lieblingsdrucke daraus).
 - **Franchise-Decks** – auf der Commander-Seite ein Deck zu 100 % aus einem Franchise bauen (das Franchise des Commanders ist vorausgewählt): die meistgespielten Karten, die es dort gibt, alle im Franchise-Druck. Suche und Empfehlungen im Editor bleiben dann im Franchise.
-- **Spielstil auf einen Blick** – Deck-Editor, Deck-Ansicht und Precons zeigen, wie sich ein Deck spielt: Aggro, Midrange, Kontrolle, Ramp oder Combo, die Hauptthemen (z. B. +1/+1-Marken, Spielmarken, Friedhof, Stammes-Decks) mit einer Erklärung für Einsteiger und Beispielkarten, dazu Tempo, Interaktion und Komplexität. Geschätzt aus den Kartentexten (`src/lib/playstyle.ts`).
+- **Spielstil auf einen Blick** – Deck-Editor, Deck-Ansicht und Precons zeigen, wie sich ein Deck spielt: Aggro, Midrange, Kontrolle, Ramp oder Combo, die Hauptthemen (z. B. +1/+1-Marken, Spielmarken, Friedhof, Stammes-Decks) mit einer Erklärung für Einsteiger und Beispielkarten, dazu Tempo, Interaktion und Komplexität. Geschätzt aus den Kartentexten (`src/lib/playstyle.ts`). In der Precon-Übersicht als Chips auf den Kacheln, filterbar nach Spielweise, Thema und „Einsteigerfreundlich“ und gruppierbar nach Spielweise.
 - **Deckbuilder** – Karten per Drag & Drop, Statistiken, Mana-Kurve, Bracket aus den Karten erkannt (Game Changer, Landzerstörung, Extra-Züge, Combos) und einstellbar, Empfehlungen und Cut-Kandidaten, Probehand, Import und Export (Moxfield, Archidekt, Arena).
 - **Decks zeigen** – jedes Deck ist privat, per Link sichtbar oder öffentlich. Öffentliche Decks stehen unter Entdecken → Community und sind auch ohne Konto lesbar.
 - **Spielen** – Commander mit 2–4 Spielern gegen KI-Gegner mit eigener Persönlichkeit. Regeln werden automatisch angewendet, alles per Drag & Drop. Braucht ein Konto; Spielstände liegen auf dem Gerät, du kannst also jederzeit weiterspielen Kampfvorschau beim Angreifen und Blocken (wer stirbt, Leben danach), Rückgängig und Wiederherstellen über alle Entscheidungen, KI anhalten. Manueller Modus: Kartenmenü, Drag & Drop und Tastenkürzel (Maus über Karte, z. B. U = +1/+1-Marke, D = duplizieren; frei belegbar) auch für die Karten der KI.
@@ -28,6 +28,16 @@ Netzwerk-Integrationstest der Engine (echte EDHREC-Decks, KI gegen KI):
 ```bash
 NETWORK=1 npx vitest run src/engine
 ```
+
+### Spielstil der Precons aktualisieren
+
+Die Precon-Übersicht liest die Spielstile aus `src/data/preconPlaystyles.json`, damit sie nicht alle Decklisten live laden muss. Nach neuen Precons oder nach Änderungen an `src/lib/playstyle.ts` (dann auch `PLAYSTYLE_VERSION` erhöhen) neu erzeugen:
+
+```bash
+npm run precon-playstyles   # EDHREC + Scryfall, dauert etwa 1 Minute
+```
+
+Precons, die in der Datei noch fehlen, ermittelt die App bis dahin selbst im Hintergrund und merkt sie sich auf dem Gerät.
 
 ## Deployment
 

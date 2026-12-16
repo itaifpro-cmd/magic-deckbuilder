@@ -19,8 +19,13 @@ import { useAsync } from '@/hooks/useAsync'
 import { getPreconIndex, getPreconMeta, PRECON_KIND_LABEL, type PreconKind, type PreconMeta, type PreconSummary } from '@/lib/precons'
 import { FRANCHISES, isSecretLairOnly } from '@/lib/franchises'
 import { colorComboName, COLORS, type Color } from '@/lib/scryfall'
+import { ARCHETYPES, meterLevel, type ArchetypeId, type PlaystyleSummary } from '@/lib/playstyle'
+import { usePreconPlaystyles, usePreconPlaystylesFor } from '@/lib/preconPlaystyles'
+import { ARCHETYPE_ICON } from '@/components/deck/PlaystylePanel'
 
-type GroupBy = 'product' | 'year' | 'color'
+type GroupBy = 'product' | 'year' | 'color' | 'style'
+
+const STYLE_ORDER: ArchetypeId[] = ['aggro', 'midrange', 'control', 'ramp', 'combo']
 
 interface Filters {
   q: string
@@ -29,9 +34,15 @@ interface Filters {
   colors: (Color | 'C')[]
   franchise: string
   kinds: PreconKind[]
+  /** Spielweisen (Haupt- oder Nebentendenz) */
+  styles: ArchetypeId[]
+  /** Thema-ID aus dem Spielstil */
+  theme: string
+  /** nur einsteigerfreundliche Decks */
+  easy: boolean
 }
 
-const EMPTY: Filters = { q: '', yearFrom: null, yearTo: null, colors: [], franchise: '', kinds: [] }
+const EMPTY: Filters = { q: '', yearFrom: null, yearTo: null, colors: [], franchise: '', kinds: [], styles: [], theme: '', easy: false }
 const VIEW_KEY = 'mf-precon-view'
 
 export default function PreconsPage() {
@@ -76,6 +87,23 @@ export default function PreconsPage() {
   const setActive = !!setParam && setMatches.length > 0
   const all = useMemo(() => (setActive ? setMatches : allDecks.map(({ d }) => d)), [setActive, setMatches, allDecks])
   const setLabel = setActive ? setMatches[0].product : ''
+  const slugs = useMemo(() => all.map((d) => d.slug), [all])
+  const ps = usePreconPlaystylesFor(slugs)
+  const pendingStyles = usePreconPlaystyles((s) => s.pending)
+  const styleOptions = useMemo(() => {
+    const styles = new Map<ArchetypeId, number>()
+    const themes = new Map<string, { label: string; n: number }>()
+    for (const d of all) {
+      const p = ps.map.get(d.slug)
+      if (!p) continue
+      for (const a of [p.a, p.b]) if (a) styles.set(a, (styles.get(a) ?? 0) + 1)
+      for (const [id, label] of p.t) themes.set(id, { label, n: (themes.get(id)?.n ?? 0) + 1 })
+    }
+    return {
+      styles: STYLE_ORDER.filter((a) => styles.has(a)).map((a) => ({ id: a, n: styles.get(a)! })),
+      themes: [...themes].map(([id, t]) => ({ id, ...t })).sort((a, b) => b.n - a.n || a.label.localeCompare(b.label, 'de')),
+    }
+  }, [all, ps.map])
   const years = useMemo(() => {
     const ys = [...new Set([...(metas?.values() ?? [])].map((m) => m.year).filter((y): y is number => !!y))].sort((a, b) => b - a)
     return ys
@@ -91,6 +119,13 @@ export default function PreconsPage() {
       const m = metas?.get(d.slug)
       if (q && !(d.deckName.toLowerCase().includes(q) || d.product.toLowerCase().includes(q) || d.commanders.some((c) => c.name.toLowerCase().includes(q)))) return false
       if (f.kinds.length && !f.kinds.includes(d.kind)) return false
+      if (f.styles.length || f.theme || f.easy) {
+        const p = ps.map.get(d.slug)
+        if (!p) return false
+        if (f.styles.length && !f.styles.some((a) => a === p.a || a === p.b)) return false
+        if (f.theme && !p.t.some(([id]) => id === f.theme)) return false
+        if (f.easy && meterLevel(p.c / 100) !== 0) return false
+      }
       if (f.franchise && m?.franchise?.id !== f.franchise) return false
       if (f.yearFrom && (!m?.year || m.year < f.yearFrom)) return false
       if (f.yearTo && (!m?.year || m.year > f.yearTo)) return false
@@ -101,13 +136,22 @@ export default function PreconsPage() {
       }
       return true
     })
-  }, [all, metas, f])
+  }, [all, metas, f, ps.map])
 
-  const groups = useMemo(() => groupPrecons(filtered, groupBy, metas, index.data ?? []), [filtered, groupBy, metas, index.data])
-  const activeCount = (f.yearFrom ? 1 : 0) + (f.yearTo ? 1 : 0) + (f.colors.length ? 1 : 0) + (f.franchise ? 1 : 0) + (f.kinds.length ? 1 : 0)
+  const groups = useMemo(() => groupPrecons(filtered, groupBy, metas, index.data ?? [], ps.map), [filtered, groupBy, metas, index.data, ps.map])
+  const activeCount =
+    (f.yearFrom ? 1 : 0) + (f.yearTo ? 1 : 0) + (f.colors.length ? 1 : 0) + (f.franchise ? 1 : 0) + (f.kinds.length ? 1 : 0) + (f.styles.length ? 1 : 0) + (f.theme ? 1 : 0) + (f.easy ? 1 : 0)
 
   const filterControls = (
-    <FilterControls f={f} patch={patch} years={years} franchises={franchisesPresent} metaLoading={meta.loading} />
+    <FilterControls
+      f={f}
+      patch={patch}
+      years={years}
+      franchises={franchisesPresent}
+      metaLoading={meta.loading}
+      styleOptions={styleOptions}
+      styleLoading={!ps.loaded || ps.pending > 0}
+    />
   )
 
   return (
@@ -155,6 +199,7 @@ export default function PreconsPage() {
               <option value="product">Produkt</option>
               <option value="year">Jahr</option>
               <option value="color">Farbe</option>
+              <option value="style">Spielweise</option>
             </select>
           </label>
           <button
@@ -203,7 +248,15 @@ export default function PreconsPage() {
               )}
             >
               {g.decks.map((d, i) => (
-                <PreconTile key={d.slug} precon={d} meta={metas?.get(d.slug)} view={view} index={i} />
+                <PreconTile
+                  key={d.slug}
+                  precon={d}
+                  meta={metas?.get(d.slug)}
+                  playstyle={ps.map.get(d.slug)}
+                  playstyleLoading={!ps.loaded || pendingStyles.has(d.slug)}
+                  view={view}
+                  index={i}
+                />
               ))}
             </div>
           </section>
@@ -246,7 +299,29 @@ export default function PreconsPage() {
 
 // ------------------------------------------------------------------ filters
 
-function FilterControls({ f, patch, years, franchises, metaLoading }: { f: Filters; patch: (p: Partial<Filters>) => void; years: number[]; franchises: typeof FRANCHISES; metaLoading: boolean }) {
+interface StyleOptions {
+  styles: { id: ArchetypeId; n: number }[]
+  themes: { id: string; label: string; n: number }[]
+}
+
+function FilterControls({
+  f,
+  patch,
+  years,
+  franchises,
+  metaLoading,
+  styleOptions,
+  styleLoading,
+}: {
+  f: Filters
+  patch: (p: Partial<Filters>) => void
+  years: number[]
+  franchises: typeof FRANCHISES
+  metaLoading: boolean
+  styleOptions: StyleOptions
+  styleLoading: boolean
+}) {
+  const toggleStyle = (a: ArchetypeId) => patch({ styles: f.styles.includes(a) ? f.styles.filter((x) => x !== a) : [...f.styles, a] })
   const toggleColor = (c: Color | 'C') =>
     patch({ colors: c === 'C' ? (f.colors.includes('C') ? [] : ['C']) : f.colors.includes(c) ? f.colors.filter((x) => x !== c) : [...f.colors.filter((x) => x !== 'C'), c] })
   const toggleKind = (k: PreconKind) => patch({ kinds: f.kinds.includes(k) ? f.kinds.filter((x) => x !== k) : [...f.kinds, k] })
@@ -328,6 +403,34 @@ function FilterControls({ f, patch, years, franchises, metaLoading }: { f: Filte
           </Chip>
         ))}
       </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="w-16 text-xs text-muted lg:w-auto" title="Wie spielt sich das Deck? Aus den Kartentexten geschätzt.">
+          Spielweise
+        </span>
+        {styleOptions.styles.map(({ id, n }) => {
+          const Icon = ARCHETYPE_ICON[id]
+          return (
+            <Chip key={id} active={f.styles.includes(id)} onClick={() => toggleStyle(id)} title={`${ARCHETYPES[id].text} (${n} Decks)`}>
+              <Icon size={13} /> {ARCHETYPES[id].label}
+            </Chip>
+          )
+        })}
+        <Chip active={f.easy} onClick={() => patch({ easy: !f.easy })} title="Wenige Auslöser und Fähigkeiten – gut zum Lernen">
+          Einsteigerfreundlich
+        </Chip>
+        {styleLoading && <Spinner className="h-4 w-4" />}
+      </div>
+      <div className="flex items-center gap-2">
+        <span className="w-16 text-xs text-muted lg:w-auto">Thema</span>
+        <select value={f.theme} onChange={(e) => patch({ theme: e.target.value })} className={clsx(sel, 'max-w-[220px]')} aria-label="Thema">
+          <option value="">Alle</option>
+          {styleOptions.themes.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.label} ({t.n})
+            </option>
+          ))}
+        </select>
+      </div>
     </div>
   )
 }
@@ -342,10 +445,17 @@ interface Group {
   colors?: Color[]
   franchise?: { name: string; icon: string; kind: string }
   kind?: PreconKind
+  style?: ArchetypeId
   decks: PreconSummary[]
 }
 
-function groupPrecons(decks: PreconSummary[], by: GroupBy, metas: Map<string, PreconMeta> | undefined, products: { header: string; set?: string; kind: PreconKind }[]): Group[] {
+function groupPrecons(
+  decks: PreconSummary[],
+  by: GroupBy,
+  metas: Map<string, PreconMeta> | undefined,
+  products: { header: string; set?: string; kind: PreconKind }[],
+  styles: Map<string, PlaystyleSummary>,
+): Group[] {
   const map = new Map<string, Group>()
   const order: string[] = []
   const put = (key: string, init: () => Omit<Group, 'decks'>, d: PreconSummary) => {
@@ -365,6 +475,9 @@ function groupPrecons(decks: PreconSummary[], by: GroupBy, metas: Map<string, Pr
     } else if (by === 'year') {
       const y = m?.year
       put(String(y ?? 'unbekannt'), () => ({ key: String(y ?? 'x'), title: y ? String(y) : 'Jahr unbekannt' }), d)
+    } else if (by === 'style') {
+      const a = styles.get(d.slug)?.a
+      put(a ?? '?', () => ({ key: a ?? '?', title: a ? ARCHETYPES[a].label : 'Spielweise wird ermittelt …', style: a }), d)
     } else {
       const ci = m?.colors ?? []
       const k = m ? ci.join('') || 'C' : '?'
@@ -381,6 +494,7 @@ function groupPrecons(decks: PreconSummary[], by: GroupBy, metas: Map<string, Pr
       if (fr) g.franchise = { name: fr.name, icon: fr.icon, kind: fr.kind }
     }
   }
+  if (by === 'style') groups.sort((a, b) => (a.style ? STYLE_ORDER.indexOf(a.style) : 9) - (b.style ? STYLE_ORDER.indexOf(b.style) : 9))
   if (by === 'year') groups.sort((a, b) => Number(b.key === 'x' ? 0 : b.key) - Number(a.key === 'x' ? 0 : a.key))
   if (by === 'color') groups.sort((a, b) => (a.colors?.length ?? 9) - (b.colors?.length ?? 9) || COLORS.indexOf(a.colors?.[0] as Color) - COLORS.indexOf(b.colors?.[0] as Color))
   return groups
@@ -391,6 +505,7 @@ function GroupHeader({ group: g }: { group: Group }) {
     <motion.h2 initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
       {g.set && <SetIcon code={g.set} rarity="mythic" size={24} />}
       {g.colors && <ColorPips colors={g.colors} size={18} />}
+      {g.style && <StyleIcon style={g.style} />}
       <span className="text-lg font-semibold tracking-tight md:text-xl">{g.title}</span>
       {g.year && <span className="text-sm text-muted">{g.year}</span>}
       {g.franchise && (
@@ -405,6 +520,12 @@ function GroupHeader({ group: g }: { group: Group }) {
         </span>
       )}
       <span className="rounded-full bg-white/5 px-2 py-0.5 text-xs text-muted ring-1 ring-line">{g.decks.length} {g.decks.length === 1 ? 'Deck' : 'Decks'}</span>
+      {g.style && <span className="basis-full text-sm font-normal text-muted">{ARCHETYPES[g.style].text}</span>}
     </motion.h2>
   )
+}
+
+function StyleIcon({ style }: { style: ArchetypeId }) {
+  const Icon = ARCHETYPE_ICON[style]
+  return <Icon size={20} className="text-gold" />
 }

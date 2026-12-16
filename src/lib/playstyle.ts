@@ -123,6 +123,8 @@ export interface Playstyle {
   complexity: Meter
   /** ein Satz für die Kopfzeile */
   summary: string
+  /** Rohwerte je Spielweise (Midrange = 1,35 als Mitte), für Feinabstimmung */
+  scores: Record<ArchetypeId, number>
   stats: {
     nonland: number
     lands: number
@@ -173,8 +175,8 @@ const THEMES: ThemeDef[] = [
     label: 'Spielmarken',
     text: 'Du erzeugst viele kleine Kreaturen-Spielmarken (Tokens) und gewinnst mit der Masse – oft mit Karten, die alle deine Kreaturen gleichzeitig stärker machen.',
     match: (c) => has(c, CREATURE_TOKEN) || kw(c, 'populate') || kw(c, 'amass') || kw(c, 'fabricate') || kw(c, 'incubate') || has(c, /creatures you control get \+\d/),
-    full: 18,
-    min: 7,
+    full: 20,
+    min: 9,
   },
   {
     id: 'aristocrats',
@@ -341,14 +343,15 @@ const TYPE_DE: Record<string, string> = {
   Fungus: 'Pilze', Saproling: 'Saprolinge', Phyrexian: 'Phyrexianer', Assassin: 'Assassinen', Samurai: 'Samurai', Artificer: 'Artefaktschmiede',
   Druid: 'Druiden', Shaman: 'Schamanen', Monk: 'Mönche', Bat: 'Fledermäuse', Rabbit: 'Hasen', Mouse: 'Mäuse', Frog: 'Frösche',
   Otter: 'Otter', Lizard: 'Echsen', Crab: 'Krabben', Ooze: 'Schlicke', Wurm: 'Würmer', Kraken: 'Kraken', Octopus: 'Kraken', Golem: 'Golems',
-  Construct: 'Konstrukte', Hero: 'Helden', Villain: 'Schurken', Mutant: 'Mutanten', Klingon: 'Klingonen', Alien: 'Aliens', Detective: 'Detektive', Ally: 'Verbündete', Robot: 'Roboter', Avatar: 'Avatare', God: 'Götter', Minotaur: 'Minotauren', Centaur: 'Zentauren', Unicorn: 'Einhörner',
+  Construct: 'Konstrukte', Hero: 'Helden', Villain: 'Schurken', Mutant: 'Mutanten', Klingon: 'Klingonen', 'Time Lord': 'Time Lords', Alien: 'Aliens', Detective: 'Detektive', Ally: 'Verbündete', Robot: 'Roboter', Avatar: 'Avatare', God: 'Götter', Minotaur: 'Minotauren', Centaur: 'Zentauren', Unicorn: 'Einhörner',
 }
 /** Typen, die fast jedes Deck nebenbei hat – zählen nur, wenn der Commander sie nennt. */
 const COMMON_TYPES = new Set(['Human', 'Wizard', 'Soldier', 'Warrior', 'Cleric', 'Shaman', 'Rogue', 'Druid', 'Knight', 'Artificer', 'Scout', 'Advisor', 'Citizen', 'Noble', 'Peasant', 'Monk', 'Berserker', 'Phyrexian'])
 
 function creatureTypes(c: PlaystyleCard): string[] {
   const parts = c.typeLine.split(' // ').filter((p) => /\bCreature\b|\bKindred\b|\bTribal\b/.test(p))
-  return parts.flatMap((p) => (p.split(/\s+[—-]\s+/)[1] ?? '').split(/\s+/).filter(Boolean))
+  // „Time Lord“ ist der einzige Kreaturentyp aus zwei Wörtern
+  return parts.flatMap((p) => (p.split(/\s+[—-]\s+/)[1] ?? '').replace(/Time Lord/g, 'Time_Lord').split(/\s+/).filter(Boolean).map((t) => t.replace('_', ' ')))
 }
 
 function typalTheme(cards: PlaystyleCard[], commanders: PlaystyleCard[]): Theme | undefined {
@@ -372,7 +375,7 @@ function typalTheme(cards: PlaystyleCard[], commanders: PlaystyleCard[]): Theme 
   const named = commanders.filter((c) => creatureTypes(c).includes(t) || new RegExp(`\\b${t.toLowerCase()}s?\\b`).test(c.text))
   const members = cards.filter((c) => !c.commander && (creatureTypes(c).includes(t) || kw(c, 'changeling')))
   return {
-    id: `typal-${t.toLowerCase()}`,
+    id: `typal-${t.toLowerCase().replace(/\s+/g, "-")}`,
     label: plural,
     text: `Ein Stammes-Deck („Typal“): Fast alle Kreaturen sind ${plural} und stärken sich gegenseitig. Je mehr davon im Spiel sind, desto besser.`,
     strength: Math.min(1, n / 25),
@@ -480,7 +483,8 @@ export function analyzePlaystyle(all: PlaystyleCard[], opts: { combos?: number }
     // ohne Mana-Karten: günstige Manasteine machen ein Deck nicht aggressiv
     aggro:
       (0.8 * clamp01((3.3 - threatCmc) / 0.8) + 0.8 * clamp01((creatureShare - 0.38) / 0.15) + 0.9 * clamp01((haste + attackers + evasive * 0.3 - 6) / 14)) *
-      (creatureShare >= 0.38 ? 1 : 0.5),
+      (creatureShare >= 0.38 ? 1 : 0.5) *
+      (threatCmc > 3.8 ? 0.6 : 1), // viele Flieger und Angriffs-Auslöser bei teuren Drachen sind kein Aggro
     control: 1.4 * clamp01((removal + counterspells * 1.3 + wipes * 2 - 12) / 14) + clamp01((draw - 10) / 12) + clamp01((0.35 - creatureShare) / 0.2),
     ramp: 1.4 * clamp01((ramp - 12) / 8) + clamp01((avgCmc - 3.6) / 0.8) + clamp01((big - 6) / 8),
     combo: 1.5 * clamp01((opts.combos ?? 0) / 2) + clamp01((tutors - 3) / 5),
@@ -488,11 +492,12 @@ export function analyzePlaystyle(all: PlaystyleCard[], opts: { combos?: number }
   }
   const ranked = (Object.keys(scores) as ArchetypeId[]).sort((a, b) => scores[b] - scores[a])
   const first = ranked[0]
-  const second = ranked.find((a) => a !== first && a !== 'midrange' && scores[a] >= scores[first] - 0.25 && scores[a] > 1.35)
+  // Tendenz: knapp hinter der Spielweise – bei Midrange reicht eine deutliche Neigung (ab 1,1)
+  const second = ranked.find((a) => a !== first && a !== 'midrange' && (first === 'midrange' ? scores[a] >= 1.1 : scores[a] >= scores[first] - 0.25 && scores[a] > 1.35))
   const archetype = ARCHETYPES[first]
   const secondary = second ? ARCHETYPES[second] : undefined
 
-  const level = (v: number, labels: [string, string, string]) => labels[v < 0.36 ? 0 : v < 0.66 ? 1 : 2]
+  const level = (v: number, labels: [string, string, string]) => labels[meterLevel(v)]
   const speed: Meter = {
     value: speedRaw,
     label: level(speedRaw, ['Langsam', 'Mittel', 'Schnell']),
@@ -517,6 +522,7 @@ export function analyzePlaystyle(all: PlaystyleCard[], opts: { combos?: number }
     interaction,
     complexity,
     summary: summarize(archetype, secondary, top),
+    scores,
     stats: { nonland, lands: sumQty(lands), creatures: creatureCount, avgCmc, ramp, draw, removal, wipes, counterspells, tutors },
   }
 }
@@ -530,3 +536,32 @@ function summarize(a: Archetype, b: Archetype | undefined, themes: Theme[]): str
   const t = themes.slice(0, 3).map((x) => x.label)
   return t.length ? `${kind} rund um ${listDe(t)}.` : `${kind} ohne festes Thema.`
 }
+
+// ------------------------------------------------------------------ compact form (Precon-Liste)
+
+/** Steigt, wenn sich die Erkennung ändert – vorberechnete und zwischengespeicherte Werte werden dann neu ermittelt. */
+export const PLAYSTYLE_VERSION = 1
+
+/** Kurzfassung für Listen: Spielweise, Themen (id + Name) und die drei Balken (0–100). */
+export interface PlaystyleSummary {
+  a: ArchetypeId
+  b?: ArchetypeId
+  t: [string, string][]
+  s: number
+  i: number
+  c: number
+}
+
+export function summarizePlaystyle(p: Playstyle): PlaystyleSummary {
+  return {
+    a: p.archetype.id,
+    ...(p.secondary ? { b: p.secondary.id } : {}),
+    t: p.themes.map((t) => [t.id, t.label]),
+    s: Math.round(p.speed.value * 100),
+    i: Math.round(p.interaction.value * 100),
+    c: Math.round(p.complexity.value * 100),
+  }
+}
+
+/** Stufe eines Balkens wie in der Detailansicht: 0 niedrig, 1 mittel, 2 hoch. */
+export const meterLevel = (v01: number) => (v01 < 0.36 ? 0 : v01 < 0.66 ? 1 : 2)
