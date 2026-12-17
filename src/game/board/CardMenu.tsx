@@ -19,6 +19,7 @@ import { Sheet } from '@/components/ui/Sheet'
 import { cardLinks } from '@/lib/links'
 import { cardImageOf, cardName, defOf, viewOf } from '../engineSafe'
 import { useBoard } from './context'
+import { ManaSymbol } from '@/components/cards/ManaCost'
 
 interface Item {
   label: string
@@ -59,8 +60,8 @@ function useCardGroups(cardId: CardId, close: () => void): Group[] {
         title: 'Spielen',
         items: opts.map((o) => ({
           label: o.label,
-          hint: o.cost,
-          icon: o.kind === 'mana' ? <Droplet size={15} /> : o.kind === 'activate' ? <Sparkles size={15} /> : <Sparkles size={15} />,
+          hint: o.color ? undefined : o.cost,
+          icon: o.color ? <ManaSymbol symbol={`{${o.color}}`} size={15} /> : o.kind === 'mana' ? <Droplet size={15} /> : o.kind === 'activate' ? <Sparkles size={15} /> : <Sparkles size={15} />,
           tone: 'gold' as const,
           onClick: () => {
             close()

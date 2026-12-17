@@ -128,7 +128,9 @@ export function adjustEntryCounter(entry: string, counter: string, delta: number
 
 const COLOR_LETTER: Record<Color, string> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' }
 
-export function tokenEntry(t: { name: string; power?: number; toughness?: number; types?: string; colors?: Color[]; keywords?: string[] }): string {
+export function tokenEntry(t: { name: string; power?: number; toughness?: number; types?: string; colors?: Color[]; keywords?: string[]; script?: string }): string {
+  // a Forge token script (c_a_treasure_sac …) brings the token's abilities along
+  if (t.script && /^[a-z0-9_]+$/.test(t.script)) return `T:${t.script}`
   const colors = t.colors ?? []
   const color = colors.length === 0 ? 'colorless' : colors.length === 1 ? COLOR_LETTER[colors[0]] : colors.length === 2 ? colors.join('') : 'all'
   // "Creature — Soldier" → Creature-Soldier
@@ -145,6 +147,37 @@ export function tokenEntry(t: { name: string; power?: number; toughness?: number
     `Keywords:${(t.keywords ?? []).map(clean).join('-')}`,
   ]
   return `t:${parts.join(',').replace(/\|/g, '%7C')}`
+}
+
+/**
+ * Forge writes tokens into its game state as `t:Name,P:…,Types:…,Keywords:…,Image:<script>%7CSET%7C…`, and reads
+ * them back with name, type, P/T and keywords only: every other ability is gone (a Treasure can no longer be
+ * sacrificed for mana, a Clue no longer draws). The image names the token's script, so tokens made from a script
+ * go back as `T:<script>|Set:<SET>`, which Forge builds from the script itself. Tokens with X in their P/T keep
+ * the description, so they keep their size.
+ */
+export function scriptedTokenEntry(entry: string): string {
+  const [head, ...mods] = entryParts(entry)
+  if (!head.startsWith('t:')) return entry
+  const image = head.split(',').find((p) => p.startsWith('Image:'))?.slice(6)
+  if (!image) return entry
+  const [script, set] = image.split(/%7C|\|/i)
+  if (!/^[a-z][a-z0-9]*(_[a-z0-9]+)+$/.test(script) || /(^|_)x(_|$)/.test(script)) return entry
+  // an unescaped image key (NAME|SET|number|art) would leave bare parts behind: modifiers are words like Tapped
+  const keep = mods.filter((m) => !m.startsWith('Set:') && !m.startsWith('Art:') && !/^[A-Z0-9]+$/.test(m))
+  return [`T:${script}`, ...(set && /^[A-Za-z0-9]{2,6}$/.test(set) ? [`Set:${set}`] : []), ...keep].join('|')
+}
+
+/** {@link scriptedTokenEntry} for every zone of a whole game state text. */
+export function withScriptedTokens(text: string): string {
+  return text
+    .split(/\r?\n/)
+    .map((line) => {
+      const m = /^(p\d+(?:hand|library|graveyard|battlefield|exile|command)=)(.*)$/.exec(line)
+      if (!m || !m[2].includes('t:')) return line
+      return m[1] + m[2].split(';').map((e) => (e.trim() ? scriptedTokenEntry(e) : e)).join(';')
+    })
+    .join('\n')
 }
 
 export function dumpZone(z: ZoneName): DumpZone | null {

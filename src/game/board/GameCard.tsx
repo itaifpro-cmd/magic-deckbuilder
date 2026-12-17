@@ -129,8 +129,10 @@ export const GameCard = memo(function GameCard({
         onDoubleClick: (e: React.MouseEvent) => {
           if (!editable || card.zone !== 'battlefield' || b.targeting || b.myDecision) return
           e.stopPropagation()
-          const mana = mine ? opts.find((o) => o.kind === 'mana') : undefined
-          if (mana && !card.tapped) b.startPlay(id, mana)
+          const manaOpts = mine && !card.tapped ? opts.filter((o) => o.kind === 'mana') : []
+          // a colour to choose (Treasure …): the menu offers one entry per colour
+          if (manaOpts.length > 1) b.openMenu({ cardId: id, x: e.clientX, y: e.clientY })
+          else if (manaOpts.length) b.startPlay(id, manaOpts[0])
           else b.dispatch({ type: 'setTapped', playerId: meId, cardId: id, tapped: !card.tapped })
         },
         onContextMenu: (e: React.MouseEvent) => {
