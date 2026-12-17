@@ -5,6 +5,7 @@
  */
 import type { ClientMsg, FEvent, FPrompt, FProps, FRequest, ServerMsg } from './protocol'
 import { forgeUrl } from './config'
+import { withScriptedTokens } from './dump'
 
 export type SessionStatus = 'connecting' | 'starting' | 'running' | 'reconnecting' | 'over' | 'closed' | 'error'
 
@@ -208,7 +209,8 @@ export class ForgeSession {
   restoreState(text: string) {
     // Forge names playable cards only when it asks again: until then the list is out of date
     this.playableStale = true
-    this.send({ t: 'dev', action: 'setupGameState', text })
+    // Forge's own token descriptions lose every ability but keywords: rebuild tokens from their scripts
+    this.send({ t: 'dev', action: 'setupGameState', text: withScriptedTokens(text) })
   }
 
   ok = () => this.send({ t: 'ok' })

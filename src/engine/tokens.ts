@@ -14,11 +14,29 @@ const KEYWORDS: Record<string, string> = {
 }
 
 const SPECIAL: Record<string, string> = {
-  treasure: 'Name:Treasure Token\nManaCost:no cost\nTypes:Artifact Treasure\nA:AB$ Mana | Cost$ T Sac<1/CARDNAME> | Produced$ Any | Amount$ 1 | SpellDescription$ Add one mana of any color.',
+  treasure: 'Name:Treasure Token\nManaCost:no cost\nTypes:Artifact Treasure\nA:AB$ Mana | Cost$ T Sac<1/CARDNAME/this token> | Produced$ Any | Amount$ 1 | SpellDescription$ Add one mana of any color.',
   clue: 'Name:Clue Token\nManaCost:no cost\nTypes:Artifact Clue\nA:AB$ Draw | Cost$ 2 Sac<1/CARDNAME> | NumCards$ 1 | SpellDescription$ Draw a card.',
   food: 'Name:Food Token\nManaCost:no cost\nTypes:Artifact Food\nA:AB$ GainLife | Cost$ 2 T Sac<1/CARDNAME> | LifeAmount$ 3 | SpellDescription$ You gain 3 life.',
   blood: 'Name:Blood Token\nManaCost:no cost\nTypes:Artifact Blood\nA:AB$ Draw | Cost$ 1 T Discard<1/Card> Sac<1/CARDNAME> | NumCards$ 1 | SpellDescription$ Discard a card, then draw a card.',
   gold: 'Name:Gold Token\nManaCost:no cost\nTypes:Artifact Gold\nA:AB$ Mana | Cost$ Sac<1/CARDNAME> | Produced$ Any | SpellDescription$ Add one mana of any color.',
+}
+
+/** Forge token scripts of the well-known tokens, by name (also German). */
+const NAMED_SCRIPTS: Record<string, string> = {
+  treasure: 'c_a_treasure_sac',
+  schatz: 'c_a_treasure_sac',
+  clue: 'c_a_clue_draw',
+  hinweis: 'c_a_clue_draw',
+  food: 'c_a_food_sac',
+  nahrung: 'c_a_food_sac',
+  blood: 'c_a_blood_draw',
+  blut: 'c_a_blood_draw',
+  gold: 'c_a_gold_sac',
+}
+
+/** The Forge token script for a token name such as "Treasure" or "Clue Token" (only the well-known ones). */
+export function tokenScriptFor(name: string): string | undefined {
+  return NAMED_SCRIPTS[name.trim().toLowerCase().replace(/\s+token$/, '')]
 }
 
 /** Build a token script text from a Forge token script name. */

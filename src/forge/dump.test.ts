@@ -32,3 +32,22 @@ describe('Forge game dump', () => {
     expect(tokenEntry({ name: 'Soldier', keywords: ['Vigilance'] })).toContain('Keywords:Vigilance')
   })
 })
+
+describe('tokens in Forge game states', () => {
+  it('rebuilds tokens from their script so they keep their abilities', async () => {
+    const { scriptedTokenEntry, withScriptedTokens } = await import('./dump')
+    const treasure = 't:Treasure Token,P:0,T:0,Cost:no cost,Color:C,Types:Artifact-Treasure,Keywords:,Image:c_a_treasure_sac%7CNEO%7C12%7C1|Id:41|Tapped'
+    expect(scriptedTokenEntry(treasure)).toBe('T:c_a_treasure_sac|Set:NEO|Id:41|Tapped')
+    // X-sized tokens and token copies of cards keep their description
+    const spirit = 't:Spirit Token,P:3,T:3,Cost:no cost,Color:W,Types:Creature-Spirit,Keywords:,Image:w_x_x_spirit%7CMH3|Id:2'
+    expect(scriptedTokenEntry(spirit)).toBe(spirit)
+    const copy = 't:Grizzly Bears,P:2,T:2,Cost:1 G,Color:G,Types:Creature-Bear,Keywords:,Image:null|Id:3'
+    expect(scriptedTokenEntry(copy)).toBe(copy)
+    const text = `p0life=40\np0battlefield=Forest|Set:M10;${treasure}\n`
+    expect(withScriptedTokens(text)).toBe('p0life=40\np0battlefield=Forest|Set:M10;T:c_a_treasure_sac|Set:NEO|Id:41|Tapped\n')
+  })
+
+  it('writes known tokens made by hand as their script', () => {
+    expect(tokenEntry({ name: 'Treasure', script: 'c_a_treasure_sac' })).toBe('T:c_a_treasure_sac')
+  })
+})

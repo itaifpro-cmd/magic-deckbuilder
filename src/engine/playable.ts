@@ -2,13 +2,16 @@
  * getPlayable: everything a player can do right now, per card (for highlighting, drag & drop
  * and the AI's option list).
  */
-import type { CardId, GameState, PlayableMap, PlayerId, PlayOption } from './types'
+import type { CardId, GameState, ManaColor, PlayableMap, PlayerId, PlayOption } from './types'
 import { defOf, player } from './util'
 import { abilityTable, keywordArg, scriptOf } from './scripts'
 import { activationInfo, canCastTiming, canPlayLandNow, castInfo, castRequirements, landFaces } from './play'
 import { chainRequirements } from './targets'
 import { costToString, manaSources, planPayment } from './mana'
 import { faceData } from './views'
+
+const MANA_ORDER: ManaColor[] = ['W', 'U', 'B', 'R', 'G', 'C']
+const MANA_LABEL: Record<ManaColor, string> = { W: 'Weißes', U: 'Blaues', B: 'Schwarzes', R: 'Rotes', G: 'Grünes', C: 'Farbloses' }
 
 function push(map: PlayableMap, cid: CardId, o: PlayOption) {
   ;(map[cid] ??= []).push(o)
@@ -91,7 +94,16 @@ export function getPlayable(s: GameState, pid: PlayerId): PlayableMap {
     }
   }
   // mana sources can always be tapped by their controller
-  for (const src of manaSources(s, pid)) push(out, src.cardId, { kind: 'mana', label: 'Mana erzeugen' })
+  // sources with a colour choice (Treasure, Command Tower, dual lands …): one option per colour
+  for (const src of manaSources(s, pid)) {
+    const choice = new Set<ManaColor>()
+    for (const ab of src.abilities) for (const u of ab.units) if (u.length > 1) u.forEach((c) => choice.add(c))
+    if (choice.size < 2) {
+      push(out, src.cardId, { kind: 'mana', label: 'Mana erzeugen' })
+      continue
+    }
+    for (const c of MANA_ORDER) if (choice.has(c)) push(out, src.cardId, { kind: 'mana', label: `${MANA_LABEL[c]} Mana erzeugen`, cost: `{${c}}`, color: c })
+  }
   void player
   return out
 }

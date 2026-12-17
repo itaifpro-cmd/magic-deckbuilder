@@ -9,7 +9,7 @@ import { activateAbility, castSpell, playLand } from './play'
 import { answerDecision, passPriority } from './turn'
 import { tapSourceForMana } from './mana'
 import { defaultAttackTarget } from './combat'
-import { copyTokenDef } from './tokens'
+import { copyTokenDef, tokenDefFromText, tokenScriptFor } from './tokens'
 
 /** A human may run manual actions for AI players too (other humans act for themselves). */
 function mayActFor(s: GameState, actorId: string, pid: string): boolean {
@@ -166,7 +166,14 @@ export function applyActionInner(s: GameState, a: GameAction): { error?: string 
       const subtypes = right.split(/\s+/).filter(Boolean)
       const colors = (a.colors ?? []) as Color[]
       const key = `token:manual:${a.name}:${a.power ?? ''}/${a.toughness ?? ''}:${colors.join('')}:${typesStr}:${(a.keywords ?? []).join(',')}`
-      const def: CardDef = s.defs[key] ?? {
+      // known tokens (Treasure, Clue, Food …) come from their Forge script, so they keep their abilities
+      const script = a.script ?? tokenScriptFor(a.name)
+      const scripted = script ? s.defs[`token:${script}`] ?? tokenDefFromText(script, null) : undefined
+      const def: CardDef = scripted
+        ? scripted.image.normal || !a.image
+          ? scripted
+          : { ...scripted, key: `${scripted.key}:img`, image: a.image }
+        : s.defs[key] ?? {
         key,
         name: a.name,
         scryfallId: '',

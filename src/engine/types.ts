@@ -341,7 +341,7 @@ export type GameAction =
   | { type: 'adjustLife'; playerId: PlayerId; target: PlayerId; delta: number }
   | { type: 'adjustCounter'; playerId: PlayerId; cardId?: CardId; target?: PlayerId; counter: string; delta: number }
   | { type: 'adjustCommanderDamage'; playerId: PlayerId; target: PlayerId; commanderId: CardId; delta: number }
-  | { type: 'createToken'; playerId: PlayerId; controller?: PlayerId; name: string; power?: number; toughness?: number; types?: string; colors?: Color[]; keywords?: string[]; count?: number; image?: CardImages }
+  | { type: 'createToken'; playerId: PlayerId; controller?: PlayerId; name: string; /** Forge token script (e.g. c_a_treasure_sac): the token gets that script's abilities */ script?: string; power?: number; toughness?: number; types?: string; colors?: Color[]; keywords?: string[]; count?: number; image?: CardImages }
   | { type: 'draw'; playerId: PlayerId; count: number; target?: PlayerId }
   | { type: 'shuffle'; playerId: PlayerId; target?: PlayerId }
   /** Token copy of a card (same rules text and abilities) for the card's controller. */
@@ -557,6 +557,8 @@ export interface PlayOption {
   alternative?: string
   /** Face to use (1 = back face / adventure / right half). Pass it on to cast/playLand. */
   face?: 0 | 1
+  /** kind 'mana': the colour to produce (sources that offer a choice get one option per colour) */
+  color?: ManaColor
 }
 
 export type PlayableMap = Record<CardId, PlayOption[]>

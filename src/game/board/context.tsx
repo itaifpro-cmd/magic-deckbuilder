@@ -280,7 +280,7 @@ export function BoardProvider({
         return
       }
       if (option.kind === 'mana') {
-        dispatch({ type: 'tapForMana', playerId: meId, cardId }, { undoable: true })
+        dispatch({ type: 'tapForMana', playerId: meId, cardId, color: option.color }, { undoable: true })
         return
       }
       if (/\{X\}/.test(option.cost ?? '')) {

@@ -3,6 +3,7 @@
  * back. Forge rebuilds the board from it, so effects that only last a while ("until end of turn")
  * end with such a change.
  */
+import { tokenScriptFor } from '@/engine/tokens'
 import type { GameAction, PlayerId } from '@/engine/types'
 import { refs, type Built } from './adapter'
 import {
@@ -148,7 +149,7 @@ export function applyManual(d: GameDump, session: ForgeSession, built: Built, ac
     }
     case 'createToken': {
       const p = pIndex(action.controller ?? action.playerId)
-      const entry = withMod(tokenEntry(action), 'SummonSick')
+      const entry = withMod(tokenEntry({ ...action, script: action.script ?? tokenScriptFor(action.name) }), 'SummonSick')
       d.setZone(p, 'battlefield', [...d.zone(p, 'battlefield'), ...Array.from({ length: action.count ?? 1 }, () => entry)])
       return
     }
