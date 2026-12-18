@@ -16,13 +16,24 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-18d',
+    date: '2026-12-18',
+    title: 'Aufgeräumtes Schlachtfeld',
+    items: [
+      'Bleibende Karten liegen in der Mitte des Schlachtfelds, neue Karten kommen daneben dazu.',
+      'Drei Reihen: Kreaturen, dann Artefakte, Verzauberungen und Co., ganz unten die Länder. Bei den Gegnern ist es gespiegelt.',
+      'Passt nicht alles hin, werden die Karten etwas kleiner. Auf dem quer gehaltenen Handy liegen Artefakte und Länder als zwei Gruppen nebeneinander.',
+      'Die Erklärungen an der großen Taste („Ziehe ein Land aufs Schlachtfeld“ und Ähnliches) sind weg.',
+    ],
+  },
+  {
     id: '2026-12-18c',
     date: '2026-12-18',
     title: 'Neuigkeiten und ruhigeres Spielfeld',
     items: [
       'Nach einem Update zeigt die App einmal, was neu ist. Alle Neuigkeiten stehen unter Einstellungen → Neuigkeiten der App.',
       'Gibt es nur zwei Möglichkeiten (z. B. „Zum Kampf“ und „Zug beenden“), stehen beide als Tasten nebeneinander – ohne Pfeilmenü.',
-      'Deine Hand bleibt immer in der Mitte. Lange Hinweise über der Taste brechen in mehrere Zeilen um.',
+      'Deine Hand bleibt immer in der Mitte.',
       '„Bis zu meinem Zug“ hält in der Endphase des Spielers vor dir an, wenn du noch etwas spielen kannst.',
     ],
   },
