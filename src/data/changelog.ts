@@ -16,6 +16,12 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-18e',
+    date: '2026-12-18',
+    title: 'Ruhige Stopp-Taste',
+    items: ['Während du automatisch passt, springt die Taste nicht mehr zwischen „Stopp“ und anderen Anzeigen hin und her. Eine Frage erscheint nur, wenn du wirklich etwas entscheiden musst.'],
+  },
+  {
     id: '2026-12-18d',
     date: '2026-12-18',
     title: 'Aufgeräumtes Schlachtfeld',
