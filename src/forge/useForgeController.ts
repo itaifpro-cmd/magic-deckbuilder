@@ -61,6 +61,8 @@ export function useForgeController(id: string): GameController & { remote: Remot
   const stackCache = useRef(new Map())
   /** until when state changes are a rebuilt board (manual change, undo) rather than play */
   const quiet = useRef(0)
+  /** set while Forge rebuilds the board; the first complete picture afterwards brings no events */
+  const settling = useRef(false)
 
   // reattach after a reload: the game keeps running on the server for a while
   useEffect(() => {
@@ -97,6 +99,22 @@ export function useForgeController(id: string): GameController & { remote: Remot
     if (!session || !meta) return
     const update = () => {
       const prev = builtRef.current
+      // Forge is rebuilding the board (undo, manual change, reconnect): keep showing the last complete one
+      if (prev && session.rebuilding) {
+        session.takeEvents()
+        settling.current = true
+        if (session.status === 'error' || session.status === 'closed') setError(session.error ?? 'Die Verbindung zu Forge ist beendet.')
+        return
+      }
+      // the rebuilt board arrives as one picture: nothing in it is a game event
+      const rebuilt = settling.current
+      settling.current = false
+      if (rebuilt) {
+        // stragglers of the rebuild are no game events either
+        quiet.current = Math.max(quiet.current, Date.now() + 1200)
+        stackCache.current.clear()
+        useSpotlight.getState().clear()
+      }
       let next: Built
       try {
         next = buildState(session, { meta, defs }, prev?.state ?? null)
@@ -123,7 +141,7 @@ export function useForgeController(id: string): GameController & { remote: Remot
       }
       const forgeEvs = eventsFrom(session.takeEvents(), next)
       // a board rebuilt by hand or undo is no game event: no animations for it
-      const evs = quiet.current > Date.now() ? [] : withStateEvents(prev?.state ?? null, next.state, forgeEvs)
+      const evs = rebuilt || quiet.current > Date.now() ? [] : withStateEvents(prev?.state ?? null, next.state, forgeEvs)
       next.state.events = evs
       if (evs.length) {
         setEventsBox((b) => ({ tick: b.tick + 1, events: evs }))

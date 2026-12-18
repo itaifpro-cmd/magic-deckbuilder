@@ -16,6 +16,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-18f',
+    date: '2026-12-18',
+    title: 'Kein verschwindendes Spielfeld mehr',
+    items: [
+      'Nach „Rückgängig“, einer Änderung von Hand oder einer kurz unterbrochenen Verbindung baut Forge das Spielfeld neu auf. Bisher war es dabei kurz leer und füllte sich Stück für Stück, und alte Effekte wurden noch einmal angezeigt.',
+      'Jetzt bleibt das bisherige Spielfeld stehen, bis das neue fertig ist, und es wird nichts erneut abgespielt.',
+    ],
+  },
+  {
     id: '2026-12-18e',
     date: '2026-12-18',
     title: 'Ruhige Stopp-Taste',

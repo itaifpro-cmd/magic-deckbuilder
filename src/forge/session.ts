@@ -22,6 +22,10 @@ type Listener = () => void
 const MAX_RETRIES = 12
 /** how long an answered prompt stays answered when Forge does not send a new one */
 const ANSWER_WAIT_MS = 3000
+/** a rebuilt board counts as complete after this long without a board packet … */
+const REBUILD_QUIET_MS = 450
+/** … and at the latest after this long */
+const REBUILD_MAX_MS = 10_000
 
 export class ForgeSession {
   status: SessionStatus = 'connecting'
@@ -56,7 +60,15 @@ export class ForgeSession {
    * declaring no attackers. So an answered prompt counts as gone until Forge sends a new one.
    */
   private answered: { prompt: FPrompt; at: number } | null = null
-  private answeredTimer: number | undefined
+  /**
+   * Forge rebuilds the whole board after a restored game state (undo, manual changes) and resends it after a
+   * reconnect – in several packets, with new objects. Until it has settled, the board shows the last
+   * complete state and nothing counts as a game event.
+   */
+  private rebuildSince = 0
+  private lastStateAt = 0
+  private rebuildTimer: ReturnType<typeof setTimeout> | undefined
+  private answeredTimer: ReturnType<typeof setTimeout> | undefined
 
   private ws: WebSocket | null = null
   private listeners = new Set<Listener>()
@@ -66,7 +78,7 @@ export class ForgeSession {
   private intentionalClose = false
   /** fresh sign-in token for reconnects (Firebase tokens expire after an hour) */
   tokenSource: (() => Promise<string | null>) | null = null
-  private retryTimer: number | undefined
+  private retryTimer: ReturnType<typeof setTimeout> | undefined
   private retries = 0
 
   subscribe(fn: Listener): () => void {
@@ -140,8 +152,8 @@ export class ForgeSession {
     this.status = 'reconnecting'
     const delay = Math.min(1000 * 2 ** this.retries, 15_000)
     this.retries++
-    window.clearTimeout(this.retryTimer)
-    this.retryTimer = window.setTimeout(() => void this.reconnect(), delay)
+    clearTimeout(this.retryTimer)
+    this.retryTimer = setTimeout(() => void this.reconnect(), delay)
   }
 
   private async reconnect() {
@@ -176,7 +188,7 @@ export class ForgeSession {
   waitFor(test: (m: ServerMsg) => boolean, ms = 120_000): Promise<ServerMsg> {
     return new Promise((resolve, reject) => {
       const w = { test, resolve, reject }
-      const timer = window.setTimeout(() => {
+      const timer = setTimeout(() => {
         this.waiters = this.waiters.filter((x) => x !== w)
         reject(new Error('Der Forge-Server antwortet nicht.'))
       }, ms)
@@ -194,7 +206,7 @@ export class ForgeSession {
 
   close(endGame: boolean) {
     this.intentionalClose = true
-    window.clearTimeout(this.retryTimer)
+    clearTimeout(this.retryTimer)
     if (endGame) this.send({ t: 'gw.end' })
     this.ws?.close()
     this.ws = null
@@ -214,8 +226,36 @@ export class ForgeSession {
     return String(r.text ?? '')
   }
 
+  /** Whether Forge is rebuilding the board right now (see rebuildSince). */
+  get rebuilding(): boolean {
+    if (!this.rebuildSince) return false
+    const now = Date.now()
+    // settled: no board packet for a moment (and never longer than REBUILD_MAX_MS)
+    if (now - this.rebuildSince > REBUILD_MAX_MS || (now - this.lastStateAt > REBUILD_QUIET_MS && now - this.rebuildSince > REBUILD_QUIET_MS)) {
+      this.rebuildSince = 0
+      return false
+    }
+    return true
+  }
+
+  private startRebuild() {
+    this.rebuildSince = Date.now()
+    this.lastStateAt = Date.now()
+    this.scheduleRebuildCheck()
+  }
+
+  /** tell the UI once the rebuild has settled, even if no further message comes */
+  private scheduleRebuildCheck() {
+    clearTimeout(this.rebuildTimer)
+    this.rebuildTimer = setTimeout(() => {
+      if (this.rebuilding) this.scheduleRebuildCheck()
+      else this.changed()
+    }, REBUILD_QUIET_MS + 30)
+  }
+
   /** Rebuilds the board from such a text. */
   restoreState(text: string) {
+    this.startRebuild()
     // Forge names playable cards only when it asks again: until then the list is out of date
     this.playableStale = true
     // Forge's own token descriptions lose every ability but keywords: rebuild tokens from their scripts
@@ -233,9 +273,9 @@ export class ForgeSession {
     if (this.waiting) return
     if (this.prompt) {
       this.answered = { prompt: this.prompt, at: Date.now() }
-      window.clearTimeout(this.answeredTimer)
+      clearTimeout(this.answeredTimer)
       // Forge may keep the prompt (a refused answer): offer it again after a while
-      this.answeredTimer = window.setTimeout(() => this.changed(), ANSWER_WAIT_MS + 50)
+      this.answeredTimer = setTimeout(() => this.changed(), ANSWER_WAIT_MS + 50)
     }
     this.send(msg)
     this.changed()
@@ -360,7 +400,11 @@ export class ForgeSession {
       localPlayers: number[]
       events: FEvent[]
     }
+    this.lastStateAt = Date.now()
+    if (this.rebuildSince) this.scheduleRebuildCheck()
     if (m.full) {
+      // a whole new picture (reconnect, resync): show it once it is complete
+      if (this.objs.size) this.startRebuild()
       this.objs.clear()
       this.prompt = null
       this.playable = []
