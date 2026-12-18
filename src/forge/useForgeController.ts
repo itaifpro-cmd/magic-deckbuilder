@@ -20,6 +20,7 @@ import { ForgeSession, getSession, registerSession } from './session'
 import { GameDump } from './dump'
 import { MANUAL_ACTIONS, ManualError, applyManual } from './manual'
 import { idToken } from './start'
+import { threatTo } from '@/engine/threat'
 
 export interface RemoteControls {
   ok: () => void
@@ -36,6 +37,8 @@ export interface RemoteControls {
 }
 
 type SkipUntil = 'endOfTurn' | 'myTurn'
+/** Forge's phases with a priority stop (untap and cleanup have none) */
+const EVERY_PHASE = ['UPKEEP', 'DRAW', 'MAIN1', 'COMBAT_BEGIN', 'COMBAT_DECLARE_ATTACKERS', 'COMBAT_DECLARE_BLOCKERS', 'COMBAT_FIRST_STRIKE_DAMAGE', 'COMBAT_DAMAGE', 'COMBAT_END', 'MAIN2', 'END_OF_TURN']
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 export function useForgeController(id: string): GameController & { remote: RemoteControls | null } {
@@ -153,7 +156,7 @@ export function useForgeController(id: string): GameController & { remote: Remot
   // ---------------------------------------------------------------- passing until the end of the turn / my turn
   // Forge's own "end turn" yield stops whenever an opponent casts something and only lasts one turn,
   // so we pass ourselves at every priority until the wish is met.
-  const [skip, setSkip] = useState<{ until: SkipUntil; turn: number } | null>(null)
+  const [skip, setSkip] = useState<{ until: SkipUntil; turn: number; ignore: string | null } | null>(null)
   const skipRef = useRef(skip)
   skipRef.current = skip
   const stopSkip = useCallback(() => setSkip(null), [])
@@ -168,6 +171,12 @@ export function useForgeController(id: string): GameController & { remote: Remot
     if (rawState.finished || me == null || rawState.players.find((pl) => pl.id === me)?.eliminated) return setSkip(null)
     // wish met: the turn is over (and, for "until my turn", it is ours now)
     if (rawState.turn !== skip.turn && (skip.until === 'endOfTurn' || rawState.activePlayerId === me)) return setSkip(null)
+    // something concerns us (attack, a spell aimed at us or our cards, a board wipe): we decide again
+    const why = threatTo(rawState, me)
+    if (why && why !== skip.ignore) {
+      toast.info(`Passen gestoppt: ${why}`)
+      return setSkip(null)
+    }
     const p = session.prompt
     if (!p || !p.ok.enabled || p.paying || session.waiting || session.requests.size || session.status !== 'running') return
     // pass at every priority; on our own turn also declare no attackers. Blocking stays the player's choice.
@@ -197,7 +206,8 @@ export function useForgeController(id: string): GameController & { remote: Remot
   }, [state])
 
   // pass on our own while there is nothing to play – Forge's stops would otherwise ask at every one
-  const autoPassOn = meta?.autoPass ?? useSettings.getState().autoPass
+  const stepByStep = useSettings((x) => x.stepByStep ?? false)
+  const autoPassOn = (meta?.autoPass ?? useSettings.getState().autoPass) && !stepByStep
   const passedAt = useRef(-1)
   /** set while a manual change or undo waits for its turn – no passing on our own meanwhile */
   const holding = useRef(0)
@@ -222,6 +232,22 @@ export function useForgeController(id: string): GameController & { remote: Remot
     }, 350)
     return () => window.clearTimeout(t)
   }, [session, state, autoPassOn, skip])
+
+  // "Jede Phase selbst durchgehen": Forge stops at every phase, in our turns and the opponents'
+  const stopsSent = useRef<boolean | null>(null)
+  const ready = !!rawState
+  useEffect(() => {
+    if (!session || !ready || session.status !== 'running') return
+    // a fresh Forge profile has Forge's default stops: only send when they differ or the setting changed
+    if (stopsSent.current === stepByStep || (stopsSent.current === null && !stepByStep)) {
+      stopsSent.current = stepByStep
+      return
+    }
+    stopsSent.current = stepByStep
+    const phases = stepByStep ? EVERY_PHASE : null
+    session.send({ t: 'setStops', mine: true, phases })
+    session.send({ t: 'setStops', mine: false, phases })
+  }, [session, ready, stepByStep])
 
   // pay mana on our own: Forge's "Auto" button while it asks for mana
   const autoPay = useSettings((x) => x.autoPayMana ?? true)
@@ -489,7 +515,10 @@ export function useForgeController(id: string): GameController & { remote: Remot
             s.ok()
             return true
           }
-          setSkip({ until: action.until, turn: b.state.turn })
+          {
+            const me = b.state.players.find((pl) => pl.isHuman)?.id
+            setSkip({ until: action.until, turn: b.state.turn, ignore: me ? threatTo(b.state, me) : null })
+          }
           // pass right away; the skip effect keeps passing at every further priority
           if (s.prompt?.priority && s.prompt.ok.enabled && !s.prompt.paying) {
             skippedAt.current = s.version

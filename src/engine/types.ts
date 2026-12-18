@@ -439,6 +439,8 @@ export interface GameRules {
   autoPass: boolean
   /** Steps in which the human always stops (in addition to own main phases). */
   humanStops: Step[]
+  /** The human goes through every step by hand: nothing is passed for them (setting "Jede Phase selbst durchgehen"). */
+  stepByStep?: boolean
 }
 
 export interface PlayerStats {
@@ -469,7 +471,7 @@ export interface GameState {
   /** Players who passed priority in succession since the last action. */
   passed: PlayerId[]
   /** A human used passUntil – auto-pass until this condition. */
-  passUntil?: { playerId: PlayerId; until: 'endOfTurn' | 'myTurn' | 'nextStep'; turn: number; step: Step }
+  passUntil?: { playerId: PlayerId; until: 'endOfTurn' | 'myTurn' | 'nextStep'; turn: number; step: Step; ignore?: string | null }
   combat: CombatState | null
   pending: Decision | null
   /** Engine-internal continuation for multi-step resolutions (JSON). */

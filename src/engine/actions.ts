@@ -8,6 +8,7 @@ import { addCounters, createTokens, drawCards, eliminate, moveCard, sacrifice, s
 import { activateAbility, castSpell, playLand } from './play'
 import { answerDecision, passPriority } from './turn'
 import { tapSourceForMana } from './mana'
+import { threatTo } from './threat'
 import { defaultAttackTarget } from './combat'
 import { copyTokenDef, tokenDefFromText, tokenScriptFor } from './tokens'
 
@@ -46,7 +47,8 @@ export function applyActionInner(s: GameState, a: GameAction): { error?: string 
       return {}
     }
     case 'passUntil': {
-      s.passUntil = { playerId: a.playerId, until: a.until, turn: s.turn, step: s.step }
+      // what concerned the player already when they chose to pass does not stop it again
+      s.passUntil = { playerId: a.playerId, until: a.until, turn: s.turn, step: s.step, ignore: threatTo(s, a.playerId) }
       if (!s.pending && s.priorityPlayerId === a.playerId) passPriority(s, a.playerId)
       return {}
     }

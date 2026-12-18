@@ -42,6 +42,20 @@ function usePrimary(): Primary {
 
   // Forge asks something that is answered on the board (attackers, blockers, targets, costs …)
   const rp = b.remote ? state.remote?.prompt : null
+
+  // passing until the end of the turn / my turn: the button stays "Stop" the whole time – unless there is
+  // something to decide (blockers, targets, a dialog). Our own attack prompt is answered by the pass itself.
+  const skipping = b.remote ? state.remote?.skipping : null
+  const mustAct = !!myDecision || (!!rp && !rp.priority && !(state.step === 'declareAttackers' && myTurn))
+  if (skipping && !mustAct) {
+    return {
+      label: skipping === 'myTurn' ? 'Bis zu meinem Zug · Stopp' : 'Bis Zugende · Stopp',
+      icon: <X size={18} />,
+      tone: 'muted',
+      onClick: b.remote!.stopSkip,
+      hint: 'Du passt automatisch – es stoppt, sobald dich etwas betrifft. Tippe, um wieder selbst zu entscheiden.',
+    }
+  }
   if (rp && !rp.priority && !myDecision) {
     const remote = b.remote!
     const ok = rp.ok.enabled ? { label: rp.ok.label || 'OK', onClick: remote.ok } : null
@@ -96,16 +110,6 @@ function usePrimary(): Primary {
   if (myDecision) return { label: 'Entscheidung…', disabled: true, tone: 'muted' }
 
   if (!hasPriority) {
-    const skipping = b.remote ? state.remote?.skipping : null
-    if (skipping) {
-      return {
-        label: skipping === 'myTurn' ? 'Bis zu meinem Zug … Stopp' : 'Bis Zugende … Stopp',
-        icon: <X size={18} />,
-        tone: 'muted',
-        onClick: b.remote!.stopSkip,
-        hint: 'Du passt automatisch. Tippe, um wieder selbst zu entscheiden.',
-      }
-    }
     const who = state.players.find((p) => p.id === (state.pending?.playerId ?? state.priorityPlayerId ?? state.activePlayerId))
     return { label: who && !who.isHuman ? `${who.name} ist dran…` : 'Warte…', disabled: true, tone: 'muted' }
   }

@@ -9,6 +9,7 @@ import { alivePlayers, cardName, emitUi, internal, log, nextAlive, nextId, playe
 import { drawCards, eliminate, moveCard, setTapped } from './core'
 import { emptyManaPools } from './mana'
 import { hasKeyword } from './views'
+import { threatTo } from './threat'
 import { fireEvent, FORGE_PHASE } from './triggers'
 import { checkSBA, sbaPending } from './sba'
 import { activateAbility, castSpell, continuePendingPlay, flushTriggers, isMainPhase, playLand, resolveTop } from './play'
@@ -312,11 +313,25 @@ function hasInstantOptions(s: GameState, pid: PlayerId): boolean {
   return Object.values(map).some((opts) => opts.some((o) => o.kind === 'cast' || o.kind === 'activate'))
 }
 
+/** A "pass until …" ends when something concerns the player; they decide again from here. */
+function endPassUntilOnThreat(s: GameState, pid: PlayerId): void {
+  const pu = s.passUntil
+  if (!pu || pu.playerId !== pid) return
+  const why = threatTo(s, pid)
+  if (!why || why === pu.ignore) return
+  s.passUntil = undefined
+  log(s, `Passen beendet: ${why}`, 'info', pid)
+}
+
 export function shouldAutoPass(s: GameState, pid: PlayerId): boolean {
   // "pass until …" is an explicit wish: it holds even with automatic passing turned off
   const pu = s.passUntil
-  if (pu && pu.playerId === pid) return true
-  if (!s.rules.autoPass) return false
+  if (pu && pu.playerId === pid) {
+    // stop passing as soon as something concerns the player (attack, a spell aimed at them, a board wipe)
+    const why = threatTo(s, pid)
+    return !why || why === pu.ignore
+  }
+  if (s.rules.stepByStep || !s.rules.autoPass) return false
   const top = s.stack[s.stack.length - 1]
   const mine = s.activePlayerId === pid
   if (top) {
@@ -513,6 +528,7 @@ export function unit(s: GameState, base?: GameState): UnitResult {
     return SILENT
   }
   if (pl.isHuman) {
+    endPassUntilOnThreat(s, pid)
     if (shouldAutoPass(view, pid)) {
       const hadStack = s.stack.length
       passPriority(s, pid)
@@ -565,6 +581,7 @@ export function settle(s: GameState): boolean {
     const pid = s.priorityPlayerId
     if (pid && ii.stepStarted) {
       const p = player(s, pid)
+      if (p.isHuman && !p.eliminated) endPassUntilOnThreat(s, pid)
       if (p.isHuman && !p.eliminated && shouldAutoPass(s, pid)) {
         passPriority(s, pid)
         any = true
