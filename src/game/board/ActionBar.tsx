@@ -9,6 +9,7 @@ import { ChevronDown, FastForward, Swords, Shield, Check, X, SkipForward } from 
 import type { ManaColor } from '@/engine/types'
 import { ManaSymbol } from '@/components/cards/ManaCost'
 import { useBoard } from './context'
+import { useSettled } from './useSettled'
 
 interface Primary {
   label: string
@@ -22,6 +23,12 @@ interface Primary {
 function usePrimary(): Primary {
   const b = useBoard()
   const { state, meId, myDecision, hasPriority, myTurn, targeting } = b
+  // Forge asks something that is answered on the board (attackers, blockers, targets, costs …)
+  const rp = b.remote ? state.remote?.prompt : null
+  // passing until the end of the turn / my turn: the button stays "Stop" the whole time – unless there is
+  // something to decide (blockers, targets, a dialog) that stays. Our own attack prompt is answered by the pass itself.
+  const skipping = b.remote ? state.remote?.skipping : null
+  const mustAct = useSettled(!!skipping && (!!myDecision || (!!rp && !rp.priority && !(state.step === 'declareAttackers' && myTurn))))
 
   if (state.finished) return { label: 'Partie beendet', disabled: true, tone: 'muted' }
 
@@ -37,13 +44,6 @@ function usePrimary(): Primary {
     }
   }
 
-  // Forge asks something that is answered on the board (attackers, blockers, targets, costs …)
-  const rp = b.remote ? state.remote?.prompt : null
-
-  // passing until the end of the turn / my turn: the button stays "Stop" the whole time – unless there is
-  // something to decide (blockers, targets, a dialog). Our own attack prompt is answered by the pass itself.
-  const skipping = b.remote ? state.remote?.skipping : null
-  const mustAct = !!myDecision || (!!rp && !rp.priority && !(state.step === 'declareAttackers' && myTurn))
   if (skipping && !mustAct) {
     return {
       label: skipping === 'myTurn' ? 'Bis zu meinem Zug · Stopp' : 'Bis Zugende · Stopp',

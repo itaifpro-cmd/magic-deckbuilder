@@ -26,6 +26,7 @@ import { GameLog, PhaseTracker, StackView } from './Rail'
 import { ActionBar, ManaPoolView } from './ActionBar'
 import { BoardMenu } from './CardMenu'
 import { CombatArrows, FloatingNumbers, TurnBanner } from './Overlays'
+import { useSettled } from './useSettled'
 import { ZoneViewer } from './ZoneViewer'
 import { TokenDialog } from './TokenDialog'
 import { CardBack } from './GameCard'
@@ -462,7 +463,10 @@ function ReconnectBar() {
 function RemotePromptBar() {
   const b = useBoard()
   const rp = b.remote ? b.state.remote?.prompt : null
-  if (!rp || rp.priority || b.targeting || b.myDecision || !rp.message.trim()) return null
+  const open = !!rp && !rp.priority && !b.targeting && !b.myDecision && !!rp.message.trim()
+  // while passing on our own: only a question that stays (Forge's prompts arrive in pieces)
+  const settled = useSettled(open && !!b.state.remote?.skipping)
+  if (!rp || !open || (b.state.remote?.skipping && !settled)) return null
   let lines = rp.message.split(/\n+/).map((l) => l.trim()).filter(Boolean)
   // attacking and blocking explain themselves (glowing creatures, arrows, the big button): only say why something did not work
   if (b.state.step === 'declareAttackers' || b.state.step === 'declareBlockers') lines = lines.slice(1)
