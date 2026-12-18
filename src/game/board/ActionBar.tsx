@@ -65,7 +65,7 @@ function usePrimary(): Primary {
       onClick: primary?.onClick,
       disabled: !primary,
       secondary: ok && cancel ? [{ label: cancel.label, onClick: cancel.onClick, icon: <X size={14} /> }] : [],
-      hint: rp.message ? rp.message.replace(/\s*\n+\s*/g, ' · ') : undefined,
+      hint: rp.message && state.step !== 'declareAttackers' && state.step !== 'declareBlockers' ? rp.message.replace(/\s*\n+\s*/g, ' · ') : undefined,
     }
   }
 
@@ -96,6 +96,16 @@ function usePrimary(): Primary {
   if (myDecision) return { label: 'Entscheidung…', disabled: true, tone: 'muted' }
 
   if (!hasPriority) {
+    const skipping = b.remote ? state.remote?.skipping : null
+    if (skipping) {
+      return {
+        label: skipping === 'myTurn' ? 'Bis zu meinem Zug … Stopp' : 'Bis Zugende … Stopp',
+        icon: <X size={18} />,
+        tone: 'muted',
+        onClick: b.remote!.stopSkip,
+        hint: 'Du passt automatisch. Tippe, um wieder selbst zu entscheiden.',
+      }
+    }
     const who = state.players.find((p) => p.id === (state.pending?.playerId ?? state.priorityPlayerId ?? state.activePlayerId))
     return { label: who && !who.isHuman ? `${who.name} ist dran…` : 'Warte…', disabled: true, tone: 'muted' }
   }

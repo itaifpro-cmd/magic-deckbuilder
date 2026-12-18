@@ -514,6 +514,8 @@ export interface RemoteInfo {
   /** connection state shown on the board */
   status: 'connecting' | 'starting' | 'running' | 'reconnecting' | 'over' | 'closed' | 'error'
   error?: string | null
+  /** the human asked to pass until the end of the turn or until their own turn */
+  skipping?: 'endOfTurn' | 'myTurn' | null
 }
 
 // ------------------------------------------------------------------ setup

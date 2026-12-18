@@ -463,7 +463,10 @@ function RemotePromptBar() {
   const b = useBoard()
   const rp = b.remote ? b.state.remote?.prompt : null
   if (!rp || rp.priority || b.targeting || b.myDecision || !rp.message.trim()) return null
-  const lines = rp.message.split(/\n+/).map((l) => l.trim()).filter(Boolean)
+  let lines = rp.message.split(/\n+/).map((l) => l.trim()).filter(Boolean)
+  // attacking and blocking explain themselves (glowing creatures, arrows, the big button): only say why something did not work
+  if (b.state.step === 'declareAttackers' || b.state.step === 'declareBlockers') lines = lines.slice(1)
+  if (!lines.length) return null
   return (
     <div className="pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top)+56px)] z-[65] flex justify-center px-3">
       <div data-testid="forge-prompt" className="glass pointer-events-auto flex max-w-xl items-center gap-3 rounded-2xl border border-gold/40 px-4 py-2.5 shadow-[0_10px_40px_-10px_rgb(var(--acc-rgb)/.5)]">
@@ -593,8 +596,7 @@ function BoardInner({ ctrl }: { ctrl: GameController }) {
         const ref = refFromId(target)
         if (!ref) return
         // Forge's combat prompts: name the defender (attack) or the attacker (block) first, then click the own creature
-        if (!rp.highlighted.includes(target)) b.remote.select(ref)
-        b.remote.select({ kind: 'card', id: card.id })
+        b.remote.assign(card.id, ref)
         return
       }
       // zones: playing a card goes to Forge, everything else is a manual move (as in our own games)

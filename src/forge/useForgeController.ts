@@ -29,7 +29,14 @@ export interface RemoteControls {
   select: (ref: TargetRef) => void
   /** play a card or use its ability (saves the board first, for undo); `target` is picked when Forge asks for one */
   play: (cardId: string, target?: TargetRef) => void
+  /** combat by drag and drop: let a creature attack `target` (player, planeswalker) or block the attacker `target` */
+  assign: (cardId: string, target: TargetRef) => void
+  /** stop passing on our own ("until end of turn", "until my turn") */
+  stopSkip: () => void
 }
+
+type SkipUntil = 'endOfTurn' | 'myTurn'
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 export function useForgeController(id: string): GameController & { remote: RemoteControls | null } {
   const meta = useMemo(() => forgeMeta(id), [id])
@@ -141,7 +148,40 @@ export function useForgeController(id: string): GameController & { remote: Remot
     return () => useSpotlight.getState().clear()
   }, [id])
 
-  const state: GameState | null = built?.state.players.length ? built.state : null
+  const rawState: GameState | null = built?.state.players.length ? built.state : null
+
+  // ---------------------------------------------------------------- passing until the end of the turn / my turn
+  // Forge's own "end turn" yield stops whenever an opponent casts something and only lasts one turn,
+  // so we pass ourselves at every priority until the wish is met.
+  const [skip, setSkip] = useState<{ until: SkipUntil; turn: number } | null>(null)
+  const skipRef = useRef(skip)
+  skipRef.current = skip
+  const stopSkip = useCallback(() => setSkip(null), [])
+  const state: GameState | null = useMemo(
+    () => (rawState && skip && rawState.remote ? { ...rawState, remote: { ...rawState.remote, skipping: skip.until } } : rawState),
+    [rawState, skip],
+  )
+  const skippedAt = useRef(-1)
+  useEffect(() => {
+    if (!session || !skip || !rawState) return
+    const me = rawState.players.find((pl) => pl.isHuman)?.id
+    if (rawState.finished || me == null || rawState.players.find((pl) => pl.id === me)?.eliminated) return setSkip(null)
+    // wish met: the turn is over (and, for "until my turn", it is ours now)
+    if (rawState.turn !== skip.turn && (skip.until === 'endOfTurn' || rawState.activePlayerId === me)) return setSkip(null)
+    const p = session.prompt
+    if (!p || !p.ok.enabled || p.paying || session.requests.size || session.status !== 'running') return
+    // pass at every priority; on our own turn also declare no attackers. Blocking stays the player's choice.
+    const noAttack = !p.priority && rawState.step === 'declareAttackers' && rawState.activePlayerId === me && !(rawState.combat?.attackers.length)
+    if (!p.priority && !noAttack) return
+    const v = session.version
+    if (skippedAt.current === v) return
+    const t = window.setTimeout(() => {
+      if (session.version !== v || session.prompt !== p || !skipRef.current || holding.current) return
+      skippedAt.current = v
+      session.ok()
+    }, 150)
+    return () => window.clearTimeout(t)
+  }, [session, skip, rawState])
 
   // result, once
   useEffect(() => {
@@ -162,11 +202,13 @@ export function useForgeController(id: string): GameController & { remote: Remot
   /** set while a manual change or undo waits for its turn – no passing on our own meanwhile */
   const holding = useRef(0)
   useEffect(() => {
-    if (!session || !autoPassOn || !state || state.finished) return
+    if (!session || !autoPassOn || !state || state.finished || skip) return
     const p = session.prompt
     if (!p?.priority || !p.ok.enabled || p.paying || session.requests.size || session.status !== 'running') return
     const me = state.players.find((pl) => pl.isHuman)?.id
     const top = state.stack[state.stack.length - 1]
+    // going to combat is always the player's call
+    if (!top && state.activePlayerId === me && state.step === 'main1') return
     const nothingToDo = (!session.playableStale && session.playable.length === 0) || (!!top && top.controller === me)
     if (!nothingToDo) return
     const v = session.version
@@ -178,7 +220,7 @@ export function useForgeController(id: string): GameController & { remote: Remot
       session.ok()
     }, 350)
     return () => window.clearTimeout(t)
-  }, [session, state, autoPassOn])
+  }, [session, state, autoPassOn, skip])
 
   // pay mana on our own: Forge's "Auto" button while it asks for mana
   const autoPay = useSettings((x) => x.autoPayMana ?? true)
@@ -212,10 +254,13 @@ export function useForgeController(id: string): GameController & { remote: Remot
   const paidAt = useRef(-1)
   /** the card or player a card was dropped on: chosen as soon as Forge asks for a target */
   const dropTarget = useRef<{ ref: TargetRef; until: number } | null>(null)
+  const assignRef = useRef<(cardId: string, target: TargetRef) => void>(() => undefined)
   const remote = useMemo<RemoteControls | null>(() => {
     if (!session) return null
     return {
       play: (cardId, target) => playRef.current(cardId, target),
+      assign: (cardId, target) => assignRef.current(cardId, target),
+      stopSkip,
       ok: session.ok,
       cancel: session.cancel,
       endTurn: session.endTurn,
@@ -228,7 +273,7 @@ export function useForgeController(id: string): GameController & { remote: Remot
         }
       },
     }
-  }, [session])
+  }, [session, stopSkip])
 
   // ---------------------------------------------------------------- manual changes and undo
   // Both go through Forge's game-state text: read it, change it (or take an older one), hand it back.
@@ -335,8 +380,51 @@ export function useForgeController(id: string): GameController & { remote: Remot
     [session, serial],
   )
   const undo = useCallback(() => void travel(undoStack, redoStack), [travel])
+  /**
+   * Forge's combat prompts want the defender (or the attacker to block) chosen first and the own creature
+   * clicked second. Each click waits for Forge's answer, so the creature never lands on the old choice –
+   * and a creature that already attacks or blocks the target is left alone (a click would take it back).
+   */
+  assignRef.current = (cardId: string, target: TargetRef) =>
+    void serial(async () => {
+      const s = session
+      if (!s) return
+      const want = target.kind === 'player' ? `player:${target.id}` : `card:${target.id}`
+      const click = async (ref: TargetRef) => {
+        const v = s.version
+        if (ref.kind === 'card') s.selectCard(Number(ref.id))
+        else {
+          const key = builtRef.current?.keyOfPlayer(ref.id)
+          if (key == null) return
+          s.selectPlayer(key)
+        }
+        for (let i = 0; i < 40 && s.version === v; i++) await sleep(40)
+      }
+      const choose = async (ref: TargetRef, id: string) => {
+        if (!builtRef.current?.state.remote?.prompt?.highlighted.includes(id)) {
+          await click(ref)
+          for (let i = 0; i < 30 && !builtRef.current?.state.remote?.prompt?.highlighted.includes(id); i++) await sleep(50)
+        }
+        await click({ kind: 'card', id: cardId })
+      }
+      const st = builtRef.current?.state
+      if (!st) return
+      const combat = st.combat
+      if (st.step === 'declareBlockers') {
+        const blocks = (combat?.blockers ?? []).filter((x) => x.blockerId === cardId)
+        if (blocks.some((x) => `card:${x.attackerId}` === want)) return
+        // blocking another attacker: take that block back first
+        for (const x of blocks) await choose({ kind: 'card', id: x.attackerId }, `card:${x.attackerId}`)
+        await choose(target, want)
+        return
+      }
+      const attack = combat?.attackers.find((a) => a.cardId === cardId)
+      if (attack && (attack.target.kind === 'player' ? `player:${attack.target.id}` : `card:${attack.target.id}`) === want) return
+      await choose(target, want)
+    })
   playRef.current = (cardId: string, target?: TargetRef) =>
     void serial(async () => {
+      setSkip(null)
       const undoable = await snapshot()
       lastPlay.current = { cardId, target, undoable, announced: false }
       dropTarget.current = target ? { ref: target, until: Date.now() + 20_000 } : null
@@ -396,11 +484,21 @@ export function useForgeController(id: string): GameController & { remote: Remot
           s.ok()
           return true
         case 'passUntil':
-          s.endTurn()
+          if (action.until === 'nextStep') {
+            s.ok()
+            return true
+          }
+          setSkip({ until: action.until, turn: b.state.turn })
+          // pass right away; the skip effect keeps passing at every further priority
+          if (s.prompt?.priority && s.prompt.ok.enabled && !s.prompt.paying) {
+            skippedAt.current = s.version
+            s.ok()
+          }
           return true
         case 'playLand':
         case 'cast':
         case 'activate':
+          setSkip(null)
           void serial(async () => {
             await snapshot()
             s.selectCard(Number(action.cardId))

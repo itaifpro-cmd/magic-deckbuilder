@@ -313,9 +313,10 @@ function hasInstantOptions(s: GameState, pid: PlayerId): boolean {
 }
 
 export function shouldAutoPass(s: GameState, pid: PlayerId): boolean {
-  if (!s.rules.autoPass) return false
+  // "pass until …" is an explicit wish: it holds even with automatic passing turned off
   const pu = s.passUntil
   if (pu && pu.playerId === pid) return true
+  if (!s.rules.autoPass) return false
   const top = s.stack[s.stack.length - 1]
   const mine = s.activePlayerId === pid
   if (top) {
