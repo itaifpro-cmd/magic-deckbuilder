@@ -4,11 +4,13 @@
  */
 import { ART_STYLE_OPTIONS, SLIDESHOW_SPEEDS } from '@/components/search/ArtModeMenu'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { useLocation, useNavigate } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
+import { CHANGELOG } from '@/data/changelog'
 import { clsx } from 'clsx'
 import {
   AppWindow,
   Check,
+  ChevronRight,
   Cloud,
   Download,
   ExternalLink,
@@ -899,6 +901,13 @@ function AboutSection({ flash }: { flash: string | null }) {
   ]
   return (
     <Section id="ueber" title="Über & Credits" icon={<Info size={18} />} flash={flash}>
+      <Link to="/changelog" className="mb-3 flex items-center justify-between gap-3 rounded-xl bg-gold/10 p-3.5 text-sm ring-1 ring-gold/30 transition hover:ring-gold/60">
+        <span>
+          <span className="block font-semibold">Neuigkeiten der App</span>
+          <span className="block text-xs text-muted">Neu: {CHANGELOG[0].title}</span>
+        </span>
+        <ChevronRight size={16} className="shrink-0 text-gold" />
+      </Link>
       <div className="grid gap-2 sm:grid-cols-2">
         {credits.map((c) => (
           <a key={c.name} href={c.url} target="_blank" rel="noreferrer" className="group rounded-xl bg-surface-2 p-3.5 ring-1 ring-line transition hover:ring-line-strong">

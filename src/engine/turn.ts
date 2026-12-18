@@ -317,8 +317,11 @@ function hasInstantOptions(s: GameState, pid: PlayerId): boolean {
 function endPassUntilOnThreat(s: GameState, pid: PlayerId): void {
   const pu = s.passUntil
   if (!pu || pu.playerId !== pid) return
-  const why = threatTo(s, pid)
-  if (!why || why === pu.ignore) return
+  const threat = threatTo(s, pid)
+  // "until my turn": the end step of the player right before me is the last chance for instants
+  const lastChance = pu.until === 'myTurn' && s.step === 'end' && !s.stack.length && nextAlive(s, s.activePlayerId) === pid && hasInstantOptions(s, pid)
+  const why = threat && threat !== pu.ignore ? threat : lastChance ? 'Letzte Gelegenheit vor deinem Zug.' : null
+  if (!why) return
   s.passUntil = undefined
   log(s, `Passen beendet: ${why}`, 'info', pid)
 }

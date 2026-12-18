@@ -1,7 +1,7 @@
 /**
  * Game board layout (desktop + mobile) and drag & drop wiring.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { LayoutGroup } from 'motion/react'
 import { clsx } from 'clsx'
 import { useNavigate } from 'react-router'
@@ -522,6 +522,36 @@ function MobileStackChip({ onOpen }: { onOpen: () => void }) {
   )
 }
 
+/**
+ * My info, the hand, the action button: both sides get the width of the wider one, so the hand stays in the
+ * middle whatever the button or its hint say (long hints wrap instead of pushing the hand aside).
+ */
+function CenteredHandRow({ left, right, height, className, pad }: { left: ReactNode; right: ReactNode; height: string; className?: string; pad?: string }) {
+  const leftRef = useRef<HTMLDivElement>(null)
+  const rightRef = useRef<HTMLDivElement>(null)
+  const [side, setSide] = useState(0)
+  useLayoutEffect(() => {
+    const els = [leftRef.current, rightRef.current].filter((e): e is HTMLDivElement => !!e)
+    const measure = () => setSide(Math.ceil(Math.max(...els.map((e) => e.scrollWidth))))
+    measure()
+    const ro = new ResizeObserver(measure)
+    els.forEach((e) => ro.observe(e))
+    return () => ro.disconnect()
+  }, [])
+  const col = side ? `${side}px` : 'auto'
+  return (
+    <div className={clsx('grid shrink-0 grid-rows-[minmax(0,1fr)] items-end', className)} style={{ height, gridTemplateColumns: `${col} minmax(0,1fr) ${col}` }}>
+      <div className={clsx('relative z-20 min-w-0', pad)}>
+        <div ref={leftRef} className="w-max">{left}</div>
+      </div>
+      <Hand className="self-stretch" />
+      <div className={clsx('relative z-20 flex min-w-0 justify-end', pad)}>
+        <div ref={rightRef} className="w-max">{right}</div>
+      </div>
+    </div>
+  )
+}
+
 function BoardInner({ ctrl }: { ctrl: GameController }) {
   const b = useBoard()
   const { state, meId, metrics } = b
@@ -742,15 +772,7 @@ function BoardInner({ ctrl }: { ctrl: GameController }) {
                 {focusedBoard}
               </div>
               <Battlefield playerId={meId} side="me" className="mx-1.5 mt-1 min-h-0 flex-1" />
-              <div className="safe-bottom grid shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-[minmax(0,1fr)] items-end gap-2 px-2" style={{ height: `calc(var(--cw-hand) * 1.3934 * 0.72)` }}>
-                <div className="relative z-20 pb-1.5">
-                  <MyInfoMobile />
-                </div>
-                <Hand className="self-stretch" />
-                <div className="relative z-20 pb-1.5">
-                  <ActionBar compact />
-                </div>
-              </div>
+              <CenteredHandRow className="safe-bottom gap-2 px-2" height="calc(var(--cw-hand) * 1.3934 * 0.72)" left={<MyInfoMobile />} right={<ActionBar compact />} pad="pb-1.5" />
             </>
           ) : (
             <>
@@ -759,7 +781,7 @@ function BoardInner({ ctrl }: { ctrl: GameController }) {
               <Battlefield playerId={meId} side="me" className="mx-1.5 mt-1 min-h-0 flex-1" />
               <div className="relative z-20 flex shrink-0 items-end justify-between gap-2 px-2 pt-1">
                 <MyInfoMobile />
-                <ActionBar compact className="shrink-0" />
+                <ActionBar compact narrow className="shrink-0" />
               </div>
               <div className="safe-bottom shrink-0" style={{ height: `calc(var(--cw-hand) * 1.3934 + 22px)` }}>
                 <Hand />
@@ -793,15 +815,7 @@ function BoardInner({ ctrl }: { ctrl: GameController }) {
                 </div>
               )}
             </div>
-            <div className="grid shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-[minmax(0,1fr)] items-end gap-3" style={{ height: `calc(var(--cw-hand) * 1.3934 * 0.8)` }}>
-              <div className="relative z-20 pb-1">
-                <MyInfo />
-              </div>
-              <Hand className="self-stretch" />
-              <div className="relative z-20 pb-2">
-                <ActionBar layout="stack" />
-              </div>
-            </div>
+            <CenteredHandRow className="gap-3" height="calc(var(--cw-hand) * 1.3934 * 0.8)" left={<MyInfo />} right={<ActionBar layout="stack" className="w-[280px]" />} pad="pb-1.5" />
           </div>
           {!metrics.isCompact && (
             <aside className="flex w-[300px] shrink-0 flex-col gap-3 border-l border-line bg-bg-2/60 p-3">

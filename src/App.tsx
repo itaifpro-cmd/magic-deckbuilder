@@ -14,6 +14,7 @@ import { useCardStatus } from '@/lib/cardStatus'
 import { Spinner } from '@/components/ui/controls'
 import { LoginDialog } from '@/components/account/LoginDialog'
 import { NeedsAccount } from '@/components/account/NeedsAccount'
+import { WhatsNew } from '@/components/changelog/WhatsNew'
 
 const Home = lazy(() => import('@/pages/Home'))
 const CommanderBrowse = lazy(() => import('@/pages/commander/CommanderBrowse'))
@@ -37,6 +38,7 @@ const SharedDeckPage = lazy(() => import('@/pages/decks/SharedDeck'))
 const GameChangersPage = lazy(() => import('@/pages/gamechangers/GameChangersPage'))
 const ArtworksPage = lazy(() => import('@/pages/artworks/ArtworksPage'))
 const FavoritesPage = lazy(() => import('@/pages/favorites/FavoritesPage'))
+const ChangelogPage = lazy(() => import('@/pages/changelog/ChangelogPage'))
 
 function Fallback() {
   return (
@@ -81,11 +83,14 @@ function ShellRoutes() {
           <Route path="/favorites" element={<NeedsAccount title="Favoriten mit Konto" text="Lieblingskarten und Lieblingsdrucke werden in deinem Konto gespeichert. Melde dich an, um sie zu nutzen."><FavoritesPage /></NeedsAccount>} />
           <Route path="/sets/:code" element={<SetDetail />} />
           <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/changelog" element={<ChangelogPage />} />
           <Route path="/s/:id" element={<SharedDeckPage />} />
           <Route path="/deck/edhrec/:hash" element={<PlayerDeckPage />} />
           <Route path="*" element={<Home />} />
         </Routes>
       </Suspense>
+      {/* not over a running game: it waits until the player is back in the app */}
+      {pathname !== '/changelog' && <WhatsNew />}
     </AppShell>
   )
 }

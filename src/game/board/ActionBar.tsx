@@ -154,10 +154,12 @@ const TONE: Record<NonNullable<Primary['tone']>, string> = {
   muted: 'bg-surface-3 text-ink-2 ring-1 ring-line-strong',
 }
 
-export function ActionBar({ className, layout = 'row', compact }: { className?: string; layout?: 'row' | 'stack'; compact?: boolean }) {
+/** `narrow`: little room beside the button (phone upright) – two options are stacked, the second one small above */
+export function ActionBar({ className, layout = 'row', compact, narrow }: { className?: string; layout?: 'row' | 'stack'; compact?: boolean; narrow?: boolean }) {
   const p = usePrimary()
   const [more, setMore] = useState(false)
   const b = useBoard()
+  const stacked = !!narrow && p.secondary?.length === 1
 
   // Space = primary action
   useEffect(() => {
@@ -178,15 +180,16 @@ export function ActionBar({ className, layout = 'row', compact }: { className?: 
   return (
     <div className={clsx('flex gap-2', layout === 'stack' ? 'flex-col items-stretch' : 'items-center', className)}>
       {p.hint && layout === 'stack' && <p className="text-center text-xs leading-snug text-ink-2">{p.hint}</p>}
-      <div className="relative flex items-stretch gap-1.5">
+      <div className={clsx('relative flex gap-1.5', stacked ? 'flex-col-reverse items-stretch' : 'items-stretch')}>
         <motion.button
           whileTap={{ scale: 0.97 }}
           data-testid="primary-action"
           disabled={p.disabled || !p.onClick}
           onClick={p.onClick}
           className={clsx(
-            'flex flex-1 items-center justify-center gap-2 rounded-2xl font-semibold transition disabled:cursor-default',
-            compact ? 'h-11 max-w-[46vw] min-w-[92px] gap-1.5 px-3 text-sm' : 'h-12 min-w-[150px] px-5 text-[15px]',
+            'flex items-center justify-center gap-2 rounded-2xl font-semibold transition disabled:cursor-default',
+            stacked ? 'flex-none' : 'flex-1',
+            compact ? clsx('h-11 min-w-[92px] gap-1.5 px-3 text-sm', p.secondary?.length === 1 && !narrow ? 'max-w-[40vw]' : 'max-w-[46vw]') : clsx('h-12 text-[15px]', p.secondary?.length === 1 ? 'min-w-[120px] px-3' : 'min-w-[150px] px-5'),
             TONE[p.tone ?? 'gold'],
             p.disabled && 'opacity-80',
           )}
@@ -196,9 +199,23 @@ export function ActionBar({ className, layout = 'row', compact }: { className?: 
           ) : compact && p.label.length > 11 ? null : (
             p.icon
           )}
-          <span className="truncate">{p.label}</span>
+          <span className="line-clamp-2 text-center leading-tight">{p.label}</span>
         </motion.button>
-        {p.secondary && p.secondary.length > 0 && (
+        {p.secondary?.length === 1 && (
+          // just two options: both as buttons side by side, no menu
+          <motion.button
+            whileTap={{ scale: 0.97 }}
+            onClick={p.secondary[0].onClick}
+            className={clsx(
+              'flex items-center justify-center gap-1.5 rounded-2xl bg-surface-3 font-medium leading-tight text-ink-2 ring-1 ring-line-strong transition hover:text-ink',
+              stacked ? 'flex-none' : 'flex-1',
+              narrow ? 'h-8 px-3 text-xs' : compact ? 'h-11 max-w-[40vw] min-w-[84px] px-2.5 text-sm' : 'h-12 min-w-[110px] px-3 text-sm',
+            )}
+          >
+            <span className="line-clamp-2">{p.secondary[0].label}</span>
+          </motion.button>
+        )}
+        {p.secondary && p.secondary.length > 1 && (
           <>
             <button aria-label="Weitere Optionen" onClick={() => setMore((m) => !m)} className={clsx('grid place-items-center rounded-2xl bg-surface-3 text-ink-2 ring-1 ring-line-strong hover:text-ink', compact ? 'h-11 w-9' : 'h-12 w-10')}>
               <ChevronDown size={16} className={clsx('transition', more && 'rotate-180')} />
