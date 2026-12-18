@@ -37,6 +37,12 @@ export interface RemoteControls {
 }
 
 type SkipUntil = 'endOfTurn' | 'myTurn'
+/** who plays after `id` (seat order, skipping players who are out) */
+function nextPlayer(s: GameState, id: string): string | undefined {
+  const alive = s.players.filter((p) => !p.eliminated || p.id === id)
+  const i = alive.findIndex((p) => p.id === id)
+  return i < 0 ? undefined : alive[(i + 1) % alive.length]?.id
+}
 /** Forge's phases with a priority stop (untap and cleanup have none) */
 const EVERY_PHASE = ['UPKEEP', 'DRAW', 'MAIN1', 'COMBAT_BEGIN', 'COMBAT_DECLARE_ATTACKERS', 'COMBAT_DECLARE_BLOCKERS', 'COMBAT_FIRST_STRIKE_DAMAGE', 'COMBAT_DAMAGE', 'COMBAT_END', 'MAIN2', 'END_OF_TURN']
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -172,9 +178,15 @@ export function useForgeController(id: string): GameController & { remote: Remot
     // wish met: the turn is over (and, for "until my turn", it is ours now)
     if (rawState.turn !== skip.turn && (skip.until === 'endOfTurn' || rawState.activePlayerId === me)) return setSkip(null)
     // something concerns us (attack, a spell aimed at us or our cards, a board wipe): we decide again
-    const why = threatTo(rawState, me)
-    if (why && why !== skip.ignore) {
-      toast.info(`Passen gestoppt: ${why}`)
+    const threat = threatTo(rawState, me)
+    if (threat && threat !== skip.ignore) {
+      toast.info(`Passen gestoppt: ${threat}`)
+      return setSkip(null)
+    }
+    // "until my turn": in the end step of the player right before us we may still want to use open mana
+    const p0 = session.prompt
+    if (skip.until === 'myTurn' && rawState.step === 'end' && !rawState.stack.length && p0?.priority && !session.waiting && !session.playableStale && session.playable.length > 0 && nextPlayer(rawState, rawState.activePlayerId) === me) {
+      toast.info('Passen gestoppt: Letzte Gelegenheit vor deinem Zug.')
       return setSkip(null)
     }
     const p = session.prompt
