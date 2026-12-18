@@ -551,7 +551,13 @@ function GameSection({ flash }: { flash: string | null }) {
             />
           </div>
         )}
-        <Toggle checked={s.autoPass} onChange={(v) => s.set({ autoPass: v })} label="Automatisch passen" description="Priorität nur, wenn du tatsächlich reagieren kannst" />
+        <Toggle checked={s.autoPass} onChange={(v) => s.set({ autoPass: v })} label="Automatisch passen" description="Priorität nur, wenn du tatsächlich reagieren kannst (gilt für neue Partien)" />
+        <Toggle
+          checked={s.stepByStep ?? false}
+          onChange={(v) => s.set({ stepByStep: v })}
+          label="Jede Phase selbst durchgehen"
+          description="Nichts wird für dich gepasst: Du bestätigst jede Phase selbst, auch in den Zügen der Gegner. Gilt sofort, auch in laufenden Partien."
+        />
         <Toggle
           checked={s.autoPayMana ?? true}
           onChange={(v) => s.set({ autoPayMana: v })}

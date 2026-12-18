@@ -8,6 +8,8 @@ export interface Settings {
   gameSpeed: 'fast' | 'normal' | 'slow'
   /** Human only gets priority when they can respond */
   autoPass: boolean
+  /** Go through every step by hand: nothing is passed automatically, Forge stops at every phase */
+  stepByStep: boolean
   /** Forge games: pay mana costs on their own (Forge picks the lands); "Mana neu wählen" takes it back */
   autoPayMana: boolean
   /** Return commanders to the command zone automatically */
@@ -54,6 +56,7 @@ export const useSettings = create<SettingsState>()(
     (set) => ({
       gameSpeed: 'normal',
       autoPass: true,
+      stepByStep: false,
       autoPayMana: true,
       autoCommanderReturn: true,
       showHints: true,

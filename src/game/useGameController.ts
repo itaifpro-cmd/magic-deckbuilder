@@ -229,6 +229,14 @@ export function useGameController(id: string): GameController {
     [commit, announce, syncHistory],
   )
 
+  // "Jede Phase selbst durchgehen" applies at once, also to a game under way
+  const stepByStep = useSettings((x) => x.stepByStep ?? false)
+  useEffect(() => {
+    const s = stateRef.current
+    if (!s || s.finished || !!s.rules.stepByStep === stepByStep) return
+    commit({ ...s, rules: { ...s.rules, stepByStep } }, [])
+  }, [state, stepByStep, commit])
+
   const undo = useCallback(() => {
     const prev = undoStack.current.pop()
     if (!prev) return

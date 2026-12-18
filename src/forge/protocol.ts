@@ -205,5 +205,7 @@ export type ClientMsg =
   | { t: 'selectCard'; key: number; menu: boolean; x: number; y: number }
   | { t: 'selectPlayer'; key: number }
   | { t: 'selectStackItem'; key: number }
+  /** Forge's phase stops of one row (mine: own turns), null: Forge's defaults */
+  | { t: 'setStops'; mine: boolean; phases: string[] | null }
   | { t: 'reply'; id: number; value: unknown }
   | { t: 'dev'; action: 'dumpGameState' | 'setupGameState'; text?: string }
