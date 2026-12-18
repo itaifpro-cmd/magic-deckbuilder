@@ -303,7 +303,8 @@ export function buildState(s: ForgeSession, ctx: BuildContext, prev: GameState |
   }
 
   // who has to act
-  const prompt = s.prompt
+  // an answered prompt is gone for the board: no second click on it while Forge prepares the next one
+  const prompt = s.waiting ? null : s.prompt
   const req = s.request
   const promptOpen = !!prompt && (prompt.ok.enabled || prompt.cancel.enabled || prompt.selectable.length > 0 || prompt.selectablePlayers.length > 0 || prompt.selectableStack.length > 0)
   let pending: Decision | null = null

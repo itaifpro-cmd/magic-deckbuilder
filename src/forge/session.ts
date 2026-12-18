@@ -20,6 +20,8 @@ type Listener = () => void
 
 /** attempts with growing pauses (1 s … 15 s), about 2 minutes in all */
 const MAX_RETRIES = 12
+/** how long an answered prompt stays answered when Forge does not send a new one */
+const ANSWER_WAIT_MS = 3000
 
 export class ForgeSession {
   status: SessionStatus = 'connecting'
@@ -48,6 +50,13 @@ export class ForgeSession {
   infos: string[] = []
   /** bumps on every change; the UI rebuilds its view when it changes */
   version = 0
+  /**
+   * The prompt we already answered with OK, Cancel or End Turn. Forge's next prompt can take a moment
+   * (triggers, the AI): until it comes, a second OK would land on it – e.g. on the attack prompt,
+   * declaring no attackers. So an answered prompt counts as gone until Forge sends a new one.
+   */
+  private answered: { prompt: FPrompt; at: number } | null = null
+  private answeredTimer: number | undefined
 
   private ws: WebSocket | null = null
   private listeners = new Set<Listener>()
@@ -213,9 +222,28 @@ export class ForgeSession {
     this.send({ t: 'dev', action: 'setupGameState', text: withScriptedTokens(text) })
   }
 
-  ok = () => this.send({ t: 'ok' })
-  cancel = () => this.send({ t: 'cancel' })
-  endTurn = () => this.send({ t: 'endTurn' })
+  /** Whether the open prompt was answered already and Forge has not sent the next one yet. */
+  get waiting(): boolean {
+    const a = this.answered
+    return !!a && a.prompt === this.prompt && Date.now() - a.at < ANSWER_WAIT_MS
+  }
+
+  private answer(msg: ClientMsg) {
+    // a prompt answered already: drop the second click (it would answer Forge's next question)
+    if (this.waiting) return
+    if (this.prompt) {
+      this.answered = { prompt: this.prompt, at: Date.now() }
+      window.clearTimeout(this.answeredTimer)
+      // Forge may keep the prompt (a refused answer): offer it again after a while
+      this.answeredTimer = window.setTimeout(() => this.changed(), ANSWER_WAIT_MS + 50)
+    }
+    this.send(msg)
+    this.changed()
+  }
+
+  ok = () => this.answer({ t: 'ok' })
+  cancel = () => this.answer({ t: 'cancel' })
+  endTurn = () => this.answer({ t: 'endTurn' })
   concede = () => this.send({ t: 'concede' })
   selectCard = (key: number) => this.send({ t: 'selectCard', key, menu: false, x: 0, y: 0 })
   selectPlayer = (key: number) => this.send({ t: 'selectPlayer', key })
@@ -279,6 +307,7 @@ export class ForgeSession {
         break
       case 'prompt':
         this.prompt = msg as FPrompt
+        this.answered = null
         break
       case 'request': {
         const r = msg as FRequest

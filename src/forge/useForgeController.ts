@@ -169,7 +169,7 @@ export function useForgeController(id: string): GameController & { remote: Remot
     // wish met: the turn is over (and, for "until my turn", it is ours now)
     if (rawState.turn !== skip.turn && (skip.until === 'endOfTurn' || rawState.activePlayerId === me)) return setSkip(null)
     const p = session.prompt
-    if (!p || !p.ok.enabled || p.paying || session.requests.size || session.status !== 'running') return
+    if (!p || !p.ok.enabled || p.paying || session.waiting || session.requests.size || session.status !== 'running') return
     // pass at every priority; on our own turn also declare no attackers. Blocking stays the player's choice.
     const noAttack = !p.priority && rawState.step === 'declareAttackers' && rawState.activePlayerId === me && !(rawState.combat?.attackers.length)
     if (!p.priority && !noAttack) return
@@ -204,11 +204,12 @@ export function useForgeController(id: string): GameController & { remote: Remot
   useEffect(() => {
     if (!session || !autoPassOn || !state || state.finished || skip) return
     const p = session.prompt
-    if (!p?.priority || !p.ok.enabled || p.paying || session.requests.size || session.status !== 'running') return
+    if (!p?.priority || !p.ok.enabled || p.paying || session.waiting || session.requests.size || session.status !== 'running') return
     const me = state.players.find((pl) => pl.isHuman)?.id
     const top = state.stack[state.stack.length - 1]
-    // going to combat is always the player's call
-    if (!top && state.activePlayerId === me && state.step === 'main1') return
+    // going to combat is always the player's call; and at the beginning of our combat Forge asks nothing by
+    // default – a priority prompt there is the old one, and an OK on it would answer the attack prompt
+    if (!top && state.activePlayerId === me && (state.step === 'main1' || state.step === 'beginCombat')) return
     const nothingToDo = (!session.playableStale && session.playable.length === 0) || (!!top && top.controller === me)
     if (!nothingToDo) return
     const v = session.version
@@ -229,7 +230,7 @@ export function useForgeController(id: string): GameController & { remote: Remot
     const p = session.prompt
     if (manualPay.current === 'armed' && p?.paying) manualPay.current = 'paying'
     if (manualPay.current === 'paying' && !p?.paying) manualPay.current = null
-    if (!autoPay || manualPay.current || !p?.paying || !p.ok.enabled || session.requests.size) return
+    if (!autoPay || manualPay.current || !p?.paying || !p.ok.enabled || session.waiting || session.requests.size) return
     const v = session.version
     if (paidAt.current === v) return
     const t = window.setTimeout(() => {
