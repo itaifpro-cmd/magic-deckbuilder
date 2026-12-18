@@ -1,5 +1,6 @@
 /**
- * The single big contextual button (+ secondary actions and a hint line).
+ * The single big contextual button (+ secondary actions). No explanations beside it: what can be played glows,
+ * questions (targets, Forge's prompts) are asked in the bar at the top.
  */
 import { useEffect, useState } from 'react'
 import { clsx } from 'clsx'
@@ -7,7 +8,6 @@ import { motion } from 'motion/react'
 import { ChevronDown, FastForward, Swords, Shield, Check, X, SkipForward } from 'lucide-react'
 import type { ManaColor } from '@/engine/types'
 import { ManaSymbol } from '@/components/cards/ManaCost'
-import { useSettings } from '@/store/settings'
 import { useBoard } from './context'
 
 interface Primary {
@@ -17,13 +17,11 @@ interface Primary {
   disabled?: boolean
   tone?: 'gold' | 'red' | 'blue' | 'muted'
   secondary?: { label: string; onClick: () => void; icon?: React.ReactNode }[]
-  hint?: string
 }
 
 function usePrimary(): Primary {
   const b = useBoard()
   const { state, meId, myDecision, hasPriority, myTurn, targeting } = b
-  const showHints = useSettings((s) => s.showHints)
 
   if (state.finished) return { label: 'Partie beendet', disabled: true, tone: 'muted' }
 
@@ -36,7 +34,6 @@ function usePrimary(): Primary {
       onClick: b.confirmTargets,
       disabled: n < (req?.min ?? 0),
       secondary: targeting.source.type !== 'decision' ? [{ label: 'Abbrechen', onClick: b.cancelTargeting, icon: <X size={14} /> }] : [],
-      hint: req?.prompt || 'Wähle ein Ziel – leuchtende Karten oder Spieler anklicken.',
     }
   }
 
@@ -53,7 +50,6 @@ function usePrimary(): Primary {
       icon: <X size={18} />,
       tone: 'muted',
       onClick: b.remote!.stopSkip,
-      hint: 'Du passt automatisch – es stoppt, sobald dich etwas betrifft. Tippe, um wieder selbst zu entscheiden.',
     }
   }
   if (rp && !rp.priority && !myDecision) {
@@ -79,7 +75,6 @@ function usePrimary(): Primary {
       onClick: primary?.onClick,
       disabled: !primary,
       secondary: ok && cancel ? [{ label: cancel.label, onClick: cancel.onClick, icon: <X size={14} /> }] : [],
-      hint: rp.message && state.step !== 'declareAttackers' && state.step !== 'declareBlockers' ? rp.message.replace(/\s*\n+\s*/g, ' · ') : undefined,
     }
   }
 
@@ -94,7 +89,6 @@ function usePrimary(): Primary {
         { label: 'Alle angreifen', onClick: () => b.attackAll(b.focusOpponent ? { kind: 'player', id: b.focusOpponent } : undefined), icon: <Swords size={14} /> },
         ...(n ? [{ label: 'Zurücksetzen', onClick: b.clearAttacks, icon: <X size={14} /> }] : []),
       ],
-      hint: showHints ? 'Ziehe Kreaturen auf einen Gegner – oder tippe sie an, um sie angreifen zu lassen.' : undefined,
     }
   }
   if (myDecision?.kind === 'declareBlockers') {
@@ -104,7 +98,6 @@ function usePrimary(): Primary {
       icon: <Shield size={18} />,
       tone: n ? 'blue' : 'muted',
       onClick: () => b.dispatch({ type: 'answer', playerId: meId, decisionId: myDecision.id, answer: { kind: 'blockers', blocks: b.blockDraft } }),
-      hint: showHints ? 'Ziehe deine Kreaturen auf einen Angreifer, um zu blocken.' : undefined,
     }
   }
   if (myDecision) return { label: 'Entscheidung…', disabled: true, tone: 'muted' }
@@ -120,11 +113,9 @@ function usePrimary(): Primary {
     { label: 'Bis Zugende passen', onClick: () => passUntil('endOfTurn'), icon: <FastForward size={14} /> },
     { label: 'Bis zu meinem Zug', onClick: () => passUntil('myTurn'), icon: <SkipForward size={14} /> },
   ]
-  const playableCount = Object.values(b.playable).filter((o) => o.some((x) => x.kind !== 'mana')).length
-  const canLand = Object.values(b.playable).some((o) => o.some((x) => x.kind === 'land'))
 
   if (state.stack.length) {
-    return { label: 'Auflösen lassen', icon: <Check size={18} />, onClick: pass, secondary, hint: showHints ? 'Du kannst noch mit Spontanzaubern antworten.' : undefined }
+    return { label: 'Auflösen lassen', icon: <Check size={18} />, onClick: pass, secondary }
   }
   if (myTurn && state.step === 'main1') {
     return {
@@ -132,7 +123,6 @@ function usePrimary(): Primary {
       icon: <Swords size={18} />,
       onClick: pass,
       secondary: [{ label: 'Zug beenden', onClick: () => passUntil('endOfTurn'), icon: <FastForward size={14} /> }],
-      hint: showHints ? (canLand ? 'Ziehe ein Land aufs Schlachtfeld.' : playableCount ? 'Leuchtende Karten kannst du jetzt spielen – einfach hochziehen.' : undefined) : undefined,
     }
   }
   if (myTurn && state.step === 'main2') {
@@ -141,7 +131,6 @@ function usePrimary(): Primary {
       icon: <FastForward size={18} />,
       onClick: () => passUntil('endOfTurn'),
       secondary: [{ label: 'Nur weiter', onClick: pass, icon: <SkipForward size={14} /> }],
-      hint: showHints && canLand ? 'Du hast noch kein Land gespielt.' : undefined,
     }
   }
   return { label: 'Weiter', icon: <SkipForward size={18} />, onClick: pass, secondary }
@@ -179,7 +168,6 @@ export function ActionBar({ className, layout = 'row', compact, narrow }: { clas
 
   return (
     <div className={clsx('flex gap-2', layout === 'stack' ? 'flex-col items-stretch' : 'items-center', className)}>
-      {p.hint && layout === 'stack' && <p className="text-center text-xs leading-snug text-ink-2">{p.hint}</p>}
       <div className={clsx('relative flex gap-1.5', stacked ? 'flex-col-reverse items-stretch' : 'items-stretch')}>
         <motion.button
           whileTap={{ scale: 0.97 }}
@@ -240,7 +228,6 @@ export function ActionBar({ className, layout = 'row', compact, narrow }: { clas
           </>
         )}
       </div>
-      {p.hint && layout === 'row' && <p className="hidden max-w-[260px] text-xs leading-snug text-ink-2 xl:block">{p.hint}</p>}
     </div>
   )
 }
